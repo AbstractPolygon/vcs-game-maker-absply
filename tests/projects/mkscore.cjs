@@ -1,4 +1,4 @@
-// usage: node tests/projects/mkscore.cjs -> tests/projects/score_layout_<layout>.vcsgm for the Score tab's layouts (normal, 33, 42, 51), the standard kernel with the
+// usage: node tests/projects/mkscore.cjs -> tests/projects/score_layout_<layout>.vcsgm (and each one also _dpc.vcsgm, see save) for the Score tab's layouts (normal, 33, 42, 51), the standard kernel with the
 // score 123456 (tv_std_score_ntsc.vcsgm) and the layout set; and score_blocks_<layout>.vcsgm, which set and change the left and the right score with the
 // Score left and Score right blocks (left set to 123, right set to 45, left change by 2, right change by 960 to hit the limit) at the start of the game.
 // tests/emulator/picsame.cjs renders the picture (PNG=prefix SHOW=frame) to look at the digits.
@@ -12,7 +12,19 @@ const scoreBlock = (type, value) => `<block type="${type}"><value name="VALUE">$
 const changeBlock = (type, value) => `<block type="${type}"><value name="DELTA">${num(value)}</value></block>`;
 const layouts = {normal: 'normal', 33: '3+3', 42: '4+2', 51: '5+1'};
 const load = () => yaml.load(fs.readFileSync(path.join(dir, 'tv_std_score_ntsc.vcsgm'), 'utf8'));
-const save = (name, doc) => fs.writeFileSync(path.join(dir, `${name}.vcsgm`), yaml.dump(doc, {lineWidth: -1}));
+// Each project also as <name>_dpc.vcsgm: the same settings, blocks and title on the DPC+ score project (tv_dpc_score_ntsc.vcsgm), drawn by the DPC+
+// kernel's two score layouts (dpcscorelayout in DPCplus_kernel.asm). The digits have to read the same as on the standard kernel.
+const loadDpc = () => yaml.load(fs.readFileSync(path.join(dir, 'tv_dpc_score_ntsc.vcsgm'), 'utf8'));
+const save = (name, doc) => {
+  fs.writeFileSync(path.join(dir, `${name}.vcsgm`), yaml.dump(doc, {lineWidth: -1}));
+  const dpc = loadDpc();
+  // (Every setting the project changed from the standard score project, on the DPC+ one's.)
+  const base = load().configuration;
+  const changed = Object.fromEntries(Object.entries(doc.configuration).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(base[key])));
+  dpc.configuration = {...dpc.configuration, ...changed, projectTitle: `${doc.configuration.projectTitle} DPC+`};
+  dpc['blockly-workspace'] = doc['blockly-workspace'];
+  fs.writeFileSync(path.join(dir, `${name}_dpc.vcsgm`), yaml.dump(dpc, {lineWidth: -1}));
+};
 Object.entries(layouts).forEach(([key, layout]) => {
   const doc = load();
   doc.configuration.scoreLayout = layout;
