@@ -4,6 +4,8 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
   await send('Page.navigate', {url: APP + '#/project'});
   for (let i = 0; i < 40; i++) { await sleep(1000); if (await evaluate("[...document.querySelectorAll('button')].some((b) => /update rom|rom up to date/i.test(b.textContent))")) break; }
   await sleep(2000);
+  // (A ROM of an earlier build in the session would be saved as this one's when this one fails.)
+  await evaluate("sessionStorage.removeItem('vcsgm-last-loaded-rom')");
   const doc = await send('DOM.getDocument', {depth: -1});
   const found = await send('DOM.querySelectorAll', {nodeId: doc.result.root.nodeId, selector: 'input[type=file]'});
   await send('DOM.setFileInputFiles', {nodeId: found.result.nodeIds[0], files: [process.env.VCSGM_PATH]});

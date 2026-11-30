@@ -1,6 +1,6 @@
 // usage: node framecmp.cjs romA romB frames [seed] -> runs two DPC+ ROMs with the same joystick input (a pattern of fire, left, right, up, down from the seed)
 // and compares every frame's picture; prints the first frames that differ and how many differ (PNG=prefix SHOW=frame: that frame of each as a PNG;
-// NORNG=1: DPC+'s random number generator held still)
+// NORNG=1: DPC+'s random number generator held still; SHIFT=k: how many of the frames that differ are B moved up k lines where they differ)
 const P = require('../lib/paths.cjs');
 const fs = require('fs');
 const ROOT = P.REPO + '';
@@ -53,6 +53,14 @@ const run = async (file, frames, seed) => {
       const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 2;
       fs.writeFileSync(process.env.PNG + tag + '.png', Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
     });
+  }
+  // SHIFT=k: how many of the frames that differ are B with the lines that differ moved up k lines (each such line of B the same as the line k
+  // under it in A), e.g. the text of a kernel that now starts it a line sooner.
+  if (process.env.SHIFT) {
+    const k = +process.env.SHIFT;
+    const same = (A, ya, B, yb) => { for (let x = 0; x < 160; x++) if (A[ya * 160 + x] !== B[yb * 160 + x]) return false; return true; };
+    const shifted = diff.filter((f) => rowsOf(ha[f - 1], hb[f - 1]).every((r) => r + k >= 0 && r + k < 400 && same(ha[f - 1], r + k, hb[f - 1], r)));
+    console.log(`frames that are B moved up ${k} lines:`, shifted.length, 'of', diff.length);
   }
   console.log('lines that differ (by 10s: count of frames)', JSON.stringify(rowHist));
   console.log(a.split('/').pop(), 'vs', b.split('/').pop(), 'frames', ha.length, 'differ', diff.length, diff.length ? 'first ' + diff.slice(0, 8).join(',') : '', '');
