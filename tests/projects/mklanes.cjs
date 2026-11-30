@@ -77,3 +77,13 @@ console.log('ok');
     fs.writeFileSync(path.join(dir, `${name}.vcsgm`), yaml.dump(doc, {lineWidth: -1}));
   });
 });
+// lanes4_std: lanes_std with clips cut short (see clipParts in blocks/music.js): pattern A's two plays cut to 24 steps (one and a half), and
+// pattern B (8 steps) on lane 1 cut to 5 steps, shorter than the pattern.
+{
+  const doc = yaml.load(fs.readFileSync(path.join(dir, 'lanes_std.vcsgm'), 'utf8'));
+  doc.configuration.projectTitle = 'lanes4_std';
+  const clips = doc.songs.songs[0].clips;
+  clips.find((clip) => clip.id === 1).length = 24;
+  clips.find((clip) => clip.id === 2).length = 5;
+  fs.writeFileSync(path.join(dir, 'lanes4_std.vcsgm'), yaml.dump(doc, {lineWidth: -1}));
+}
