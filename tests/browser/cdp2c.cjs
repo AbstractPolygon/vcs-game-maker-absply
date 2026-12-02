@@ -31,7 +31,7 @@ process.on('exit', closeChrome);
   try { fs.rmSync(PROFILE, {recursive: true, force: true}); } catch (e) { /* in use */ }
   fs.mkdirSync(OUT, {recursive: true});
   const chrome = chromeRef = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, '--hide-scrollbars', '--mute-audio',
-    '--no-first-run', '--disable-gpu', '--window-size=1280,720', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], {stdio: 'ignore'});
+    '--no-first-run', '--disable-gpu', '--window-size=1280,720', ...(process.env.AUTOPLAY ? ['--autoplay-policy=no-user-gesture-required'] : []), ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], {stdio: 'ignore'});
   let targets;
   for (let i = 0; i < 60; i++) {
     try {

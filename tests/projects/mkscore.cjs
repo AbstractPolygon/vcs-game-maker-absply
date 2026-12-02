@@ -111,6 +111,18 @@ Object.entries(layouts).forEach(([key, layout]) => {
   save(`score_bars_${key}`, doc);
 });
 
+// score_barsline_<2|8>_<33|42>: the bars' line below a two score layout at 2 and 8 scanlines (the Score tab's Score bars line), the 8 with 2 lines of score
+// padding too. Every frame of the same length (DPC+ takes the lines off its overscan timer, rounded to 64 cycles), the bars one blank line under the digits.
+[[2, 0], [8, 2]].forEach(([lines, padding]) => ['33', '42'].forEach((key) => {
+  const doc = load();
+  doc.configuration.scoreLayout = layouts[key];
+  doc.configuration.scoreBarLines = lines;
+  doc.configuration.scorePaddingLines = padding;
+  doc.configuration.projectTitle = `Score bars line ${lines} ${layouts[key]}`;
+  doc['blockly-workspace'] = `<xml xmlns="https://developers.google.com/blockly/xml"><block type="event_block" id="ev0" x="20" y="20"><field name="EVENT">gameplay_start</field><statement name="DO">${chain([barHealth(5), barLives(3)])}</statement></block></xml>`;
+  save(`score_barsline_${lines}_${key}`, doc);
+}));
+
 // score_one_<a|b|c|d>: the one score layout in a project that switches layouts. a: Score tab one score, Set score layout 3+3 (123 456); b: Score tab 3+3, Set score layout one score
 // (123456); c: Score tab one score, 3+3, then back to one score (123456); d: Score tab 3+3, the bars set, Set score layout one score (123456 and the bars, the score code of the kernel draws them).
 Object.entries({
