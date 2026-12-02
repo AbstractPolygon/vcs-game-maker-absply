@@ -128,6 +128,9 @@ app's dev server first) and runs a steps file (`STEPS`), which gets `send` (DevT
   lines (`LOG_FILTER`); with `FIRST_PATH` the first build is of that project. A build after a good one starts from its layout, and a layout
   that does not fit must leave the search where a fresh build starts (since 2026-12-01: Blammo_0-0-1 after an older Blammo, "8 moved", built on attempt 2).
 - `scoretab.cjs` (`ROUTE=scorefont`): opens the Score tab of `VCSGM_PATH` and prints the labels of its selects and the Score bars line value.
+- `graphicbytes.cjs`: the byte sizes beside the IDs of the Sprites, Playfield and Title tabs' graphics (`.graphic-bytes`, src/utils/graphic-bytes.js) for
+  `VCSGM_PATH`, worked out from the pictures, then measured after a build (it opens the first folder and the collapsed pages). Checked 2026-12-02 on
+  ball2 (standard), p6_ball2 (DPC+) and draw_pxe: every graphic gets a number after the build, the ROMs the same as before.
 - `midikeys.cjs` (run with `AUTOPLAY=1`, which lets the audio clock run in headless Chrome): the Music tab's MIDI keyboard with a stand-in
   MIDI input (`window.__midiKey(note, on)`), on `VCSGM_PATH` (projects/music_std.vcsgm or music_dpc.vcsgm): the MIDI button, step by step
   from the cursor after Right Right Left, the red label of a key the instrument cannot play, Record while the pattern plays, a Draw click. Prints the notes after each.
