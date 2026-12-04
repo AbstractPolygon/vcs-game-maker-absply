@@ -1,6 +1,7 @@
 // usage: node framecmp.cjs romA romB frames [seed] -> runs two DPC+ ROMs with the same joystick input (a pattern of fire, left, right, up, down from the seed)
 // and compares every frame's picture; prints the first frames that differ and how many differ (PNG=prefix SHOW=frame: that frame of each as a PNG;
-// NORNG=1: DPC+'s random number generator held still; SHIFT=k: how many of the frames that differ are B moved up k lines where they differ)
+// NORNG=1: DPC+'s random number generator held still; SHIFT=k: how many of the frames that differ are B moved up k lines where they differ;
+// RANGES=1: the runs of frames that differ)
 const P = require('../lib/paths.cjs');
 const fs = require('fs');
 const ROOT = P.REPO + '';
@@ -61,6 +62,12 @@ const run = async (file, frames, seed) => {
     const same = (A, ya, B, yb) => { for (let x = 0; x < 160; x++) if (A[ya * 160 + x] !== B[yb * 160 + x]) return false; return true; };
     const shifted = diff.filter((f) => rowsOf(ha[f - 1], hb[f - 1]).every((r) => r + k >= 0 && r + k < 400 && same(ha[f - 1], r + k, hb[f - 1], r)));
     console.log(`frames that are B moved up ${k} lines:`, shifted.length, 'of', diff.length);
+  }
+  // RANGES=1: the runs of frames that differ (first-last).
+  if (process.env.RANGES) {
+    const runs = [];
+    diff.forEach((f) => { const last = runs[runs.length - 1]; if (last && last[1] === f - 1) last[1] = f; else runs.push([f, f]); });
+    console.log('frames that differ:', runs.map(([s, e]) => (s === e ? `${s}` : `${s}-${e}`)).join(' '));
   }
   console.log('lines that differ (by 10s: count of frames)', JSON.stringify(rowHist));
   console.log(a.split('/').pop(), 'vs', b.split('/').pop(), 'frames', ha.length, 'differ', diff.length, diff.length ? 'first ' + diff.slice(0, 8).join(',') : '', '');

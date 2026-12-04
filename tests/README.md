@@ -27,6 +27,7 @@ These files stay on the absply repo: leave the `tests` folder out of pushes to o
 - `scoredigits.cjs rom.bin [frame]`: the score of a frame as text (`roms/score_dpc.bin`, from `projects/mkscore.cjs`: 123456 on DPC+). Check it after
   rebuilding the DPC+ coprocessor programs (custom2*.bin) or changing the kernel ahead of the score loop: the loop draws the digits wrong when it
   crosses a page.
+- `varcmp.cjs romA symA romB symB [frames] [seed]`: two DPC+ builds of one project with framecmp's joystick input; the RAM bytes ($80-$FF) compared by name at every frame, the first 12 frames where a name differs (NORNG=1, FROM=n, SKIP=a,b, ONLY=regex for the kernel's names, as the project's letters and short names can be given out differently in each build, PRINT=first-last, VSYNC=1 for the game's frames instead of the TV's). Bricks 0-0-27 with separatePoolAnimations off and on, ONLY= positions, heights, score, lives, VSYNC=1 NORNG=1: no difference on seeds 1, 2, 4 (3000 frames). framecmp.cjs has RANGES=1: the runs of frames that differ.
 - `rollcheck.cjs rom.bin [frames] [seed]`: the scanlines of every frame with joystick input (framecmp's pattern); a frame of another length rolls the
   picture. With `projects/mkdpcstress.cjs` (DPC+ at 48, 96 and 192 rows: platformer, playfield collision, Fire, Bounce, Gravity).
 - `pxeoverrun.cjs frames rom.bin...`: each PXE ROM on 6502.ts with CartridgePXE's check of the game code's ARM time against the time the routine in
@@ -128,6 +129,7 @@ app's dev server first) and runs a steps file (`STEPS`), which gets `send` (DevT
   lines (`LOG_FILTER`); with `FIRST_PATH` the first build is of that project. A build after a good one starts from its layout, and a layout
   that does not fit must leave the search where a fresh build starts (since 2026-12-01: Blammo_0-0-1 after an older Blammo, "8 moved", built on attempt 2).
 - `scoretab.cjs` (`ROUTE=scorefont`): opens the Score tab of `VCSGM_PATH` and prints the labels of its selects and the Score bars line value.
+- `kernelpick.cjs` (`VCSGM_PATH` optional: a new project without it): opens Kernel Options on the Options tab and picks the kernels of `PICKS` in turn (default `PXE,DPC+,Standard`), printing the Kernel select's items, the value shown and the kernel / pxe / pxePfWidth saved with the width of the first background after each; `BUILD=1` builds after the last pick and prints the ROM panel's room lines. draw_pxe: shown as PXE (alpha 0.1); scroll_pxe_wideh to DPC+: 64 columns back to 32; a new project as PXE: builds, 60,058 bytes free.
 - `graphicbytes.cjs`: the byte sizes beside the IDs of the Sprites, Playfield and Title tabs' graphics (`.graphic-bytes`, src/utils/graphic-bytes.js) for
   `VCSGM_PATH`, worked out from the pictures, then measured after a build (it opens the first folder and the collapsed pages). Checked 2026-12-02 on
   ball2 (standard), p6_ball2 (DPC+) and draw_pxe: every graphic gets a number after the build, the ROMs the same as before.
