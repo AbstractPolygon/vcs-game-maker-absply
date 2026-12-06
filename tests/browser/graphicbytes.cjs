@@ -13,8 +13,19 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     for (const route of ['player', 'background', 'titlescreen']) {
       await send('Page.navigate', {url: APP + '#/' + route});
       await sleep(3000);
-      // (The first folder opened when no graphic is outside the folders.)
-      await evaluate(`(() => { if (document.querySelector('.animation-id-badge, .background-id-badge')) return 0; const tile = document.querySelector('.card-folder-tile'); if (tile) tile.click(); return 1; })()`);
+      // (Each folder opened in turn when no graphic is outside the folders.)
+      const folders = await evaluate(`document.querySelector('.animation-id-badge, .background-id-badge') ? 0 : document.querySelectorAll('.card-folder-tile').length`);
+      for (let folder = 0; folder < Math.max(1, folders); folder++) {
+      if (folders) {
+        await send('Page.navigate', {url: APP + '#/project'});
+        await sleep(1000);
+        await send('Page.navigate', {url: APP + '#/' + route});
+        await sleep(2500);
+        // (Back to the top first: the tab keeps the folder it showed.)
+        await evaluate(`(() => { const top = document.querySelector('.card-folder-crumb'); if (top) top.click(); return 1; })()`);
+        await sleep(800);
+        await evaluate(`(() => { const tile = document.querySelectorAll('.card-folder-tile')[${folder}]; if (tile) tile.click(); return 1; })()`);
+      }
       await sleep(1500);
       // (Collapsed pages and cards opened, twice: the cards of a page show once it is open.)
       for (let pass = 0; pass < 2; pass++) {
@@ -23,10 +34,12 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
       }
       const rows = await evaluate(`[...document.querySelectorAll('.graphic-bytes')].map((b) => b.parentElement.innerText.replace(/\\s+/g, ' ').trim() + ' [' + b.title.slice(0, 30) + ']').join('\\n')`);
       const ids = await evaluate(`document.querySelectorAll('.animation-id-badge, .background-id-badge, .titlescreen-id-badge').length`);
-      console.log(`--- ${when} ${route} (${ids} ID badges):\n${rows || '(none)'}`);
+      console.log(`--- ${when} ${route}${folders ? ` folder ${folder + 1} of ${folders}` : ''} (${ids} ID badges):\n${rows || '(none)'}`);
+      }
     }
   };
-  await badges('before build');
+  // (AFTER_ONLY=1: the tabs and their cards are first opened after the build.)
+  if (!process.env.AFTER_ONLY) await badges('before build');
   await send('Page.navigate', {url: APP + '#/project'});
   await sleep(3000);
   await evaluate(`(() => { const btn = [...document.querySelectorAll('button')].find((b) => /update rom/i.test(b.textContent)); if (btn) btn.click(); return 1; })()`);
