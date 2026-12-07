@@ -34,11 +34,25 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
   await sleep(1500);
   console.log('pattern editor', JSON.stringify(await expand('Pattern Editor')));
   await sleep(2000);
-  // The row label in the middle of the piano roll's view (it opens with middle C there).
-  console.log('roll opens at', await evaluate(`(() => { const s = [...document.querySelectorAll('.piano-roll-scroll')].find((e) => e.offsetParent);
-    if (!s) return 'no roll'; const r = s.getBoundingClientRect(); const y = r.top + r.height / 2;
-    const row = [...s.querySelectorAll('.piano-roll-row')].find((e) => { const b = e.getBoundingClientRect(); return b.top <= y && b.bottom > y; });
-    return 'volume numbers ' + document.querySelectorAll('.piano-roll-volume-value').length + ', scrollTop ' + Math.round(s.scrollTop) + ', middle row ' + (row ? row.querySelector('.piano-roll-label').textContent.trim() : '?'); })()`));
+  // The row labels at the top, middle and bottom of the piano roll's view (it opens with middle C in the middle; only the rows in view
+  // and some around them are drawn, so a "-" is a place in view with no row drawn), and the rows drawn.
+  const rollView = `(() => { const s = [...document.querySelectorAll('.piano-roll-scroll')].find((e) => e.offsetParent);
+    if (!s) return 'no roll'; const r = s.getBoundingClientRect(); const head = s.querySelector('.piano-roll-step-header').offsetHeight;
+    const rows = [...s.querySelectorAll('.piano-roll-row')];
+    const at = (y) => { const row = rows.find((e) => { const b = e.getBoundingClientRect(); return b.top <= y && b.bottom > y; });
+      return row ? row.querySelector('.piano-roll-label').textContent.trim() : '-'; };
+    return 'scrollTop ' + Math.round(s.scrollTop) + ' of ' + (s.scrollHeight - s.clientHeight) + ', rows ' + at(r.top + head + 2) + ' / ' +
+      at(r.top + r.height / 2) + ' / ' + at(r.bottom - 22) + ', rows drawn ' + rows.length + ', cells ' + s.querySelectorAll('.piano-roll-cell').length; })()`;
+  console.log('roll opens at', await evaluate(rollView), '; volume numbers', await evaluate("document.querySelectorAll('.piano-roll-volume-value').length"));
+  if (process.env.SCROLLS) {
+    // Scrolls the roll to the top, the bottom and back to the middle, a frame or two after each.
+    for (const where of ['0', 's.scrollHeight', 's.scrollHeight / 2', '300', '320']) {
+      const t0 = Date.now();
+      await evaluate(`new Promise((resolve) => { const s = [...document.querySelectorAll('.piano-roll-scroll')].find((e) => e.offsetParent);
+        s.scrollTop = ${where}; requestAnimationFrame(() => requestAnimationFrame(resolve)); })`);
+      console.log(`scrolled to ${where}:`, await evaluate(rollView), `(${Date.now() - t0} ms)`);
+    }
+  }
   if (process.env.SHOT) {
     await evaluate("(() => { const h = [...document.querySelectorAll('*')].find((e) => e.children.length < 4 && e.textContent.trim() === 'Instruments'); if (h) h.click(); })()");
     await sleep(1000);
@@ -46,6 +60,27 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     await sleep(1500);
   }
   { const shot = await send('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync(P.OUT + '/music_tab.png', Buffer.from(shot.result.data, 'base64')); }
+  // HOVER=1: the mouse over a cell of the row in the middle of the view: the hover box (where a click puts a note) and the cell, top and left.
+  if (process.env.HOVER) {
+    const cell = await evaluate(`(() => { const s = [...document.querySelectorAll('.piano-roll-scroll')].find((e) => e.offsetParent);
+      const r = s.getBoundingClientRect(); const y = r.top + r.height / 2;
+      const row = [...s.querySelectorAll('.piano-roll-row')].find((e) => { const b = e.getBoundingClientRect(); return b.top <= y && b.bottom > y; });
+      const element = row.querySelectorAll('.piano-roll-cell')[3]; element.scrollIntoView({block: 'center'}); const c = element.getBoundingClientRect();
+      return {x: c.left + 3, y: c.top + c.height / 2, top: Math.round(c.top), left: Math.round(c.left), label: row.querySelector('.piano-roll-label').textContent.trim()}; })()`);
+    await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: cell.x, y: cell.y});
+    await sleep(300);
+    const box = await evaluate(`(() => { const o = [...document.querySelectorAll('.piano-roll-hover-preview')].find((e) => e.offsetParent);
+      if (!o) return 'no box shown'; const b = o.getBoundingClientRect(); return {top: Math.round(b.top), left: Math.round(b.left)}; })()`);
+    console.log('hover on', cell.label, 'cell', JSON.stringify({top: cell.top, left: cell.left}), 'box', JSON.stringify(box));
+  }
+  // A real mouse press on the tab's title first (CLICKFIRST=1): the tab makes the audio context on the first press, so Play does not.
+  // (A click from a script has no press.)
+  if (process.env.CLICKFIRST) {
+    const at = await evaluate(`(() => { const t = [...document.querySelectorAll('.v-card__title')].find((e) => /^Music/.test(e.textContent.trim()));
+      const b = t.getBoundingClientRect(); return {x: b.left + 5, y: b.top + 5}; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: 'left', clickCount: 1});
+    await sleep(500);
+  }
   // Frame times while playing.
   await evaluate(`window.__frames = []; (function f(t) { window.__frames.push(t); if (window.__frames.length < 100000) requestAnimationFrame(f); })(performance.now())`);
   await send('Profiler.enable');

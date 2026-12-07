@@ -153,9 +153,13 @@ app's dev server first) and runs a steps file (`STEPS`), which gets `send` (DevT
   MIDI input (`window.__midiKey(note, on)`), on `VCSGM_PATH` (projects/music_std.vcsgm or music_dpc.vcsgm): the MIDI button, step by step
   from the cursor after Right Right Left, the red label of a key the instrument cannot play, Record while the pattern plays, a Draw click. Prints the notes after each.
 - `profmusic.cjs` (VCSGM_PATH=a project with a song): the Music tab's speed: the time to open the Sequencer and the Pattern Editor (to their
-  cells drawn), the row the piano roll opens with in the middle (C4) and the volume numbers shown, then PLAYMS ms (4000) of Play song under
-  the profiler (frames, the longest gaps, busy ms, the TOP functions); PATTERNS=1 times clip clicks, SHOT=height a tall screenshot to
-  out/music_tab.png, PROFOUT= the profile. 2026-12-07 on a 3 pattern, 64 step song: Pattern Editor 183 ms, 128 ms busy in 4 s.
+  cells drawn), the rows at the top, middle (C4 when it opens) and bottom of the roll's view, the rows drawn and the volume numbers shown,
+  then PLAYMS ms (4000) of Play song under the profiler (frames, the longest gaps, busy ms, the TOP functions); PATTERNS=1 times clip
+  clicks, SHOT=height a tall screenshot to out/music_tab.png, PROFOUT= the profile. SCROLLS=1 scrolls the roll to the top, the bottom and
+  between, with the rows in view after each (a "-" is a place in view with no row drawn); HOVER=1 puts the mouse over a cell and gives the
+  hover box's place against the cell's; CLICKFIRST=1 presses the mouse on the tab before Play (a real press: the tab makes the audio context
+  then, and the audio clock runs in the test browser, so the playhead moves; without it the playing numbers have the clock stopped).
+  2026-12-07 on a 3 pattern, 64 step song with CLICKFIRST=1: Pattern Editor 82 ms, 208 frames and 1362 ms busy in 4 s (was 198 ms, 46, 3782).
 - Music player cycles: `node emulator/musicranges.cjs build.bin` gives the RANGES of a build saved by loadsym.cjs with the hooks on, then
   `RANGES=... KIND=std|dpc node emulator/audiotrace.cjs build.bin 1500 out.txt` the sound of each frame and the cycles in each range (total,
   most in a frame, mean); PEAK=n lists the frames over n cycles, PCFRAME=n with SYM=the build's symbol file the cycles of frame n by label.
