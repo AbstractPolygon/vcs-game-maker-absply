@@ -65,7 +65,7 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
   const n = playable[playable.length - 1];
   await evaluate(`window.__midiKey(${n}, true)`); await sleep(500); await evaluate(`window.__midiKey(${n}, false)`);
   await sleep(300);
-  await click('/^Stop playback/');
+  await click('/^Stop the song or pattern playing/');
   await sleep(500);
   console.log(`notes after recording note ${n} for 500 ms:`, await evaluate(notes));
   // A click of Draw still puts a note (the code it shares with the keys).

@@ -46,6 +46,8 @@ const {matchDriverFractionalFetchers} = require(P.REPO + 'tools/stellerator/dpcp
     return {name, from: parseInt(a, 16), to: parseInt(b, 16), frame: 0, total: 0, most: 0}; });
   // (board.tick(1) is one color clock: 228 a scanline, 3 a CPU cycle.)
   const SAMPLE_AT = 228 * 130;
+  const pcFrame = process.env.PCFRAME === undefined ? -1 : +process.env.PCFRAME;
+  const pcCount = new Map();
   const sample = () => {
     const parts = kind === 'dpc' ? [tia[0], tia[1], tia[2], tia[3], tia[5]] : tia.slice();
     let line = parts.join(',');
@@ -69,7 +71,23 @@ const {matchDriverFractionalFetchers} = require(P.REPO + 'tools/stellerator/dpcp
     board.tick(1);
     t++;
     if (vsyncAt >= 0 && t - vsyncAt >= SAMPLE_AT) { sample(); vsyncAt = -1; }
-    if (ranges.length) { const pc = cpu.getLastInstructionPointer(); ranges.forEach((r) => { if (pc >= r.from && pc < r.to) r.frame++; }); }
+    if (ranges.length) {
+      const pc = cpu.getLastInstructionPointer();
+      ranges.forEach((r) => { if (pc >= r.from && pc < r.to) r.frame++; });
+      if (pcFrame >= 0 && lines.length === pcFrame && ranges.some((r) => pc >= r.from && pc < r.to)) pcCount.set(pc, (pcCount.get(pc) || 0) + 1);
+    }
+  }
+  // PCFRAME=n (with RANGES and SYM=the build's symbol file): the cycles of frame n in the ranges by the label before each address.
+  if (pcFrame >= 0) {
+    const labels = [...fs.readFileSync(process.env.SYM, 'utf8').matchAll(/^(\S+)\s+([0-9a-f]{4})\b/gm)].map((m) => [parseInt(m[2], 16), m[1]])
+        .sort((a, b) => a[0] - b[0]);
+    const byLabel = new Map();
+    pcCount.forEach((n, pc) => {
+      let name = '?';
+      for (const [at, label] of labels) { if (at > pc) break; if (!/^\.L\d+$|^\d+\.\.L/.test(label)) name = label; }
+      byLabel.set(name, (byLabel.get(name) || 0) + n);
+    });
+    [...byLabel.entries()].sort((a, b) => b[1] - a[1]).forEach(([name, n]) => console.error(`${Math.round(n / 3)} ${name}`));
   }
   ranges.forEach((r) => console.error(`${r.name}: ${r.total} cycles in ${lines.length} frames, most ${r.most} a frame, mean ${(r.total / lines.length).toFixed(1)}`));
   const text = lines.map((l, i) => `${i} ${l}`).join('\n') + '\n';
