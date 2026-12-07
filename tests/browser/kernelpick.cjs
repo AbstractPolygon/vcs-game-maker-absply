@@ -1,6 +1,7 @@
 // Steps for cdp2c.cjs: loads VCSGM_PATH, opens the Options tab's Kernel Options and prints the Kernel select's items and value, then picks
 // PXE, DPC+ and Standard in turn and prints the kernel and pxe settings saved for each (and the width of the first background) and the
-// page errors (printed by cdp2c.cjs as PAGE EXCEPTION / PAGE error).
+// page errors (printed by cdp2c.cjs as PAGE EXCEPTION / PAGE error). LABEL=text: whether an option with that text shows after each pick
+// (Compiler Options opened).
 module.exports = async ({send, evaluate, sleep, APP}) => {
   await send('Page.addScriptToEvaluateOnNewDocument', {source: `if (!sessionStorage.__t) { sessionStorage.__t = '1'; localStorage.clear(); localStorage.setItem('vcs-game-maker.showStartupTips','false'); }`});
   await send('Page.navigate', {url: APP + '#/project'});
@@ -14,6 +15,13 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
   }
   await send('Page.navigate', {url: APP + '#/configuration'});
   await sleep(3000);
+  // (LABEL: Compiler Options opened too, where it is collapsed.)
+  if (process.env.LABEL) {
+    await evaluate(`(() => { const h = [...document.querySelectorAll('.option-section-header')].find((x) => /Compiler Options/.test(x.textContent));
+      const open = h && h.nextElementSibling && h.nextElementSibling.classList.contains('option-section-content');
+      if (h && !open) h.click(); return 1; })()`);
+    await sleep(800);
+  }
   // (Kernel Options opened.)
   await evaluate(`[...document.querySelectorAll('.option-section-header')].find((h) => /Kernel Options/.test(h.textContent)).click()`);
   await sleep(1000);
@@ -31,6 +39,8 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     await evaluate(`[...document.querySelectorAll('.menuable__content__active .v-list-item')].find((i) => i.textContent.trim().startsWith(${JSON.stringify(pick)})).click()`);
     await sleep(1500);
     console.log(`items: ${items}\npicked ${pick}: shown: ${await shown()} | ${await evaluate(saved)}`);
+    // LABEL=text: whether an option with that text shows (in an open section) after the pick.
+    if (process.env.LABEL) console.log(`  "${process.env.LABEL}" shown: ${await evaluate(`document.body.innerText.includes(${JSON.stringify(process.env.LABEL)})`)}`);
   }
   // BUILD=1: the project built with the last kernel picked, and the room the ROM panel shows and the assembler reported.
   if (process.env.BUILD) {
