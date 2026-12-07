@@ -19,6 +19,16 @@ These files stay on the absply repo: leave the `tests` folder out of pushes to o
 - `scrollreset.cjs rom.bin [plan]`: Reset playfield scroll (a project of `tests/projects/mkscroll.cjs`): the joystick scrolls, Fire resets, each
   frame after Fire compared with the one before any scroll (Player 1, which follows the scroll, left out). `sh tests/emulator/scrollreset_all.sh`
   builds and runs all 19 (the dev server running).
+- `transition.cjs rom.bin [frames]`: the Playfield transition (a project of `tests/projects/mktransition.cjs`): Fire and Up held `frames` frames (200) bring
+  Background 2 in scrolling Up, then Left and Down Background 1 scrolling Down. Every playfield line is read as the row it shows (Background 2's
+  rows numbered from 100); for each frame of the transition the old and the new rows in their places, each part rows one after another, Up from
+  Background 2's row 0; when it is over; and whether the last line of every whole row keeps its colors in every frame. DUMP=1 prints each frame's
+  rows. On 2026-12-06 std, DPC+ (fit, tall, colors, 2x) and PXE (fit, tall, colors, 2x) all right, the ends seamless; the colors of the old
+  rows changed during the standard kernel's Up transition (std_tallc; since 2026-12-07 they stay, and the rows coming in change once, when the new background shows: the kernel reads the colors from one place in a table, so the old rows keep theirs). With background colors on DPC+ (dpc_tallb) they moved a row when any
+  scroll started (the scroll turned queues 0 to 6, fixed the same day: dpc_tallb and dpc_tallbs right, the score digits the same in every
+  frame); with the score shown (dpc_tallbs, and without background colors too) a row's colors started a line before its playfield in some frames:
+  the fetchers' fraction went on from frame to frame while their steps were written once (fixed 2026-12-07, the steps written every frame
+  again: dpc_tallb and dpc_tallbs rows and colors move together in steps of 4 lines).
 - `scrollpos.cjs rom.bin project.vcsgm [plan]`: the Playfield scroll position block (the projects put it into missile0x) against the background
   row at the top of the playfield read from the frame, and Player 1 against the picture; `sh tests/emulator/scrollpos_all.sh` builds and runs
   the 18 it can read.
@@ -164,6 +174,8 @@ use 4-pixel tiles for a project with `tileSet.forceNarrow` (`projects/mknarrow.c
   and single color.
 - `projects/scroll_*.vcsgm` (made by `mkscroll.cjs`): Reset playfield scroll on the standard kernel, DPC+ and PXE (see the list at the top of
   `mkscroll.cjs`).
+- `projects/transition_*.vcsgm` (made by `mktransition.cjs`): the Playfield transition on the standard kernel, DPC+ and PXE (see the list at the
+  top of `mktransition.cjs`).
 - `projects/fire_<kernel>_<8|16|any>_<variant>.vcsgm` (made by `mkfire.cjs`): Missile 0, Missile 1 and the ball fired from the middle at set angles and speeds: plain,
   pf (check playfield, same speed), bounce (Bounce off the screen edges every frame), wall and wall2 (Bounce off a playfield wall or floor), and for any direction the
   angle sets a to e. Built before and after the any direction change, the 8 and 16 direction ROMs were byte for byte the same.
