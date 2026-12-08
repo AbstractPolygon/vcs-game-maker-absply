@@ -163,6 +163,7 @@ app's dev server first) and runs a steps file (`STEPS`), which gets `send` (DevT
 - Music player cycles: `node emulator/musicranges.cjs build.bin` gives the RANGES of a build saved by loadsym.cjs with the hooks on, then
   `RANGES=... KIND=std|dpc node emulator/audiotrace.cjs build.bin 1500 out.txt` the sound of each frame and the cycles in each range (total,
   most in a frame, mean); PEAK=n lists the frames over n cycles, PCFRAME=n with SYM=the build's symbol file the cycles of frame n by label.
+- `electronsize.cjs` (no cdp2c.cjs: run it with node): starts the desktop app (Electron, background.js on dist/index.html) with a DevTools port and prints the page size, devicePixelRatio and the screen pixels (the two multiplied) as it opens, after Ctrl+Shift+1 and after the hidden hotkey Ctrl+Shift+Alt+1 (Cmd+Shift+Option+1 on macOS). 2026-12-07 at 150% scaling: 786x563 (1179x844.5 screen pixels), the same, 1280x720 (1920x1080 screen pixels). The window shows on the screen while it runs.
 - `balldraw.cjs`, `exactprev.cjs`: the Title tab's Ball mode (painting speed, valid widths, undo, the picture over the ball).
 - `dragtest.cjs`, `stripmenu2.cjs`, `striptest4.cjs`, `profrow.cjs`, `profdraw.cjs`: the row color strip and drawing speed.
 
