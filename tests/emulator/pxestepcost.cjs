@@ -11,6 +11,7 @@ const Board = req('6502.ts/lib/machine/stella/Board').default;
 const Config = req('6502.ts/lib/machine/stella/Config').default;
 const CpuFactory = req('6502.ts/lib/machine/cpu/Factory').default;
 const mkcart = require('../lib/cart.cjs');
+const {peekRam} = require('../lib/pxe-ram.cjs');
 const KINDS = ['start', 'pixel', 'sline', 'terrain', 'area', 'line', 'circle', 'fill', 'gravity'];
 (async () => {
   const [, , framesArg, ...files] = process.argv;
@@ -31,8 +32,7 @@ const KINDS = ['start', 'pixel', 'sline', 'terrain', 'area', 'line', 'circle', '
     if (cart.init) await cart.init();
     cart.onOverrun = () => {};
     const symbols = cart._linked.symbols;
-    const pram = () => cart._read(symbols.pRAM, 4) >>> 0;
-    const byte = (a) => cart._read(pram() + a, 2) & 255;
+    const byte = (a) => peekRam(cart, a);
     let count = 0; let open = null; let lastPc = -1;
     const stats = new Map();
     const close = () => {

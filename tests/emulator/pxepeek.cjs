@@ -1,11 +1,12 @@
 // usage: node pxepeek.cjs rom.bin name,name,... [plan] -> runs a PXE ROM (with its .sym.txt beside it) and after the start (WAIT frames, 400)
 // and each step of the plan (d/u/l/r + frames, f: Fire 4 frames; 10 quiet frames after each) prints the named variables of the program,
-// read from the PXE program's memory (the software 6502 keeps its RAM in the ARM's memory, at pRAM; the 6507's RAM is not the program's).
+// read from the PXE program's memory (the software 6502 keeps its RAM in the ARM's memory, see tests/lib/pxe-ram.cjs; the 6507's RAM is not the program's).
 const fs = require('fs');
 const P = require('../lib/paths.cjs');
 const Board = require(P.REPO + 'node_modules/6502.ts/lib/machine/stella/Board').default;
 const Config = require(P.REPO + 'node_modules/6502.ts/lib/machine/stella/Config').default;
 const makeCart = require('../lib/cart.cjs');
+const {peekRam} = require('../lib/pxe-ram.cjs');
 (async () => {
   const [, , rom, namesText, planText = 'u1 u7 d3'] = process.argv;
   const sym = fs.readFileSync(rom.replace(/\.bin$/, '.sym.txt'), 'utf8');
@@ -21,8 +22,7 @@ const makeCart = require('../lib/cart.cjs');
   const joy = board.getJoystick0();
   const runFrames = (n) => { const end = frame + n; let g = 0; while (frame < end && g++ < 1e8) board.tick(500); };
   const values = () => {
-    const base = cart._read(cart._linked.symbols.pRAM, 4) >>> 0;
-    return names.map((name) => `${name}=${cart._read(base + address(name), 1) & 255}`).join(' ');
+    return names.map((name) => `${name}=${peekRam(cart, address(name))}`).join(' ');
   };
   runFrames(+(process.env.WAIT || 400));
   const out = [`start: ${values()}`];

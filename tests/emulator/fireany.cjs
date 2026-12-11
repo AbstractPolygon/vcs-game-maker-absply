@@ -12,6 +12,7 @@ const Board = req('6502.ts/lib/machine/stella/Board').default;
 const Config = req('6502.ts/lib/machine/stella/Config').default;
 const CpuFactory = req('6502.ts/lib/machine/cpu/Factory').default;
 const makeCart = require(path.join(ROOT, 'tests', 'lib', 'cart.cjs'));
+const {peekRam} = require(path.join(ROOT, 'tests', 'lib', 'pxe-ram.cjs'));
 const {matchDriverFractionalFetchers} = require(path.join(ROOT, 'tools', 'stellerator', 'dpcplus-driver'));
 
 const SINE = Array.from({length: 65}, (_, i) => Math.round(32 * Math.sin((i * Math.PI) / 128)));
@@ -75,16 +76,10 @@ const ideal = (angle, speed, t, stretch, startY) => {
   let n = 0;
   board.getVideoOutput().setSurfaceFactory(() => ({buf: new Uint32Array(160 * 400), getBuffer() { return this.buf; }, getWidth() { return 160; }, getHeight() { return 400; }}));
   const bus = board.getBus();
-  // (A PXE program's RAM is in the ARM's memory, at pRAM, not the 6507's.)
+  // (A PXE program's RAM is in the ARM's memory, not the 6507's: see tests/lib/pxe-ram.cjs.)
   const pxe = /PXE/.test(cname);
   // (Not readable until the program has started: 0 until then.)
-  const pxeRead = (addr) => {
-    try {
-      return cart._read((cart._read(cart._linked.symbols.pRAM, 4) >>> 0) + addr, 1) & 255;
-    } catch (e) {
-      return 0;
-    }
-  };
+  const pxeRead = (addr) => peekRam(cart, addr);
   const peek = pxe ? pxeRead : (addr) => bus.peek(addr);
   // The objects are read when a frame starts (the game logic of the frame before is done by then).
   const sample = () => {

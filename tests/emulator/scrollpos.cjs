@@ -13,6 +13,7 @@ const yaml = require(P.REPO + 'node_modules/js-yaml');
 const Board = require(P.REPO + 'node_modules/6502.ts/lib/machine/stella/Board').default;
 const Config = require(P.REPO + 'node_modules/6502.ts/lib/machine/stella/Config').default;
 const makeCart = require('../lib/cart.cjs');
+const {peekRam} = require('../lib/pxe-ram.cjs');
 (async () => {
   const [, , rom, project, planArg] = process.argv;
   // (a ROM named *e.bin: the projects that stop at the edges)
@@ -32,9 +33,8 @@ const makeCart = require('../lib/cart.cjs');
   tia.setSurfaceFactory(() => surf);
   const joy = board.getJoystick0();
   const bus = board.getBus();
-  // The position: on PXE from the program's memory (the software 6502 keeps its RAM in the ARM's memory, at pRAM), elsewhere from the bus.
-  const peekPos = () => (cart._linked && cart._linked.symbols.pRAM !== undefined ?
-    cart._read((cart._read(cart._linked.symbols.pRAM, 4) >>> 0) + posAddress, 1) & 255 : bus.peek(posAddress));
+  // The position: on PXE from the program's memory (the software 6502 keeps its RAM in the ARM's memory, see tests/lib/pxe-ram.cjs), elsewhere from the bus.
+  const peekPos = () => (cart._linked ? peekRam(cart, posAddress) : bus.peek(posAddress));
   let frame = 0; let last = null;
   tia.newFrame.addHandler((s) => { frame++; last = Uint32Array.from((s || surf).getBuffer()); });
   board.boot();
