@@ -1,4 +1,4 @@
-// usage: node tests/projects/mkcarry.cjs -> tests/projects/carry_<std|dpc|pxe>.vcsgm from tv_<std|dpc>_score_ntsc.vcsgm: at the start of the game the
+// usage: node tests/projects/mkcarry.cjs -> tests/projects/carry_<std|dpc|pxe|7800>.vcsgm from tv_<std|dpc>_score_ntsc.vcsgm: at the start of the game the
 // add / subtract with a wrap blocks (carry_add / carry_subtract, blocks/bit.js), each adding its bit to wr when its body runs:
 // ca 250 + 10 (4, wraps: 1), cb 100 + 10 (110: 2 not added), cc 3 - 5 (254, wraps: 4), cd 5 - 5 (0: 8 not added), ce 252 + w (w is 7: 3, wraps: 16),
 // cf 6 - w (255, wraps: 32), cg 7 - w (0: 64 not added), ch 255 + 1 (0, wraps: 128). wr is 181. Read them by symbol with emulator/ramwatch.cjs
@@ -25,12 +25,14 @@ const list = [set('wr', num(0)), set('w', num(7)),
   set('ch', num(255)), carry('add', 'ch', num(1), 128)];
 const chain = list.reduceRight((next, block) => (next ? block.replace(/<\/block>$/, `<next>${next}</next></block>`) : block), '');
 const variables = `<variables>${names.map((name) => `<variable id="v_${name}">${name}</variable>`).join('')}</variables>`;
-['std', 'dpc', 'pxe'].forEach((kernel) => {
+['std', 'dpc', 'pxe', '7800'].forEach((kernel) => {
   const doc = yaml.load(fs.readFileSync(path.join(dir, `tv_${kernel === 'std' ? 'std' : 'dpc'}_score_ntsc.vcsgm`), 'utf8'));
   doc['blockly-workspace'] = `<xml xmlns="https://developers.google.com/blockly/xml">${variables}<block type="event_block" id="ev0" x="20" y="20">` +
     `<field name="EVENT">gameplay_start</field><statement name="DO">${chain}</statement></block></xml>`;
   doc.configuration.projectTitle = `Carry ${kernel}`;
   if (kernel === 'pxe') doc.configuration.pxe = true;
+  // (The Atari 7800: the same blocks in 7800basic, see generators/b7800.js.)
+  if (kernel === '7800') doc.configuration.console = '7800';
   fs.writeFileSync(path.join(dir, `carry_${kernel}.vcsgm`), yaml.dump(doc, {lineWidth: -1}));
 });
 console.log('ok');

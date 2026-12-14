@@ -1,4 +1,4 @@
-// usage: node tests/projects/mkoverflow.cjs -> tests/projects/overflow_<std|dpc|pxe>.vcsgm from tv_<std|dpc>_score_ntsc.vcsgm: at the start of the game
+// usage: node tests/projects/mkoverflow.cjs -> tests/projects/overflow_<std|dpc|pxe|7800>.vcsgm from tv_<std|dpc>_score_ntsc.vcsgm: at the start of the game
 // the add / subtract with an overflow blocks (overflow_add / overflow_subtract, blocks/bit.js), the variables read as -128 to 127, each adding its
 // bit to wr (a number) or ws (a worked out number) when its body runs. A number: oa 120 + 10 (130, past 127: 1), ob 100 + 10 (110: 2 not added),
 // oc -6 + 10 (4, a carry but no overflow: 4 not added), od 127 + 1 (128: 8), oe -120 - 10 (126, below -128: 16), of 5 - 10 (251 = -5: 32 not
@@ -33,12 +33,14 @@ const steps = (step) => (step[0] === 'w' ? [set('w', num(step[1]))] :
 const list = [set('wr', num(0)), set('ws', num(0)), ...cases.flatMap(steps)];
 const chain = list.reduceRight((next, block) => (next ? block.replace(/<\/block>$/, `<next>${next}</next></block>`) : block), '');
 const variables = `<variables>${names.map((name) => `<variable id="v_${name}">${name}</variable>`).join('')}</variables>`;
-['std', 'dpc', 'pxe'].forEach((kernel) => {
+['std', 'dpc', 'pxe', '7800'].forEach((kernel) => {
   const doc = yaml.load(fs.readFileSync(path.join(dir, `tv_${kernel === 'std' ? 'std' : 'dpc'}_score_ntsc.vcsgm`), 'utf8'));
   doc['blockly-workspace'] = `<xml xmlns="https://developers.google.com/blockly/xml">${variables}<block type="event_block" id="ev0" x="20" y="20">` +
     `<field name="EVENT">gameplay_start</field><statement name="DO">${chain}</statement></block></xml>`;
   doc.configuration.projectTitle = `Overflow ${kernel}`;
   if (kernel === 'pxe') doc.configuration.pxe = true;
+  // (The Atari 7800: the same blocks in 7800basic, see generators/b7800.js.)
+  if (kernel === '7800') doc.configuration.console = '7800';
   fs.writeFileSync(path.join(dir, `overflow_${kernel}.vcsgm`), yaml.dump(doc, {lineWidth: -1}));
 });
 console.log('ok');

@@ -4,7 +4,7 @@
 //   other 0 = 7, other 1 = nums i + 1 (40), other 2 = nums 0 + nums 3 (49), change other (i - 1) by i (52);
 //   ra = nums 3 (39), rb = other 1 (40), rc = nums (other 0) (nums 7: 2), rd = length of nums (8), re = other 0 (7), rf = nums i (39), rg = other 2 (52).
 // Variants: std_sc (Superchip: variables side by side), dpc (Display RAM), dpc_vars (DPC+ with 176 playfield rows: variables side by side), pxe
-// (Display RAM). Read ra to rg by symbol with emulator/ramwatch.cjs (standard, DPC+; hex) or emulator/pxepeek.cjs (PXE; decimal):
+// (Display RAM), 7800 (the Atari 7800: the lists in its extra RAM, see generators/b7800.js). Read ra to rg by symbol with emulator/ramwatch.cjs (standard, DPC+; hex) or emulator/pxepeek.cjs (PXE; decimal) or js7800/ramwatch.cjs (7800):
 // 39 40 2 8 7 39 52 on all of them. std_full (no Superchip) fails with "There is no room for a list: the List block "other" takes 4 variables side
 // by side (...)": nums takes a to h, and the free letters left are i to k and u to w.
 // std (no Superchip, a smaller program): list nums of 5, nums 0 = 10, nums i = 33, change nums i by 5, change nums 3 by 1 (39), change nums 4 by 2;
@@ -47,7 +47,8 @@ const smallChain = small.reduceRight((next, block) => (next ? block.replace(/<\/
 const update = [listChange('nums', num(1), num(1)), set('rh', listGet('nums', num(1))), set('ri', listGet('other', num(2)))];
 const smallUpdate = [listChange('nums', num(1), num(1)), set('re', listGet('nums', num(1)))];
 const chainOf = (blocks) => blocks.reduceRight((next, block) => (next ? block.replace(/<\/block>$/, `<next>${next}</next></block>`) : block), '');
-const variants = {std: {}, std_full: {}, std_sc: {enableSuperchip: true, enableSuperchipStandard: true}, dpc: {}, dpc_vars: {dpcPlusPfres: 176}, pxe: {pxe: true}};
+const variants = {std: {}, std_full: {}, std_sc: {enableSuperchip: true, enableSuperchipStandard: true}, dpc: {}, dpc_vars: {dpcPlusPfres: 176}, pxe: {pxe: true},
+  7800: {console: '7800'}};
 Object.entries(variants).forEach(([variant, extra]) => {
   const kernel = variant.split('_')[0];
   const isSmall = variant === 'std';

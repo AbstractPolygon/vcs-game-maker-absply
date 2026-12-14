@@ -1,10 +1,10 @@
 // Steps for cdp2c.cjs: the Atari 7800 build (hooks/rom-7800.js) and emulator (public/js7800). A fresh profile with the Console option on
 // 7800 (and the options in OPTIONS7800, a JSON object, if set), then:
 // - Update ROM, and the build log it makes;
-// - which emulator runs (window.gopher2600.getEmulatorInfo) and the canvas: its size, CSS box, and the box of the pixels that are not black;
-// - the same after holding D (player 1 right) for a second (the template's sprite moves right) and S (down) for half a second;
-// - the panel's buttons, and the picture after the Pause button and A held for half a second (paused: the sprite stays), then after Pause again and A
-//   (it moves left);
+// - which emulator runs (window.gopher2600.getEmulatorInfo) and the canvas: its size, CSS box, and the box of the pixels that are not black (none
+//   since 2026-12-13: the program has no sprites yet; the joystick and the Pause button are checked by RAM, tests/projects/gen_7800.vcsgm with
+//   tests/js7800/ramwatch.cjs);
+// - the panel's buttons, and the Input Mapping dialog's Fire buttons (Fire 2, the second button, only on a 7800 project);
 // - Save ROM's menu items, and the page's errors.
 module.exports = async ({send, evaluate, sleep, APP}) => {
   const config = {console: '7800', ...JSON.parse(process.env.OPTIONS7800 || '{}')};
@@ -40,30 +40,13 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     return c.width + 'x' + c.height + ' css ' + c.style.width + ' x ' + c.style.height + ' lit ' + n + ' box ' + [x0, y0, x1, y1].join(',');
   })()`;
   console.log('picture', await evaluate(picture));
-  const key = async (code, ms) => {
-    await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {code: '${code}', key: '${code}', bubbles: true}))`);
-    await sleep(ms);
-    await evaluate(`document.dispatchEvent(new KeyboardEvent('keyup', {code: '${code}', key: '${code}', bubbles: true}))`);
-    await sleep(300);
-  };
-  await key('KeyD', 1000);
-  console.log('after right 1s', await evaluate(picture));
-  await key('KeyS', 500);
-  console.log('after down 0.5s', await evaluate(picture));
-  // The panel's Pause button (the Color/B&W switch's place): 7800basic's pause routine stops the game, a second press starts it again.
+  // The panel's Pause button (the Color/B&W switch's place).
   console.log('panel buttons', await evaluate(`[...document.querySelectorAll('.panel-switches-row button')].map((b) => b.textContent.trim()).filter(Boolean).join(' | ')`));
-  const pause = async () => {
-    await evaluate(`${buttonWith('/^\\s*pause\\s*$/i')}.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))`);
-    await sleep(200);
-    await evaluate(`${buttonWith('/^\\s*pause\\s*$/i')}.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}))`);
-    await sleep(300);
-  };
-  await pause();
-  await key('KeyA', 500);
-  console.log('paused, after left 0.5s', await evaluate(picture));
-  await pause();
-  await key('KeyA', 500);
-  console.log('pause again, after left 0.5s', await evaluate(picture));
+  await evaluate(`(() => { const b = document.querySelector('button[title^="Configure keyboard"]'); if (b) b.click(); return !!b; })()`);
+  await sleep(1500);
+  console.log('fire buttons', await evaluate(`[...document.querySelectorAll('.v-dialog button')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim()).filter((t) => /^Fire/.test(t)).join(' | ')`));
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', bubbles: true}))`);
+  await sleep(800);
   await evaluate(`${buttonWith('/save rom/i')}.click()`);
   await sleep(800);
   console.log('save menu', await evaluate(`[...document.querySelectorAll('.v-menu__content .v-list-item__title')].map((e) => e.textContent.trim()).join(' | ')`));

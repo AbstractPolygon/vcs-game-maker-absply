@@ -1,0 +1,922 @@
+type: VCS Game Maker Project
+format-version: 1
+app-version: 0.51.38
+generation-time: '2026-10-09T20:03:54.032Z'
+configuration:
+  projectTitle: Generator 7800
+  projectVersion: 1.0.0
+  projectWebsite: 'https://abstractpolygon.com/'
+  projectDeveloper: AbstractPolygon
+  projectDescription: |-
+    This is a demonstration of using the Title Screen Kernel.
+
+    Use the "End Title Screen" block to switch back to gameplay kernel.
+  showScore: true
+  enableScoreFade: false
+  showBlankLines: true
+  enablePlayer0SpriteColors: false
+  enablePlayer1SpriteColors: false
+  enablePfColors: false
+  enableSuperchip: false
+  enableOptimizationSpeed: false
+  enableInlineRand: true
+  enableRand16: true
+  enableCycleScore: false
+  enableScanlinesDebug: false
+  pfres: 24
+  enablePfRowHeight: false
+  pfrowheight: 8
+  tvStandard: ntsc
+  romSize: 32k
+  scoreFont: ''
+  secondaryScoreFont: ''
+  muteAllAudio: false
+  showVariableComments: true
+  kernel: dpcplus
+  dpcPlusRowScanlines: 8
+  dpcPlusPfres: 24
+  console: '7800'
+blockly-workspace: '<xml xmlns="https://developers.google.com/blockly/xml"><variables><variable id="v_f1">f1</variable><variable id="v_f2">f2</variable><variable id="v_f3">f3</variable><variable id="v_s1">s1</variable><variable id="v_bad">bad</variable><variable id="v_ok">ok</variable><variable id="v_rp">rp</variable><variable id="v_m1">m1</variable><variable id="v_m2">m2</variable><variable id="v_m3">m3</variable><variable id="v_m4">m4</variable><variable id="v_m5">m5</variable><variable id="v_m6">m6</variable><variable id="v_m7">m7</variable><variable id="v_x">x</variable><variable id="v_d1">d1</variable><variable id="v_d2">d2</variable><variable id="v_d3">d3</variable><variable id="v_d4">d4</variable><variable id="v_d5">d5</variable><variable id="v_d6">d6</variable><variable id="v_d7">d7</variable><variable id="v_tid">tid</variable><variable id="v_rb">rb</variable><variable id="v_bad2">bad2</variable><variable id="v_c10">c10</variable><variable id="v_c12">c12</variable><variable id="v_tp">tp</variable><variable id="v_hd">hd</variable><variable id="v_rl">rl</variable><variable id="v_dt">dt</variable><variable id="v_f2c">f2c</variable><variable id="v_up">up</variable><variable id="v_rs">rs</variable><variable id="v_go">go</variable><variable id="v_nb">nb</variable><variable id="v_n1">n1</variable><variable id="v_n2">n2</variable><variable id="v_bt">bt</variable><variable id="v_bk">bk</variable><variable id="v_ie">ie</variable><variable id="v_cn1">cn1</variable><variable id="v_cn2">cn2</variable><variable id="v_ab">ab</variable><variable id="v_dir">dir</variable><variable id="v_ev">ev</variable><variable id="v_od">od</variable><variable id="v_en">en</variable></variables><block type="event_block" id="ev0" x="20" y="20"><field name="EVENT">gameplay_start</field><statement name="DO"><block type="variables_set"><field name="VAR" id="v_f1">f1</field><value name="VALUE"><block type="function_call"><field name="NAME">addup</field><value name="ARG1"><block type="math_number"><field name="NUM">10</field></block></value><value name="ARG2"><block type="math_number"><field name="NUM">20</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_f2">f2</field><value name="VALUE"><block type="function_call"><field name="NAME">twice</field><value name="ARG1"><block type="function_call"><field name="NAME">addup</field><value name="ARG1"><block type="math_number"><field name="NUM">1</field></block></value><value name="ARG2"><block type="math_number"><field name="NUM">2</field></block></value></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_f3">f3</field><value name="VALUE"><block type="function_call"><field name="NAME">outer</field><value name="ARG1"><block type="math_number"><field name="NUM">5</field></block></value></block></value><next><block type="subroutine_call"><field name="NAME">bump</field><next><block type="subroutine_call"><field name="NAME">bump</field><next><block type="controls_if"><value name="IF0"><block type="logic_boolean"><field name="BOOL">TRUE</field></block></value><statement name="DO0"><block type="label_goto"><field name="NAME">skip</field></block></statement><next><block type="variables_set"><field name="VAR" id="v_bad">bad</field><value name="VALUE"><block type="math_number"><field name="NUM">99</field></block></value><next><block type="label_define"><field name="NAME">skip</field><statement name="DO"><block type="variables_set"><field name="VAR" id="v_ok">ok</field><value name="VALUE"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_repeat_ext"><value name="TIMES"><block type="math_number"><field name="NUM">5</field></block></value><statement name="DO"><block type="math_change"><field name="VAR" id="v_rp">rp</field><value name="DELTA"><block type="math_number"><field name="NUM">2</field></block></value></block></statement><next><block type="variables_set"><field name="VAR" id="v_m1">m1</field><value name="VALUE"><block type="math_modulo"><value name="DIVIDEND"><block type="math_number"><field name="NUM">17</field></block></value><value name="DIVISOR"><block type="math_number"><field name="NUM">5</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_m2">m2</field><value name="VALUE"><block type="math_arithmetic"><field name="OP">MULTIPLY</field><value name="A"><block type="math_number"><field name="NUM">7</field></block></value><value name="B"><block type="math_number"><field name="NUM">6</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_m3">m3</field><value name="VALUE"><block type="math_arithmetic"><field name="OP">DIVIDE</field><value name="A"><block type="math_number"><field name="NUM">200</field></block></value><value name="B"><block type="math_number"><field name="NUM">8</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_x">x</field><value name="VALUE"><block type="math_number"><field name="NUM">9</field></block></value><next><block type="variables_set"><field name="VAR" id="v_m4">m4</field><value name="VALUE"><block type="math_arithmetic"><field name="OP">MULTIPLY</field><value name="A"><block type="variables_get"><field name="VAR" id="v_x">x</field></block></value><value name="B"><block type="math_number"><field name="NUM">3</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_m5">m5</field><value name="VALUE"><block type="math_modulo"><value name="DIVIDEND"><block type="variables_get"><field name="VAR" id="v_x">x</field></block></value><value name="DIVISOR"><block type="math_number"><field name="NUM">4</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_m6">m6</field><value name="VALUE"><block type="math_modulo"><value name="DIVIDEND"><block type="variables_get"><field name="VAR" id="v_x">x</field></block></value><value name="DIVISOR"><block type="math_number"><field name="NUM">5</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_m7">m7</field><value name="VALUE"><block type="math_modulo"><value name="DIVIDEND"><block type="math_arithmetic"><field name="OP">ADD</field><value name="A"><block type="variables_get"><field name="VAR" id="v_x">x</field></block></value><value name="B"><block type="math_number"><field name="NUM">8</field></block></value></block></value><value name="DIVISOR"><block type="math_number"><field name="NUM">7</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_d1">d1</field><value name="VALUE"><block type="data_get_element"><field name="TABLE">6</field><value name="INDEX"><block type="math_number"><field name="NUM">2</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_d2">d2</field><value name="VALUE"><block type="data_table_size"><field name="TABLE">6</field></block></value><next><block type="variables_set"><field name="VAR" id="v_d3">d3</field><value name="VALUE"><block type="data_get_bit"><field name="TABLE">6</field><field name="BIT">0</field><value name="INDEX"><block type="math_number"><field name="NUM">3</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_d4">d4</field><value name="VALUE"><block type="data_get_bit"><field name="TABLE">6</field><field name="BIT">1</field><value name="INDEX"><block type="math_number"><field name="NUM">3</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_tid">tid</field><value name="VALUE"><block type="math_number"><field name="NUM">7</field></block></value><next><block type="variables_set"><field name="VAR" id="v_d5">d5</field><value name="VALUE"><block type="data_get_element"><mutation pick="id"></mutation><field name="PICK_BY">id</field><value name="TABLE_ID"><block type="variables_get"><field name="VAR" id="v_tid">tid</field></block></value><value name="INDEX"><block type="math_number"><field name="NUM">1</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_d6">d6</field><value name="VALUE"><block type="data_table_size"><mutation pick="id"></mutation><field name="PICK_BY">id</field><value name="TABLE_ID"><block type="variables_get"><field name="VAR" id="v_tid">tid</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_d7">d7</field><value name="VALUE"><block type="data_get_element"><mutation pick="id"></mutation><field name="PICK_BY">id</field><value name="TABLE_ID"><block type="math_number"><field name="NUM">6</field></block></value><value name="INDEX"><block type="math_number"><field name="NUM">0</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_nb">nb</field><value name="VALUE"><block type="math_number"><field name="NUM">0</field></block></value><next><block type="nibble_set"><field name="VAR">v_nb</field><field name="HALF">LAST</field><value name="VALUE"><block type="math_number"><field name="NUM">9</field></block></value><next><block type="nibble_set"><field name="VAR">v_nb</field><field name="HALF">FIRST</field><value name="VALUE"><block type="math_number"><field name="NUM">5</field></block></value><next><block type="variables_set"><field name="VAR" id="v_n1">n1</field><value name="VALUE"><block type="nibble_get"><field name="VAR">v_nb</field><field name="HALF">LAST</field></block></value><next><block type="variables_set"><field name="VAR" id="v_n2">n2</field><value name="VALUE"><block type="nibble_get"><field name="VAR">v_nb</field><field name="HALF">FIRST</field></block></value><next><block type="variables_set"><field name="VAR" id="v_bt">bt</field><value name="VALUE"><block type="math_number"><field name="NUM">0</field></block></value><next><block type="bit_set"><field name="VAR">v_bt</field><field name="BIT">3</field><value name="VALUE"><block type="math_number"><field name="NUM">1</field></block></value><next><block type="bit_set"><field name="VAR">v_bt</field><field name="BIT">0</field><value name="VALUE"><block type="math_number"><field name="NUM">1</field></block></value><next><block type="variables_set"><field name="VAR" id="v_bk">bk</field><value name="VALUE"><block type="bit_get"><field name="VAR">v_bt</field><field name="BIT">3</field></block></value><next><block type="controls_if"><mutation else="1"></mutation><value name="IF0"><block type="logic_compare"><field name="OP">GT</field><value name="A"><block type="variables_get"><field name="VAR" id="v_x">x</field></block></value><value name="B"><block type="math_number"><field name="NUM">100</field></block></value></block></value><statement name="DO0"><block type="variables_set"><field name="VAR" id="v_ie">ie</field><value name="VALUE"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><statement name="ELSE"><block type="variables_set"><field name="VAR" id="v_ie">ie</field><value name="VALUE"><block type="math_number"><field name="NUM">2</field></block></value></block></statement><next><block type="variables_set"><field name="VAR" id="v_cn1">cn1</field><value name="VALUE"><block type="math_constrain"><value name="VALUE"><block type="math_number"><field name="NUM">200</field></block></value><value name="LOW"><block type="math_number"><field name="NUM">10</field></block></value><value name="HIGH"><block type="math_number"><field name="NUM">50</field></block></value></block></value><next><block type="variables_set"><field name="VAR" id="v_cn2">cn2</field><value name="VALUE"><block type="math_constrain"><value name="VALUE"><block type="variables_get"><field name="VAR" id="v_x">x</field></block></value><value name="LOW"><block type="math_number"><field name="NUM">10</field></block></value><value name="HIGH"><block type="math_number"><field name="NUM">50</field></block></value></block></value><next><block type="math_abs_set"><field name="VAR" id="v_ab">ab</field><value name="VALUE"><block type="math_arithmetic"><field name="OP">MINUS</field><value name="A"><block type="math_number"><field name="NUM">0</field></block></value><value name="B"><block type="math_number"><field name="NUM">5</field></block></value></block></value></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></statement></block><block type="event_block" id="ev1" x="20" y="900"><field name="EVENT">gameplay_update</field><statement name="DO"><block type="variables_set"><field name="VAR" id="v_rb">rb</field><value name="VALUE"><block type="random_between_get"><value name="MIN"><block type="math_number"><field name="NUM">10</field></block></value><value name="MAX"><block type="math_number"><field name="NUM">12</field></block></value></block></value><next><block type="controls_if"><value name="IF0"><block type="logic_operation"><field name="OP">OR</field><value name="A"><block type="logic_compare"><field name="OP">LT</field><value name="A"><block type="variables_get"><field name="VAR" id="v_rb">rb</field></block></value><value name="B"><block type="math_number"><field name="NUM">10</field></block></value></block></value><value name="B"><block type="logic_compare"><field name="OP">GT</field><value name="A"><block type="variables_get"><field name="VAR" id="v_rb">rb</field></block></value><value name="B"><block type="math_number"><field name="NUM">12</field></block></value></block></value></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_bad2">bad2</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="logic_compare"><field name="OP">EQ</field><value name="A"><block type="variables_get"><field name="VAR" id="v_rb">rb</field></block></value><value name="B"><block type="math_number"><field name="NUM">10</field></block></value></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_c10">c10</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="logic_compare"><field name="OP">EQ</field><value name="A"><block type="variables_get"><field name="VAR" id="v_rb">rb</field></block></value><value name="B"><block type="math_number"><field name="NUM">12</field></block></value></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_c12">c12</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="input_joystick_fire_pattern"><field name="JOYSTICK">0</field><field name="MODE">TAP</field><field name="FRAMES">20</field></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_tp">tp</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="input_joystick_fire_pattern"><field name="JOYSTICK">0</field><field name="MODE">HOLD</field><field name="FRAMES">10</field></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_hd">hd</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="input_joystick_fire_pattern"><field name="JOYSTICK">0</field><field name="MODE">RELEASED</field><field name="FRAMES">20</field></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_rl">rl</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="input_joystick_fire_pattern"><field name="JOYSTICK">0</field><field name="MODE">DOUBLE_TAP</field><field name="FRAMES">20</field></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_dt">dt</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="input_joystick_get"><field name="JOYSTICK">0</field><field name="VAR">joy0fire2</field></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_f2c">f2c</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="input_joystick_get"><field name="JOYSTICK">0</field><field name="VAR">joy0up</field></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_up">up</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="input_console_switch_get"><field name="SWITCH">switchreset</field><field name="MODE">ONCE</field></block></value><statement name="DO0"><block type="math_change"><field name="VAR" id="v_rs">rs</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="variables_set"><field name="VAR" id="v_dir">dir</field><value name="VALUE"><block type="input_joystick_direction8"><field name="JOYSTICK">0</field></block></value><next><block type="event_frame_even_odd"><statement name="DO_EVEN"><block type="math_change"><field name="VAR" id="v_ev">ev</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><statement name="DO_ODD"><block type="math_change"><field name="VAR" id="v_od">od</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="event_frame_every_n"><field name="MASK">15</field><field name="DELTA">3</field><statement name="DO"><block type="math_change"><field name="VAR" id="v_en">en</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement><next><block type="controls_if"><value name="IF0"><block type="input_console_switch_get"><field name="SWITCH">switchselect</field><field name="MODE">HELD</field></block></value><statement name="DO0"><block type="event_change_state"><field name="STATE">gameover</field></block></statement></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></next></block></statement></block><block type="event_block" id="ev2" x="20" y="1600"><field name="EVENT">gameover_start</field><statement name="DO"><block type="variables_set"><field name="VAR" id="v_go">go</field><value name="VALUE"><block type="math_number"><field name="NUM">1</field></block></value></block></statement></block><block type="function_define" x="700" y="20"><field name="NAME">addup</field><statement name="DO"><block type="function_return"><value name="VALUE"><block type="math_arithmetic"><field name="OP">ADD</field><value name="A"><block type="math_arithmetic"><field name="OP">ADD</field><value name="A"><block type="function_param_get"><field name="INDEX">1</field></block></value><value name="B"><block type="function_param_get"><field name="INDEX">2</field></block></value></block></value><value name="B"><block type="math_number"><field name="NUM">3</field></block></value></block></value></block></statement></block><block type="function_define" x="700" y="200"><field name="NAME">twice</field><statement name="DO"><block type="function_return"><value name="VALUE"><block type="math_arithmetic"><field name="OP">MULTIPLY</field><value name="A"><block type="function_param_get"><field name="INDEX">1</field></block></value><value name="B"><block type="math_number"><field name="NUM">2</field></block></value></block></value></block></statement></block><block type="function_define" x="700" y="380"><field name="NAME">outer</field><statement name="DO"><block type="function_return"><value name="VALUE"><block type="math_arithmetic"><field name="OP">ADD</field><value name="A"><block type="function_call"><field name="NAME">addup</field><value name="ARG1"><block type="function_param_get"><field name="INDEX">1</field></block></value><value name="ARG2"><block type="function_param_get"><field name="INDEX">1</field></block></value></block></value><value name="B"><block type="function_param_get"><field name="INDEX">1</field></block></value></block></value></block></statement></block><block type="subroutine_define" x="700" y="560"><field name="NAME">bump</field><statement name="DO"><block type="math_change"><field name="VAR" id="v_s1">s1</field><value name="DELTA"><block type="math_number"><field name="NUM">1</field></block></value></block></statement></block></xml>'
+player-animations:
+  animations:
+    - id: 0
+      name: Example1
+      frames:
+        - id: 1
+          duration: 2
+          pixels: |-
+            XXXXXXXX
+            XXXXXXXX
+            XXXXXXXX
+            XXXXXXXX
+            XXXXXXXX
+            XXXXXXXX
+            XXXXXXXX
+            XXXXXXXX
+      previewWidthScale: 1
+backgrounds:
+  backgrounds:
+    - id: 1
+      name: Background 1
+      pixels: |-
+        X.X.............................
+        XXX..X..........................
+        X..XX...X.......................
+        XXXXX......X....................
+        X....XX.......X.................
+        XXX..XX..........X..............
+        X..XXXX.............X...........
+        XXXXXXX................X........
+        X......XX.................X.....
+        XXX....XX....................X..
+        X..XX..XX.......................
+        XXXXX..XX.......................
+        X....XXXX.X.....................
+        XXX..XXXX....X..................
+        X..XXXXXX.......X...............
+        XXXXXXXXX..........X............
+        X........XX...........X.........
+        XXX......XX..............X......
+        X..XX....XX.................X...
+        XXXXX....XX.....................
+        X....XX..XX.....................
+        XXX..XX..XX.....................
+        X..XXXX..XX.X...................
+        XXXXXXX..XX....X................
+      customHeight: true
+title-screen:
+  screens: []
+score-font:
+  digits:
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      .X......
+      .XX.....
+      ..XX....
+      ...XX...
+      ....XX..
+      .....XX.
+      ........
+    - |-
+      ..XXXX..
+      .XXX..X.
+      .XXX..X.
+      .XXX..X.
+      .XXX..X.
+      ..XX.X..
+      ..XX.X..
+      ...XX...
+    - |-
+      ...X....
+      ...XX...
+      ...XX...
+      ...XX...
+      ...XX...
+      ..XXXX..
+      ...XX...
+      ...XX...
+    - |-
+      ........
+      .XXXXX..
+      .XXXX.X.
+      .XX.X.X.
+      ..X.X.X.
+      ....X.X.
+      .....X..
+      ........
+    - |-
+      ...XX...
+      .XXXXXX.
+      ..X..X..
+      ..X..X..
+      ..X..X..
+      ..X..X..
+      ..X..X..
+      .XXXXXX.
+    - |-
+      ....X...
+      ...X....
+      ...XX...
+      ..XXXX..
+      ..XXXX..
+      ..XXXX..
+      ..XXXX..
+      ...XX...
+    - |-
+      ...XX...
+      ..X..X..
+      .X....X.
+      .X.XX.X.
+      .X.XX.X.
+      .X....X.
+      ..X..X..
+      ...XX...
+    - |-
+      ..XXXX..
+      .X....X.
+      .X....X.
+      ..X..X..
+      .X....X.
+      .X.XX.X.
+      .X....X.
+      ..XXXX..
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+      ........
+squish-custom-score-font:
+  digits:
+    - |-
+      ..XXXX..
+      .XX..XX.
+      .XX..XX.
+      .XX..XX.
+      ..XXXX..
+    - |-
+      ...XX...
+      ..XXX...
+      ...XX...
+      ...XX...
+      .XXXXXX.
+    - |-
+      .XXXXX..
+      .....XX.
+      ..XXXX..
+      .XX.....
+      .XXXXXX.
+    - |-
+      .XXXXX..
+      .....XX.
+      ...XXX..
+      .....XX.
+      .XXXXX..
+    - |-
+      ...XXX..
+      ..X.XX..
+      .X..XX..
+      .XXXXXX.
+      ....XX..
+    - |-
+      .XXXXXX.
+      .XX.....
+      ..XXXX..
+      .....XX.
+      .XXXXX..
+    - |-
+      ..XXXX..
+      .XX.....
+      .XXXXX..
+      .XX..XX.
+      ..XXXX..
+    - |-
+      .XXXXXX.
+      .....XX.
+      ....XX..
+      ...XX...
+      ..XX....
+    - |-
+      ..XXXX..
+      .XX..XX.
+      ..XXXX..
+      .XX..XX.
+      ..XXXX..
+    - |-
+      ..XXXX..
+      .XX..XX.
+      ..XXXXX.
+      .....XX.
+      ..XXXX..
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+    - |-
+      ........
+      ........
+      ........
+      ........
+      ........
+score-font-edits:
+  fonts: {}
+data-tables:
+  dataTables:
+    - id: 1
+      name: BG1
+      values:
+        - 1
+        - 7
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+      columns: 2
+      valueFormats: null
+      valueNotes: null
+    - id: 2
+      name: BG2
+      values:
+        - 1
+        - 8
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+        - 0
+      columns: 4
+      valueFormats: null
+      valueNotes: null
+    - id: 3
+      name: BG3
+      values:
+        - 2
+        - 6
+        - 0
+        - 0
+      columns: 2
+    - id: 4
+      name: BG4
+      values:
+        - 2
+        - 9
+        - 0
+        - 0
+      columns: 2
+    - id: 5
+      name: Stage Names
+      values:
+        - 7
+        - 8
+        - 9
+        - 10
+      columns: 4
+      valueFormats:
+        - text
+        - text
+        - text
+        - text
+    - id: 6
+      name: Tab
+      values:
+        - 5
+        - 10
+        - 200
+        - 160
+      valueFormats:
+        - dec
+        - dec
+        - dec
+        - dec
+      valueNotes: []
+      triggerNames: []
+      triggerCalls: []
+      pointNames: []
+      columns: 8
+    - id: 7
+      name: Two
+      values:
+        - 7
+        - 8
+        - 9
+      valueFormats:
+        - dec
+        - dec
+        - dec
+      valueNotes: []
+      triggerNames: []
+      triggerCalls: []
+      pointNames: []
+      columns: 8
+text-strings:
+  textStrings:
+    - id: 1
+      name: Example message
+      text: |-
+        HELLO WORLD!
+        Line 2
+      justify: center
+      wrapToLine2: true
+text-font:
+  glyphs:
+    - |-
+      ..X.
+      .X.X
+      .XXX
+      .X.X
+      .X.X
+    - |-
+      ..X.
+      .X.X
+      .XX.
+      .X.X
+      .XX.
+    - |-
+      ..XX
+      .X..
+      .X..
+      .X..
+      ..XX
+    - |-
+      .XX.
+      .X.X
+      .X.X
+      .X.X
+      .XX.
+    - |-
+      ..XX
+      .X..
+      .XX.
+      .X..
+      .XXX
+    - |-
+      ..XX
+      .X..
+      .XX.
+      .X..
+      .X..
+    - |-
+      ..XX
+      .X..
+      .X.X
+      .X.X
+      ..X.
+    - |-
+      .X.X
+      .X.X
+      .XXX
+      .X.X
+      .X.X
+    - |-
+      .XXX
+      ..X.
+      ..X.
+      ..X.
+      .XXX
+    - |-
+      ...X
+      ...X
+      ...X
+      .X.X
+      ..X.
+    - |-
+      .X.X
+      .X.X
+      .XX.
+      .X.X
+      .X.X
+    - |-
+      .X..
+      .X..
+      .X..
+      .X..
+      .XXX
+    - |-
+      .X.X
+      .XXX
+      .XXX
+      .X.X
+      .X.X
+    - |-
+      ..X.
+      .X.X
+      .X.X
+      .X.X
+      .X.X
+    - |-
+      ..X.
+      .X.X
+      .X.X
+      .X.X
+      ..X.
+    - |-
+      ..X.
+      .X.X
+      .XX.
+      .X..
+      .X..
+    - |-
+      ..X.
+      .X.X
+      .X.X
+      .X.X
+      ..XX
+    - |-
+      ..X.
+      .X.X
+      .XX.
+      .X.X
+      .X.X
+    - |-
+      ..XX
+      .X..
+      ..X.
+      ...X
+      .XX.
+    - |-
+      .XXX
+      ..X.
+      ..X.
+      ..X.
+      ..X.
+    - |-
+      .X.X
+      .X.X
+      .X.X
+      .X.X
+      ..X.
+    - |-
+      .X.X
+      .X.X
+      .X.X
+      .X.X
+      .XX.
+    - |-
+      .X.X
+      .X.X
+      .XXX
+      .XXX
+      .X.X
+    - |-
+      .X.X
+      .X.X
+      ..X.
+      .X.X
+      .X.X
+    - |-
+      .X.X
+      .X.X
+      ..X.
+      ..X.
+      ..X.
+    - |-
+      .XX.
+      ...X
+      ..X.
+      .X..
+      .XXX
+    - |-
+      .XXX
+      .X.X
+      .X.X
+      .X.X
+      .XXX
+    - |-
+      ..X.
+      .XX.
+      ..X.
+      ..X.
+      .XXX
+    - |-
+      .XX.
+      ...X
+      ..X.
+      .X..
+      .XXX
+    - |-
+      .XX.
+      ...X
+      ..X.
+      ...X
+      .XX.
+    - |-
+      .X.X
+      .X.X
+      .XXX
+      ...X
+      ...X
+    - |-
+      ..XX
+      .X..
+      .XX.
+      ...X
+      .XX.
+    - |-
+      ..XX
+      .X..
+      .XX.
+      .X.X
+      ..X.
+    - |-
+      .XXX
+      ...X
+      ..X.
+      .X..
+      .X..
+    - |-
+      ..X.
+      .X.X
+      ..X.
+      .X.X
+      ..X.
+    - |-
+      ..X.
+      .X.X
+      ..XX
+      ...X
+      .XX.
+    - |-
+      ....
+      ....
+      ....
+      ....
+      ....
+    - |-
+      ....
+      ....
+      ....
+      ....
+      ..X.
+    - |-
+      .XX.
+      ...X
+      ..X.
+      ....
+      ..X.
+    - |-
+      ..X.
+      ..X.
+      ..X.
+      ....
+      ..X.
+    - |-
+      ....
+      ....
+      ....
+      ..X.
+      .X..
+    - |-
+      ....
+      ....
+      .XXX
+      ....
+      ....
+    - |-
+      ..X.
+      ..X.
+      .XXX
+      ..X.
+      ..X.
+    - |-
+      ..X.
+      .X..
+      ....
+      ....
+      ....
+    - |-
+      ..X.
+      .X..
+      .X..
+      .X..
+      ..X.
+    - |-
+      ..X.
+      ...X
+      ...X
+      ...X
+      ..X.
+    - |-
+      ....
+      .X..
+      ....
+      .X..
+      ....
+    - |-
+      ...X
+      ...X
+      ..X.
+      .X..
+      .X..
+    - |-
+      ....
+      .XXX
+      ....
+      .XXX
+      ....
+    - |-
+      .X.X
+      .X.X
+      ....
+      ....
+      ....
+    - |-
+      .X.X
+      XXXX
+      .X.X
+      XXXX
+      .X.X
+  cursor: |-
+    X..X
+    .XX.
+sound-effects:
+  soundEffects:
+    - id: 1
+      name: Example blip
+      audc: '4'
+      audf: 16
+      audv: 15
+      duration: 5
+      envelope: false
+      envelopeAttack: 0
+      envelopeDecay: 0
+      envelopeDecayEnd: 100
+      envelopeReleaseStart: 100
+      envelopeSustainLength: 32
+      envelopeRelease: 4
+      arpeggio: false
+      arpeggioDivision: 8
+      arpeggioInterval: 3
+      arpeggioRange: 0
+      priority: 1
+      color: null
+      isInstrument: true
+songs:
+  songs:
+    - id: 1
+      name: Title Screen
+      tempo: 140
+      loop: false
+      patternPreviewLoop: true
+      patterns:
+        - id: 1
+          name: Pattern 1
+          tempo: 140
+          useOwnTempo: false
+          stepCount: 8
+          tracks:
+            - id: 1
+              soundEffectId: 3
+              channel: 0
+              notes:
+                - step: 0
+                  midi: hit
+                  audf: null
+                  length: 16
+                - step: 32
+                  midi: hit
+                  audf: null
+                  length: 16
+                - step: 96
+                  midi: hit
+                  audf: null
+                  length: 16
+                - step: 128
+                  midi: hit
+                  audf: null
+                  length: 16
+                - step: 160
+                  midi: hit
+                  audf: null
+                  length: 16
+            - id: 2
+              soundEffectId: 4
+              channel: 0
+              notes:
+                - step: 64
+                  midi: hit
+                  audf: null
+                  length: 16
+                - step: 192
+                  midi: hit
+                  audf: null
+                  length: 16
+            - id: 3
+              soundEffectId: 5
+              channel: 0
+              notes: []
+            - id: 4
+              soundEffectId: 1
+              channel: 0
+              notes:
+                - step: 8
+                  midi: 100
+                  audf: 1
+                  length: 8
+                - step: 0
+                  midi: 66
+                  audf: 13
+                  length: 8
+                - step: 40
+                  midi: 52
+                  audf: 31
+                  length: 8
+      sequence:
+        - id: 1
+          patternId: 1
+          count: 1
+  instrumentColors: {}
+  subdivision: 8
+  noteLengthUnitsMigrated: true
+quick-colors:
+  - 150
+  - 154
+  - 170
+  - 174
+  - 14
+  - 26
+  - 216
+  - 202
+  - 58
+  - 70
+  - 86
+  - 100
+  - 186
+  - 8
+  - 4
+  - 240
+  - 32
+  - 36
+  - 40
+  - 46
+debug-variables:
+  chosen: []
+  list:
+    - name: flagPool1
+      address: 212
+      owner: block
+    - name: flagPool0
+      address: 213
+      owner: block
+    - name: rand16
+      address: 214
+      owner: block
+    - name: gameState
+      address: 215
+      owner: user
+    - name: titleCardFrame_3_3
+      address: 216
+      owner: block
+    - name: titleCardFrame_3_6
+      address: 217
+      owner: block
+    - name: titleCardIndex_3_3
+      address: 218
+      owner: block
+    - name: titleCardIndex_3_6
+      address: 219
+      owner: block
+    - name: titleCardColorIndex_3_3
+      address: 220
+      owner: block
+    - name: titleCardColorIndex_3_6
+      address: 221
+      owner: block
+    - name: backgroundrealcolor
+      address: 223
+      owner: system
+    - name: player1size
+      address: 230
+      owner: system
+    - name: player0size
+      address: 231
+      owner: system
+    - name: player0frame
+      address: 235
+      owner: system
+    - name: player1frame
+      address: 236
+      owner: system
+    - name: newbackground
+      address: 237
+      owner: system
