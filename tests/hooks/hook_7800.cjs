@@ -1,4 +1,4 @@
-// Keeps the last 7800 build's symbols, program and list in window.__vcs7800 (src/hooks/rom-7800.js), for tests/browser/build7800.cjs.
+// Keeps the last 7800 build's symbols, program and list in window.__vcs7800 (and the program, built or not, in window.__vcs7800src) (src/hooks/rom-7800.js), for tests/browser/build7800.cjs.
 // node tests/hooks/unhook.cjs takes the line out again.
 const P = require('../lib/paths.cjs');
 const fs = require('fs');
@@ -11,6 +11,10 @@ if (!s.includes(a)) throw new Error('anchor');
 if (!s.includes('__vcs7800')) {
   s = s.replace(a, () => '  window.__vcs7800 = {symbols: result.symbols, source, list: result.list}; // TEMP-DEBUG remove\n' + a);
 }
+// (And the program as soon as it is made, so a build that fails to assemble can be read too.)
+const b = '  useGeneratedBasic().value = source;\n';
+if (!s.includes(b)) throw new Error('anchor 2');
+if (!s.includes('__vcs7800src')) s = s.replace(b, () => '  window.__vcs7800src = source; // TEMP-DEBUG remove\n' + b);
 if (crlf) s = s.replace(/\n/g, '\r\n');
 fs.writeFileSync(p, s);
 console.log('7800 hook on');

@@ -33,6 +33,8 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     console.log('saved', out);
   } else {
     console.log('-- not built');
+    const source = await evaluate('window.__vcs7800src || ""');
+    if (source) fs.writeFileSync(base + '.bas', source);
     console.log(await evaluate(`[...document.querySelectorAll('.compile-log-info, .compile-log-error')].map((e) => e.textContent.trim()).slice(-20).join('\\n')`));
     console.log('-- error', await evaluate(`(document.querySelector('.error-message') || {}).textContent || ''`));
   }

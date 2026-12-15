@@ -3,6 +3,10 @@
 //
 //   node tests/js7800/ramwatch.cjs rom.a78 rom.sym name[,name...] [from] [to] [every]
 //
+// A name can also be a sound register of the TIA as last written, read from the emulator itself (the worker's tiaSound call; the TIA's
+// registers cannot be read): tia.c0 (AUDC0), tia.f0 (AUDF0), tia.v0 (AUDV0), tia.c1, tia.f1, tia.v1.
+// AVOX=1 plugs an AtariVox into the right port (its memory answers; the speech chip does not load in Node, so nothing is heard) and prints
+// the bytes its speech chip was sent at the end.
 // rom.sym is DASM's symbol file of the build (game.bas.symbol.txt; tests/browser/build7800.cjs writes it next to the .a78). A name can be
 // a symbol, a symbol+offset (lst+3) or a hex address ($2200). Prints a line for each frame from `from` to `to` (1 and 60) whose number is a
 // multiple of `every` (1): the frame and the values in decimal (HEX=1: hex).
@@ -34,14 +38,21 @@ const addressOf = (name) => {
   return symbols.get(m[1]) + Number(m[2] || 0);
 };
 const names = namesArg.split(',');
-const addresses = names.map(addressOf);
+const TIA = /^tia\.([cfv])([01])$/;
+const addresses = names.map((name) => (TIA.test(name) ? 0 : addressOf(name)));
 
 const workerPath = path.join(__dirname, '..', '..', 'public', 'js7800', 'js7800-worker.js');
 const out = [];
 const self = {postMessage: (m) => out.push(m)};
 self.self = self;
-vm.runInContext(fs.readFileSync(workerPath, 'utf8'), vm.createContext({self, console, atob: (s) => Buffer.from(s, 'base64').toString('binary')}));
+// (The AtariVox's chip loads with importScripts, which Node has not: it stays unloaded, quietly.)
+const quiet = {...console, error: (...args) => (/AtariVox|importScripts/.test(String(args[0])) ? undefined : console.error(...args))};
+vm.runInContext(fs.readFileSync(workerPath, 'utf8'), vm.createContext({self, console: quiet, atob: (s) => Buffer.from(s, 'base64').toString('binary')}));
 const send = (data) => self.onmessage({data});
+const ask = (name, id) => {
+  send({type: 'call', name, args: [id]});
+  return out.filter((m) => m.type === 'peek' && m.id === id).pop().values;
+};
 
 // Every control gets a separate key (the codes are only names here).
 const CONTROLS = ['up', 'down', 'left', 'right', 'fire', 'fire2'];
@@ -61,6 +72,7 @@ const apply = (frame) => (input.get(frame) || []).forEach(({control, down}) => {
   else send({type: 'key', code: 'L_' + control, down});
 });
 
+if (process.env.AVOX) send({type: 'call', name: 'setAtariVox', args: [true]});
 const rom = fs.readFileSync(romPath);
 send({type: 'call', name: 'loadRom', args: [rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.length)]});
 console.log('frame ' + names.join(' '));
@@ -73,6 +85,15 @@ for (let frame = 1; frame <= to; frame++) {
   if (frame < from || frame % every) continue;
   send({type: 'call', name: 'peek', args: [addresses, frame]});
   const reply = out.filter((m) => m.type === 'peek' && m.id === frame).pop();
-  console.log(frame + ' ' + reply.values.map((v) => (hex ? v.toString(16).padStart(2, '0') : String(v))).join(' '));
+  const sound = names.some((name) => TIA.test(name)) ? ask('tiaSound', 'tia' + frame) : null;
+  const values = reply.values.map((v, i) => {
+    const tia = TIA.exec(names[i]);
+    if (!tia) return v;
+    const [, reg, ch] = tia;
+    // (AUDC0 and 1, AUDF0 and 1, then AUDV0 and 1, which the emulator keeps 4 times as large.)
+    return reg === 'c' ? sound[ch] : reg === 'f' ? sound[2 + Number(ch)] : sound[4 + Number(ch)] >> 2;
+  });
+  console.log(frame + ' ' + values.map((v) => (hex ? v.toString(16).padStart(2, '0') : String(v))).join(' '));
   out.length = 0;
 }
+if (process.env.AVOX) console.log('AtariVox sent: ' + ask('atariVoxSent', 'avox').join(' '));
