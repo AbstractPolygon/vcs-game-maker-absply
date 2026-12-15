@@ -1,0 +1,5 @@
+type: VCS Game Maker Project
+format-version: 1
+app-version: 0.51.38
+configuration:
+  console: '7800'
