@@ -595,7 +595,8 @@ export default (Blockly, B) => {
     const byContent = new Map();
     let blockUsed = 0;
     let made = 0;
-    const named = (picture, width, height, bytes) => {
+    // (A picture's ROM bytes, its bytes across on each line of a zone, are counted with the card that has it first: see romBytes.)
+    const named = (picture, width, height, bytes, ref) => {
       const key = `${width}x${height}:${picture.join(',')}`;
       if (byContent.has(key)) return byContent.get(key);
       if (blockUsed + bytes > BLOCK_BYTES) {
@@ -603,6 +604,8 @@ export default (Blockly, B) => {
         blockUsed = 0;
       }
       blockUsed += bytes;
+      this.addRomBytes('title', ref, bytes * zone);
+      this.romBytes.titleGraphics += bytes * zone;
       const name = this.nameDB_.getName(`ttg${made++}`, Blockly.Names.DEVELOPER_VARIABLE_TYPE).replace(/[^A-Za-z0-9]/g, '');
       files[`gfx/${name}.png`] = encodeIndexedPng(width, height, picture, PNG_PALETTE.slice(0, SLOTS + 1));
       lines.push(`incgraphic gfx/${name}.png 160B ${INCGRAPHIC_160B}`);
@@ -779,7 +782,7 @@ export default (Blockly, B) => {
                   pixels.push(token ? slotOf.get(token) + 1 : 0);
                 }
               }
-              return named(pixels, bytes * 2, lineCount, bytes * slices);
+              return named(pixels, bytes * 2, lineCount, bytes * slices, ref);
             });
             result.pieces.push({a, first, x: startX, y: y + first * zone, bytes, slices, names});
           }
@@ -1041,6 +1044,8 @@ export default (Blockly, B) => {
       const playerParts = {end: [], basic: []};
       cards.forEach((card, c) => {
         const label = `_tt${p}c${c}`;
+        lines.push(`@_ttq${p}c${c}`);
+        this.romBytes.titleCode.push({ref: card.ref, start: `_ttq${p}c${c}`, end: c + 1 < cards.length ? `_ttq${p}c${c + 1}` : `_ttq${p}e`});
         if (card.special) {
           lines.push(...this.titleSpecialLines(card, label, anchored ? next() : null, playerParts));
           return;
@@ -1085,6 +1090,7 @@ export default (Blockly, B) => {
           if (card.anchor !== null) lines.push(`@${skip}`);
         });
       });
+      lines.push(`@_ttq${p}e`);
       routines.push(`@_ttp${p}`, 'asm', ...this.longBranches([...lines, ...playerParts.end]), 'end', ...playerParts.basic, 'return');
     });
     const game320 = this.options.displayMode.startsWith('320');
@@ -1113,7 +1119,17 @@ export default (Blockly, B) => {
           '@_ttfade5', 'inx', 'dec temp2', 'bne _ttfade1', 'rts', 'end');
     }
     if (t.playerPages.length) routines.push(...this.titlePlayerRoutine());
-    if (tables.length) asmLines.push('asm', ...tables, 'end');
+    if (tables.length) asmLines.push('asm', '@_tttab_s', ...tables, '@_tttab_e', 'end');
+    // (A card's tables, by the label they start with: _tt<page>c<card>.)
+    let owner = null;
+    tables.forEach((line) => {
+      const start = /^@_tt(\d+)c(\d+)/.exec(line);
+      if (start) owner = (graphics.pages[Number(start[1])].cards[Number(start[2])] || {}).ref || null;
+      else if (owner) this.addRomBytes('title', owner, this.byteRowBytes([line]));
+    });
+    // (The title's code between _ttcode_s and _ttcode_e, which the build measures for the Title tab's total.)
+    routines.unshift('@_ttcode_s');
+    routines.push('@_ttcode_e');
     const setup = [`${this.devVar('_ttgbk')} = $${this.emptyProject ? 'C4' : '00'}`,
       ...(this.titleScoreCard ? [`${v('_scorez')} = ${this.scoreData().zone}`] : []), ...this.titleStartLines()];
     return {graphics: graphics.lines, files: graphics.files, subroutines: routines.join('\n'), tables: asmLines.join('\n'), setup};

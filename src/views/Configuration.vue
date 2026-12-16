@@ -29,14 +29,6 @@
         </div>
         <div v-if="!isSectionCollapsed('console7800')" class="option-section-content">
           <v-select
-            v-model="configurationState.romSize7800"
-            @change="handleChangeConfiguration"
-            :items="romSizes7800"
-            label="ROM size"
-            hint="Sizes over 48k switch banks; RAM adds 16K of RAM at $4000, BANKRAM two banks of it."
-            persistent-hint
-          />
-          <v-select
             v-model="configurationState.zoneHeight7800"
             @change="handleChangeConfiguration"
             :items="zoneHeights7800"
@@ -77,6 +69,25 @@
             hint="The sprites the blocks can use (Player 0 and up). Each takes 7 bytes of RAM and some time every frame."
             persistent-hint
           />
+        </div>
+        <!-- The second console's ROM Options (asked 2026-12-15): what the ROM is and holds, as the first console's ROM Options section;
+             the display settings stay above. -->
+        <v-divider class="my-2" />
+        <div class="option-section-header" @click="() => toggleSection('rom')">
+          <v-btn icon small :title="isSectionCollapsed('rom') ? 'Expand this section' : 'Collapse this section'">
+            <v-icon>{{ isSectionCollapsed('rom') ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
+          </v-btn>
+          <span class="text-subtitle-1">ROM Options</span>
+        </div>
+        <div v-if="!isSectionCollapsed('rom')" class="option-section-content">
+          <v-select
+            v-model="configurationState.romSize7800"
+            @change="handleChangeConfiguration"
+            :items="romSizes7800"
+            label="ROM size"
+            hint="Sizes over 48k switch banks; RAM adds 16K of RAM at $4000, BANKRAM two banks of it."
+            persistent-hint
+          />
           <v-checkbox
             v-model="configurationState.showScore"
             @change="handleChangeConfiguration"
@@ -90,6 +101,14 @@
             @change="handleChangeConfiguration"
             label="AtariVox in the Player 2 port"
             hint="Builds in the AtariVox blocks and instruments (speech, sound, memory chip on the Player 2 port) and plugs one into the emulator. The Player 2 joystick can't be used."
+            persistent-hint
+            class="option-switch"
+          />
+          <v-checkbox
+            v-model="configurationState.muteAllAudio"
+            @change="handleChangeConfiguration"
+            label="Mute in-game audio"
+            hint="Silences all game sound, overriding Sound blocks. Handy for testing."
             persistent-hint
             class="option-switch"
           />

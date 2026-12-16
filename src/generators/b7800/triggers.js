@@ -86,6 +86,8 @@ export default (Blockly, B) => {
       ...checks().map((check, index) => (check.getFieldValue('SCENE') === id ? `${wasBit(index)} = 1` : null)).filter(Boolean),
       ...(B.triggerBy || []).map(({check}, pair) => (check.getFieldValue('SCENE') === id ? `${byWasBit(pair)} = 1` : null)).filter(Boolean)]);
   };
+  // A label where a scene's blocks start or end, for the bytes they take (see utils/scene.js).
+  forBlock['scene_bytes'] = (block) => `@_scbytes_${block.getFieldValue('SCENE')}_${block.getFieldValue('NUM')}_${block.getFieldValue('EDGE')}\n`;
   // The blocks inside run while the scene is the one showing.
   forBlock['scene_active_if'] = function(block) {
     if (!(B.triggerScenes || []).length) return '';

@@ -110,8 +110,9 @@
         <v-checkbox
           v-model="extraGlyphsEnabled"
           label="Use extra glyphs (10-15)"
-          :title="secondaryActive ? 'Not available while a secondary score font is set.' : 'Costs 48 extra bytes of ROM space.'"
-          :disabled="secondaryActive"
+          :title="console7800 ? 'Not used on the second console: its score draws the digits 0 to 9 (no extra bytes).' :
+            secondaryActive ? 'Not available while a secondary score font is set.' : 'Costs 48 extra bytes of ROM space.'"
+          :disabled="secondaryActive || console7800"
           hide-details
           class="score-fade-switch"
         />

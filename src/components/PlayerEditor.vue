@@ -225,8 +225,8 @@
                   >
                     <v-icon>{{ isCollapsed(animation) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
                   </v-btn>
-                  <div class="animation-id-badge">ID:{{ animation.id }}<graphic-bytes v-if="!is7800Project" :measured="measuredGraphicBytes.sprites[animation.id]" :graphic="animation"
-                    :estimate="animationBytesEstimate(animation)" /></div>
+                  <div class="animation-id-badge">ID:{{ animation.id }}<graphic-bytes :measured="measuredGraphicBytes.sprites[animation.id]" :graphic="animation"
+                    :estimate="animationBytesEstimate(animation)" :estimate-title="is7800Project ? ANIMATION_BYTES_ESTIMATE_TITLE_7800 : null" /></div>
                   <v-text-field
                     class="animation-name-field"
                     label="Animation name"
@@ -586,6 +586,7 @@ import {chunk, max} from 'lodash';
 import CardFolderBar from '../components/CardFolderBar.vue';
 import GraphicBytes from './GraphicBytes.vue';
 import {estimateAnimationBytes, useMeasuredGraphicBytes} from '../utils/graphic-bytes';
+import {ANIMATION_BYTES_ESTIMATE_TITLE_7800, estimateAnimationBytes7800} from '../utils/graphic-bytes-7800';
 import ConfirmDeleteMenu from '../components/ConfirmDeleteMenu.vue';
 import FrameSelectMark from '../components/FrameSelectMark';
 import EditorZoom from '../components/EditorZoom.vue';
@@ -857,7 +858,8 @@ export default defineComponent({
     });
     // The ROM bytes beside each animation's ID (see utils/graphic-bytes.js): one player's copy worked out from the pictures, or what the last build measured.
     const measuredGraphicBytes = useMeasuredGraphicBytes();
-    const animationBytesEstimate = (animation) => estimateAnimationBytes(animation, configurationStorage.value || {}, (state.value && state.value.animations) || [animation]);
+    const animationBytesEstimate = (animation) => (is7800(configurationStorage.value) ? estimateAnimationBytes7800(animation, configurationStorage.value) :
+      estimateAnimationBytes(animation, configurationStorage.value || {}, (state.value && state.value.animations) || [animation]));
     const isDpcPlus = computed(() => (configurationStorage.value || {}).kernel === 'dpcplus' && !is7800Project.value);
     // (A 1 line animation's grid rows are half as tall: the build's rule, utils/sprite-lines.js.)
     const singleHeightOf = (animation) => isSingleHeight(animation, configurationStorage.value);
@@ -1752,7 +1754,7 @@ export default defineComponent({
       effectiveFrameEditor, pixelEditorRefKey,
       heightMenuVisible, heightMenuValue, heightMenuScaleContents,
       openHeightMenu, handleUnifiedSetHeight, handleSetHeightHotkey,
-      measuredGraphicBytes, animationBytesEstimate,
+      measuredGraphicBytes, animationBytesEstimate, ANIMATION_BYTES_ESTIMATE_TITLE_7800,
       is7800Project, formats7800, palettes7800, format7800, palette7800, widthStep7800, pixelWidth7800, MAX_WIDTH_7800, widthOf, rowAspectOf,
       workedFrame7800, paletteCardsSelected7800, paletteCardsUsable7800, paletteCardTitle7800, handleSelectPalette7800,
       indexColors7800, drawValue7800, drawColor7800, cellColors7800, normalizer7800, workedAnimation7800, formatDescriptions7800, paletteItems7800,

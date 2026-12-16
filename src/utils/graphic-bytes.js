@@ -12,6 +12,8 @@ import VueCompositionApi, {ref} from '@vue/composition-api';
 import {isWideAnimation} from './wide-sprite';
 import {isSingleHeight} from './sprite-lines';
 import {isPxe, pfBuffersOf} from './pxe';
+import {is7800} from './console';
+import {isSceneTable} from './scene';
 
 Vue.use(VueCompositionApi);
 
@@ -83,8 +85,12 @@ const fingerprintValue = (key, value) => {
   return value;
 };
 
+// (An Atari 7800 project's: its console and the options that change how a graphic is kept, so a 2600 build's numbers are not shown for it.)
+const console7800Key = (config) => (is7800(config) ? `|7800|${config.zoneHeight7800}|${config.displayMode7800}|${config.doubleWide7800}` : '');
+
 export const graphicFingerprint = (value, config) => {
-  const text = JSON.stringify(value, fingerprintValue) + '|' + ((config || {}).kernel || 'standard') + (isPxe(config) ? '|pxe' + pfBuffersOf(config) : '');
+  const text = JSON.stringify(value, fingerprintValue) + '|' + ((config || {}).kernel || 'standard') + (isPxe(config) ? '|pxe' + pfBuffersOf(config) : '') +
+    console7800Key(config);
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
@@ -276,6 +282,89 @@ export const setMeasuredGraphicBytes = ({asm, symbolmap, config, animations, bac
       note: 'its note data; a pattern another song plays too is counted with the song that stored it first, and the order of its patterns ' +
         'and the instrument tables the songs share are not counted', fingerprint: graphicFingerprint(song, config)};
   });
+};
+
+// The addresses of a 7800 build's symbols (7800basic's symbol file: a name and its address in hex a line; a BASIC label's name has "0." before it).
+const symbols7800 = (text) => {
+  const addresses = new Map();
+  String(text || '').split('\n').forEach((line) => {
+    const match = /^(?:\d+\.)?(\S+)\s+([0-9a-fA-F]{4})\b/.exec(line);
+    if (match) addresses.set(match[1], parseInt(match[2], 16));
+  });
+  return addresses;
+};
+
+/**
+ * Records what a good Atari 7800 build measured: the bytes the 7800 generator counted for each item as it wrote it (B7800.romBytes, see
+ * generators/b7800.js), and the code between the labels it put around a scene's blocks and a title card's drawing, from the symbols.
+ * @param {{romBytes: !Object, symbols: string, config: !Object, animations: !Array<!Object>, backgrounds: !Array<!Object>,
+ *   dataTables: !Array<!Object>, textStrings: !Array<!Object>, soundEffects: !Array<!Object>, songs: !Array<!Object>,
+ *   titleScreens: !Array<!Object>}} build
+ */
+export const setMeasuredGraphicBytes7800 = ({romBytes, symbols, config, animations, backgrounds, dataTables, textStrings, soundEffects, songs,
+  titleScreens}) => {
+  const rom = romBytes || {};
+  const addresses = symbols7800(symbols);
+  const span = (start, end) => (addresses.has(start) && addresses.has(end) && addresses.get(end) >= addresses.get(start) ?
+    addresses.get(end) - addresses.get(start) : 0);
+  const entries = (items, counted, note) => {
+    const sizes = {};
+    (items || []).forEach((item) => {
+      const bytes = (counted || {})[item.id];
+      sizes[item.id] = {bytes: bytes === undefined ? null : bytes, note: bytes === undefined ? null : note, fingerprint: graphicFingerprint(item, config)};
+    });
+    return sizes;
+  };
+  // (A scene's code: every copy of its blocks, between _scbytes_<scene>_<copy>_s and _e, see utils/scene.js.)
+  const sceneBytes = {};
+  const sceneCopies = {};
+  addresses.forEach((address, name) => {
+    const match = /^_scbytes_(\d+)_(\d+)_s$/.exec(name);
+    if (!match) return;
+    const bytes = span(name, `_scbytes_${match[1]}_${match[2]}_e`);
+    sceneBytes[match[1]] = (sceneBytes[match[1]] || 0) + bytes;
+    sceneCopies[match[1]] = (sceneCopies[match[1]] || 0) + 1;
+  });
+  const data = {};
+  (dataTables || []).forEach((table) => {
+    if (isSceneTable(table)) {
+      const copies = sceneCopies[table.id] || 0;
+      data[table.id] = {bytes: copies ? sceneBytes[table.id] : null, fingerprint: graphicFingerprint(table, config),
+        note: copies ? `the code of its blocks${copies > 1 ? `, ${copies} copies: one for each Set scene block that sets it up` : ''}` : null};
+      return;
+    }
+    const bytes = (rom.data || {})[table.id];
+    data[table.id] = {bytes: bytes === undefined ? null : bytes, note: bytes === undefined ? null : 'its values and the jump over them',
+      fingerprint: graphicFingerprint(table, config)};
+  });
+  // (A title card: its pictures, its tables and the code that draws it; the whole title: every picture, and the title's code and tables.)
+  const titleCode = {};
+  (rom.titleCode || []).forEach(({ref, start, end}) => {
+    titleCode[ref] = (titleCode[ref] || 0) + span(start, end);
+  });
+  const title = {};
+  (titleScreens || []).forEach((screen) => (screen.cards || []).forEach((card, index, cards) => {
+    const key = `${screen.id}:${card.id}`;
+    const counted = (rom.title || {})[key];
+    // (A card with nothing to draw, a space, on a page the build drew takes no bytes: 0, not "not in ROM".)
+    const drawn = key in titleCode || cards.some((other) => `${screen.id}:${other.id}` in titleCode);
+    const bytes = counted === undefined && !drawn ? null : (counted || 0) + (titleCode[key] || 0);
+    title[key] = {bytes, fingerprint: graphicFingerprint(card, config),
+      note: bytes === null ? null : 'its pictures, its tables and the code that draws it; a picture an earlier card has too is counted with that one'};
+  }));
+  const titleCodeBytes = span('_ttcode_s', '_ttcode_e') + span('_tttab_s', '_tttab_e');
+  const titleTotal = {bytes: titleCodeBytes || rom.titleGraphics ? titleCodeBytes + (rom.titleGraphics || 0) : null,
+    fingerprint: titleTotalFingerprint(titleScreens, config)};
+  measured.value = {
+    sprites: entries(animations, rom.sprites, 'its frames in the graphics blocks, their bytes across on each line of a zone, and its bytes in the ' +
+      'animation tables'),
+    backgrounds: entries(backgrounds, rom.backgrounds, 'a byte a cell of its map, and its place and size in the tables'),
+    title, titleTotal, data,
+    text: entries(textStrings, rom.text, 'its lines, its scrolling letters when it scrolls, and its bytes in the tables by number'),
+    sounds: entries(soundEffects, rom.sounds, 'its runs of frames; the code of the blocks that play it is not counted'),
+    songs: entries(songs, rom.songs, 'its lists and the patterns it plays first; a pattern another song plays too is counted with the song ' +
+      'that stored it first'),
+  };
 };
 
 // The bytes of each data table in a build (the Data and Scene tabs): a table is written in each bank that reads it, after a jump over it (3 bytes),

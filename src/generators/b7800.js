@@ -131,6 +131,10 @@ B7800.init = function(workspace) {
   this.spriteTablesUsed = new Set();
   this.spriteGraphicsMade = null;
   this.graphicFiles = {};
+  // The ROM bytes of each item of the project this build put in (the tabs show them beside the IDs, see utils/graphic-bytes.js):
+  // {kind: {id: bytes}}, kind sprites, backgrounds, data, sounds, songs, text or title (by "page:card"); titleGraphics the title's pictures.
+  // (titleCode: the labels each title card's code is between, [{ref, start, end}], which the build measures.)
+  this.romBytes = {sprites: {}, backgrounds: {}, data: {}, sounds: {}, songs: {}, text: {}, title: {}, titleGraphics: 0, titleCode: []};
   // The box test of the collision blocks, and the pairs of sprites the overlap blocks watch (see b7800/sprites.js).
   this.hitUsed = false;
   this.boxTablesUsed = false;
@@ -217,6 +221,18 @@ B7800.init = function(workspace) {
   this.titleFadeUsed = false;
   this.titleScan();
 };
+
+// Counts ROM bytes to an item of the project (see romBytes).
+B7800.addRomBytes = function(kind, id, bytes) {
+  const list = this.romBytes[kind];
+  list[id] = (list[id] || 0) + bytes;
+};
+
+// The bytes of assembly lines' .byte rows (a row's values are split by commas).
+B7800.byteRowBytes = (lines) => lines.reduce((total, line) => {
+  const match = /^\s*\.byte\s+(.*)$/.exec(String(line));
+  return total + (match ? match[1].split(',').length : 0);
+}, 0);
 
 // A new label for a block's code, unique in the program.
 B7800.newLabel = function(kind) {
@@ -504,6 +520,8 @@ B7800.finish = function(code) {
   const dims = this.variableDims(userNames);
   const tables = [...this.dataTablesUsed.values()].map(({name, values}) =>
     [`data ${name}`, ...chunkValues(values), 'end'].join('\n'));
+  // (A data statement is its values after a jump over them: 3 bytes.)
+  this.dataTablesUsed.forEach(({values}, id) => this.addRomBytes('data', id, values.length + 3));
   if (sprites) sprites.tables.forEach(([name, values]) => tables.push([`data ${name}`, ...chunkValues(values), 'end'].join('\n')));
   if (this.direction8.size) tables.push(['data _joydir8table', JOY_DIR8_TABLE.join(', '), 'end'].join('\n'));
   if (background) tables.push(background.asmTables);

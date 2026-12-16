@@ -316,7 +316,7 @@
                             >
                               <v-icon>{{ isCollapsed(cardCollapseKey(screen, card)) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
                             </v-btn>
-                            <div class="titlescreen-id-badge">ID:{{ card.id }} &middot; {{ cardTypeLabel(card) }}<graphic-bytes v-if="titleCardBytesEstimate(screen, card) !== null"
+                            <div class="titlescreen-id-badge">ID:{{ card.id }} &middot; {{ cardTypeLabel(card) }}<graphic-bytes
                               :measured="measuredGraphicBytes.title[`${screen.id}:${card.id}`]" :graphic="card" :estimate="titleCardBytesEstimate(screen, card)" /></div>
 
                             <div class="titlescreen-corner-toolbar">
@@ -989,7 +989,8 @@ export default defineComponent({
     const lastBuildTitleCompact = useLastBuildTitleCompact();
     const titleCardEstimates = computed(() => titleCardGraphicBytesInOrder(titleScreenStorage, lastBuildTitleCompact.value || titleScreenBuildsCompact()));
     const titleCardBytesEstimate = (screen, card) => {
-      // (Not on the second console: its title is built another way, and these are the first console's bank bytes.)
+      // (None on the second console: its title is built another way, and these are the first console's bank bytes; it shows what a build
+      // measured.)
       if (console7800.value) return null;
       const ref = `${screen.id}:${card.id}`;
       return ref in titleCardEstimates.value ? titleCardEstimates.value[ref] : titleCardGraphicBytes(card, ref);
@@ -998,9 +999,17 @@ export default defineComponent({
     // while no page has changed since, else worked out (the kernel code and every page), with what the title screen's bank holds.
     const titleConfigurationStorage = useConfigurationStorage();
     const titleTotalLabel = computed(() => {
-      if (console7800.value) return null;
       const screens = (titleScreenStorage.value || {}).screens || [];
       const entry = measuredGraphicBytes.value.titleTotal;
+      // (The second console: what a build measured, its pictures and its code and tables, while no page has changed since; no estimate.)
+      if (console7800.value) {
+        if (!entry || entry.fingerprint !== titleTotalFingerprint(screens, titleConfigurationStorage.value || {})) return null;
+        if (entry.bytes === null) {
+          return {text: 'not in ROM', title: 'The last build did not put the title screen in the ROM: no "Draw title screen" block shows it'};
+        }
+        return {text: `${entry.bytes} bytes`,
+          title: 'The ROM bytes of the whole title screen in the last build: its pictures, and the code and tables that draw its pages'};
+      }
       const of = ` of ${TITLE_BANK_USABLE_BYTES} bytes`;
       if (entry && entry.fingerprint === titleTotalFingerprint(screens, titleConfigurationStorage.value || {})) {
         if (entry.bytes === null) {

@@ -140,7 +140,7 @@
                 <div class="text-id-badge">
                   <span title="The number to use with &quot;Show text ID&quot; - stays the same no matter how cards are rearranged below.">ID:{{ entry.id }}</span><graphic-bytes
                     :measured="measuredGraphicBytes.text[entry.id]" :graphic="entry" :estimate="textEntryBytesEstimate(entry)" what="text"
-                    estimate-title="About how many ROM bytes this text takes in the text table: a row of 12 characters for each line, and its characters again for the scrolling blocks when it is longer than the text shows; a build measures it" />
+                    :estimate-title="console7800 ? TEXT_BYTES_ESTIMATE_TITLE_7800 : 'About how many ROM bytes this text takes in the text table: a row of 12 characters for each line, and its characters again for the scrolling blocks when it is longer than the text shows; a build measures it'" />
                 </div>
                 <div class="text-toolbar-top-right">
                   <confirm-delete-menu
@@ -268,6 +268,7 @@ import ColorSwatchPicker from '../components/ColorSwatchPicker.vue';
 import ConfirmDeleteMenu from '../components/ConfirmDeleteMenu.vue';
 import GraphicBytes from '../components/GraphicBytes.vue';
 import {useMeasuredGraphicBytes} from '../utils/graphic-bytes';
+import {estimateTextBytes7800, TEXT_BYTES_ESTIMATE_TITLE_7800} from '../utils/graphic-bytes-7800';
 import {textEntryBytes} from '../generators/bbasic/text-minikernel';
 import TextFontEditor from '../components/TextFontEditor.vue';
 import {useCollapsedIds} from '../hooks/collapse';
@@ -277,8 +278,9 @@ import {useDragReorder} from '../hooks/drag-reorder';
 import {useCardFolders} from '../hooks/card-folders';
 import {insertCardAfter, removeCards} from '../utils/card-refs';
 import {useCardSelection} from '../hooks/card-selection';
-import {useConfigurationStorage, useTextStringsStorage, useTextColumnsStorage} from '../hooks/project';
-import {DEFAULTS_7800, is7800} from '../hooks/rom-7800';
+import {useBackgroundsStorage, useConfigurationStorage, useTextStringsStorage, useTextColumnsStorage} from '../hooks/project';
+import {DEFAULTS_7800, is7800, options7800Of} from '../hooks/rom-7800';
+import {tileClocksOf, tileFormatOf} from '../utils/tiles-7800';
 import {PALETTE_ITEMS_7800, configSetting} from '../utils/console';
 import {DEFAULT_TEXT_JUSTIFY, DEFAULT_TEXT_STRINGS, DEFAULT_TEXT_MAX_DISPLAY_WIDTH,
   TEXT_MAX_DISPLAY_WIDTH_OPTIONS, TEXT_CARD_MAX_LENGTH,
@@ -610,10 +612,17 @@ export default defineComponent({
 
     // The ROM bytes of each entry (see utils/graphic-bytes.js), beside its ID.
     const measuredGraphicBytes = useMeasuredGraphicBytes();
-    const textEntryBytesEstimate = (entry) => textEntryBytes(entry.text, entry.justify);
+    // (The second console: two letters a byte when the tiles are 8 clocks wide, as generators/b7800/text.js keeps them.)
+    const backgroundsStorage = useBackgroundsStorage();
+    const textPairs7800 = computed(() => {
+      const options = options7800Of(configurationStorage.value || {});
+      return tileClocksOf(tileFormatOf(backgroundsStorage.value, options.displayMode), options.charBytes) === 8;
+    });
+    const textEntryBytesEstimate = (entry) => (console7800.value ? estimateTextBytes7800(entry, textPairs7800.value) :
+      textEntryBytes(entry.text, entry.justify));
     return {
       console7800, textPalette7800, PALETTE_ITEMS_7800,
-      measuredGraphicBytes, textEntryBytesEstimate,
+      measuredGraphicBytes, textEntryBytesEstimate, TEXT_BYTES_ESTIMATE_TITLE_7800,
       selectedCardId, selectedCardIds, selectCard, deselectCard, deleteQuestion,
       state, handleChildChange, handleAddEntry, handleDeleteEntry, handleDuplicateEntry, handleTextChange,
       isCollapsed, toggleCollapsed, textBkColor, enableTextScrollCursor,

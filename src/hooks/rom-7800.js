@@ -112,9 +112,10 @@ export const build7800PreviewRom = async (name, generate, graphicFiles) => {
  * Builds the 7800 project's ROM and runs it in the emulator.
  * @param {function(): string} generate Makes the project's 7800basic program (see generators/b7800.js).
  * @param {function(): Object<string, Uint8Array>} graphicFiles The PNGs the program made last reads (incgraphic), by name.
+ * @param {?function(!Object)=} measure Given the build's result (its symbols) when it built: records the bytes of the project's items.
  * @return {Promise<boolean>} Whether it built.
  */
-export const build7800Rom = async (generate, graphicFiles = () => ({})) => {
+export const build7800Rom = async (generate, graphicFiles = () => ({}), measure = null) => {
   const config = useConfigurationStorage().value || {};
   const errorStorage = useErrorStorage();
   const options = options7800Of(config);
@@ -149,6 +150,13 @@ export const build7800Rom = async (generate, graphicFiles = () => ({})) => {
   loadInEmulator(config, result.output, !!config.enableAtariVox);
   setCompiledRomBytes(result);
   setRomCapacity(romSpaceOf7800(buildLines));
+  if (measure) {
+    try {
+      measure(result);
+    } catch (e) {
+      console.error('Failed to measure the bytes of the 7800 build\'s items', e);
+    }
+  }
   markRomUpToDate();
   return true;
 };

@@ -536,6 +536,25 @@ export default (Blockly, B) => {
             '.byte 0,0');
       }));
     }
+    // (The ROM bytes of each sound, its stream; and of each song, its lists and the streams it is the first to play, a pattern another song
+    // plays too being counted with the song that stored it first.)
+    const streamBytes = new Map([...this.sound.streams.values()].map(({label, bytes}) =>
+      [label, bytes.flatMap((byte) => (typeof byte === 'object' ? speechMarkers(byte) : [byte])).length]));
+    this.sound.streams.forEach(({label}, key) => {
+      const card = /^card(.+)$/.exec(key);
+      if (card) this.addRomBytes('sounds', card[1], streamBytes.get(label));
+    });
+    if (music) {
+      const counted = new Set();
+      music.songs.forEach((entry) => entry.channels.forEach((channel) => {
+        this.addRomBytes('songs', entry.id, entry.lists[channel].length * 3 + 2);
+        entry.lists[channel].forEach(({label}) => {
+          if (counted.has(label) || !streamBytes.has(label)) return;
+          counted.add(label);
+          this.addRomBytes('songs', entry.id, streamBytes.get(label));
+        });
+      }));
+    }
     const setup = [...(max ? [`${max} = 15`] : []), 'AUDV0 = 0', 'AUDV1 = 0'];
     return {subroutines: subroutines.join('\n'), asmTables: ['asm', ...tables, 'end'].join('\n'), setup};
   };

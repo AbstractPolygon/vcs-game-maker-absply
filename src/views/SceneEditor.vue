@@ -95,7 +95,8 @@
                   <v-icon>{{ isCollapsed(scene.table) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
                 </v-btn>
                 <div class="scene-id-badge"><span title="The ID for the Set scene by ID block">ID:{{ scene.table.id }}</span><graphic-bytes
-                  :measured="measuredGraphicBytes.data[scene.table.id]" :graphic="scene.table" :estimate="dataTableBytesEstimate(scene.table)" what="table"
+                  :measured="measuredGraphicBytes.data[scene.table.id]" :graphic="scene.table"
+                  :estimate="console7800 ? null : dataTableBytesEstimate(scene.table)" :what="console7800 ? 'scene' : 'table'"
                   :estimate-title="DATA_BYTES_ESTIMATE_TITLE" /></div>
 
                 <div class="scene-toolbar-top-right">
@@ -2064,7 +2065,8 @@ export default defineComponent({
       if (scrollContainer) scrollContainer.removeEventListener('scroll', handleScroll);
     });
 
-    // The ROM bytes of each scene's table (see utils/graphic-bytes.js), beside its ID.
+    // The ROM bytes of each scene's table (see utils/graphic-bytes.js), beside its ID; on the Atari 7800, where a scene is the code of its
+    // blocks, what a build measured (nothing before one).
     const measuredGraphicBytes = useMeasuredGraphicBytes();
     return {
       measuredGraphicBytes, dataTableBytesEstimate, DATA_BYTES_ESTIMATE_TITLE,

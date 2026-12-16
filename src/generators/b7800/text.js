@@ -633,6 +633,11 @@ export default (Blockly, B) => {
         '@_txtsod', `.byte ${byPlace((entry) => (scrollOf.has(String(entry.id)) ? oddPlace(scrollOf.get(String(entry.id))) : 0)).join(',')}`,
       ] : []),
     ]).join('\n');
+    // (Each message's ROM bytes: its lines, its scrolling letters, and a byte in each table by number.)
+    data.messages.forEach(({entry, lines}) => this.addRomBytes('text', entry.id, this.byteRowBytes(lines.map((line) => `.byte ${lineBytes(line)}`))));
+    data.scrolls.forEach(({entry, glyphs}) => this.addRomBytes('text', entry.id, this.byteRowBytes(scrollBytes(glyphs).map((line) => `.byte ${line}`))));
+    const tablesById = (this.textById ? 3 : 0) + (this.textScrollById ? 4 : 0);
+    if (tablesById) data.all.forEach((entry) => this.addRomBytes('text', entry.id, tablesById));
     const hex = (n) => `$${(n & 255).toString(16).toUpperCase().padStart(2, '0')}`;
     const bkStart = Number((this.config || {}).textBkColor);
     const setup = ['asm', 'jsr _txtclear', 'end',

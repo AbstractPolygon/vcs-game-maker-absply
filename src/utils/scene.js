@@ -647,6 +647,18 @@ const replaceBlockXml = (node, chainXml, Blockly) => {
 // tables: the Data tables of the project.
 export const expandSceneBlocks = (dom, tables, Blockly, config = {}) => {
   const sceneTables = new Map((tables || []).filter(isSceneTable).map((table) => [`${table.id}`, table]));
+  // (A 7800 build has each copy of a scene's blocks between two scene_bytes blocks, the labels the build measures it by: see
+  // utils/graphic-bytes.js.)
+  let copies = 0;
+  const sceneXml = (table) => {
+    const list = sceneBlockList(table, config, mark, variables);
+    if (!list.length || !is7800(config)) return chain(list);
+    const edge = (kind) => `<block type="scene_bytes"><field name="SCENE">${table.id}</field><field name="NUM">${copies}</field>` +
+      `<field name="EDGE">${kind}</field></block>`;
+    const xml = chain([edge('s'), ...list, edge('e')]);
+    copies++;
+    return xml;
+  };
   // The triggers are only worked when a block of the project uses one ("On trigger", "Trigger fired"), or one calls a Subroutine or a Function, or
   // sets up a scene.
   const targets = triggerCallTargetsOf(dom);
@@ -669,12 +681,12 @@ export const expandSceneBlocks = (dom, tables, Blockly, config = {}) => {
   const sceneSets = [...dom.querySelectorAll('block[type="scene_set"]')];
   sceneSets.filter((node) => fieldText(node, 'PICK_BY') !== 'id').forEach((node) => {
     const table = sceneTables.get(fieldText(node, 'SCENE'));
-    replace(node, table ? sceneBlocksXml(table, config, mark, variables) : '');
+    replace(node, table ? sceneXml(table) : '');
   });
   sceneSets.filter((node) => fieldText(node, 'PICK_BY') === 'id').forEach((node) => {
     const input = elementChildren(node, 'value').find((candidate) => candidate.getAttribute('name') === 'ID');
     const ifs = [...sceneTables.values()].map((table) => {
-      const body = sceneBlocksXml(table, config, mark, variables);
+      const body = sceneXml(table);
       if (!body) return '';
       const idXml = input ? [...input.children].map((child) => new XMLSerializer().serializeToString(child)).join('') : number(0);
       return `<block type="controls_if"><value name="IF0"><block type="logic_compare"><field name="OP">EQ</field><value name="A">${idXml}</value>` +

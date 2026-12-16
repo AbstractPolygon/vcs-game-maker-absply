@@ -341,7 +341,7 @@ export default (Blockly, B) => {
     const sources = animations().map((animation, index) => {
       const frames = animation.frames && animation.frames.length ? animation.frames : [{pixels: [[1]], duration: 1}];
       const format = formatOf(animation, screen);
-      return {label: animation.name || index + 1, prefix: `gfx${index}f`, format, frames: frames.map((frame) => rowsOf(frame.pixels)),
+      return {id: animation.id, label: animation.name || index + 1, prefix: `gfx${index}f`, format, frames: frames.map((frame) => rowsOf(frame.pixels)),
         durations: frames.map((frame) => Math.min(255, clampFrameDuration(frame.duration))), palette: paletteOf(animation, format),
         // (In an animation with frames that have palettes picked for them each frame's palette, the animation's for the others; 255 in
         // one without, whose frames keep the sprite's palette, which a Player color block may have changed.)
@@ -358,7 +358,7 @@ export default (Blockly, B) => {
         frames: Array.from({length: OBJECT_ROWS}, (_, h) => Array.from({length: h + 1}, () => Array(clocks * double).fill(value))),
         durations: Array(OBJECT_ROWS).fill(1), palette: 0, framePalettes: Array(OBJECT_ROWS).fill(255)}));
     }
-    const made = sources.map(({label, prefix, format, frames, durations, palette, framePalettes}) => {
+    const made = sources.map(({id, label, prefix, format, frames, durations, palette, framePalettes}) => {
       const perByte = FORMATS_7800[format].perByte;
       const colors = incgraphicColors(format);
       const drawnWidth = Math.max(1, ...frames.map((rows) => Math.max(0, ...rows.map((row) => row.length))));
@@ -390,7 +390,7 @@ export default (Blockly, B) => {
       const half = format.startsWith('320') ? 2 : 1;
       const boxWidths = frames.map((rows) => Math.ceil(Math.max(0, ...rows.map((row) => row.length)) / half));
       return {name: names[0], frames: frames.length, durations, palette, framePalettes, width: drawnWidth, height: drawnHeight, boxWidths,
-        boxHeights: frames.map((rows) => rows.length)};
+        boxHeights: frames.map((rows) => rows.length), id, romBytes: bytes * zone};
     });
     this.spriteGraphicsMade = {lines, files, animations: made};
     return this.spriteGraphicsMade;
@@ -591,6 +591,14 @@ export default (Blockly, B) => {
       ...(this.spriteSize ? [['_sprcopy2', [0, 16, 32, 16, 64, 0, 32, 0]], ['_sprcopy3', [0, 0, 0, 32, 0, 0, 64, 0]]] : []),
       ...(this.hitUsed || this.boxTablesUsed ? [['_framewid', list.flatMap((a) => a.boxWidths)], ['_framehgt', list.flatMap((a) => a.boxHeights)]] : []),
     ];
+    // (Each animation's ROM bytes: its frames in the graphics blocks, a frame's bytes across on each line of a zone, and its bytes in the
+    // tables, one in each table by animation and one a frame in each by frame.)
+    const byAnimation = new Set(['_animframes', '_animstart', '_animpalette', '_animheight', '_animwidth']);
+    const byFrame = new Set(['_animduration', '_framepal', '_framewid', '_framehgt']);
+    const [perAnimation, perFrame] = [byAnimation, byFrame].map((set) => tables.filter(([name]) => set.has(name)).length);
+    list.forEach((a) => {
+      if (a.id !== undefined) this.addRomBytes('sprites', a.id, a.romBytes + perAnimation + perFrame * a.frames);
+    });
     if (motion) subroutines.push('', ...motion.subroutines);
     subroutines.push('', ...effects.subroutines);
     setup.push(...effects.setup);

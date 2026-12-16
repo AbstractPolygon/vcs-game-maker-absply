@@ -160,6 +160,8 @@ export default (Blockly) => {
   const firedRefsFor = (block) => (/^player\d+$/.test(block.getFieldValue('BY') || '') ?
     firedByRefs(block.getFieldValue('TRIGGER'), block.getFieldValue('BY')) : firedRefsByName(block.getFieldValue('TRIGGER')));
 
+  // (Only an Atari 7800 build has these: see utils/scene.js.)
+  Blockly.BBasic['scene_bytes'] = () => '';
   // The scene that is showing, and its triggers counted as having a sprite in them (see the top of this file).
   Blockly.BBasic['scene_mark'] = function(block) {
     if (!Blockly.BBasic.triggerSceneUsed) return '';

@@ -239,7 +239,7 @@
                   <v-icon>{{ isCollapsed(soundEffect) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
                 </v-btn>
                 <div class="soundfx-id-badge">ID:{{ soundEffect.id }}<graphic-bytes :measured="measuredGraphicBytes.sounds[soundEffect.id]"
-                  :graphic="soundEffect" :estimate="soundBytesEstimates[soundEffect.id]" what="sound" :estimate-title="SOUND_BYTES_ESTIMATE_TITLE" /></div>
+                  :graphic="soundEffect" :estimate="soundBytesEstimates[soundEffect.id]" what="sound" :estimate-title="soundBytesTitle()" /></div>
 
                 <!-- Same top-right corner/offset as DataEditor.vue's
                      .data-toolbar-top-right - a real reported request ("move
@@ -1013,6 +1013,8 @@ import CardFolderBar from '../components/CardFolderBar.vue';
 import ConfirmDeleteMenu from '../components/ConfirmDeleteMenu.vue';
 import GraphicBytes from '../components/GraphicBytes.vue';
 import {soundEffectBytesEstimate, SOUND_BYTES_ESTIMATE_TITLE, useMeasuredGraphicBytes} from '../utils/graphic-bytes';
+import {estimateSoundBytes7800, SOUND_BYTES_ESTIMATE_TITLE_7800} from '../utils/graphic-bytes-7800';
+import {projectIs7800} from '../utils/console';
 import EnvelopeGraph from '../components/EnvelopeGraph.vue';
 import {appVersionField} from '../utils/app-version';
 import {REDO_TITLE, UNDO_TITLE, undoRedoKind} from '../utils/undo-hotkey';
@@ -1883,10 +1885,13 @@ export default defineComponent({
 
     // The ROM bytes of each sound (see utils/graphic-bytes.js), beside its ID.
     const measuredGraphicBytes = useMeasuredGraphicBytes();
+    // (An Atari 7800 sound is its runs of frames: see utils/graphic-bytes-7800.js.)
     const soundBytesEstimates = computed(() => Object.fromEntries(state.value.soundEffects
-        .map((soundEffect) => [soundEffect.id, soundEffectBytesEstimate(soundEffect, state.value.soundEffects, envelopeFlatOn())])));
+        .map((soundEffect) => [soundEffect.id, projectIs7800() ? estimateSoundBytes7800(soundEffect) :
+          soundEffectBytesEstimate(soundEffect, state.value.soundEffects, envelopeFlatOn())])));
+    const soundBytesTitle = () => (projectIs7800() ? SOUND_BYTES_ESTIMATE_TITLE_7800 : SOUND_BYTES_ESTIMATE_TITLE);
     return {
-      measuredGraphicBytes, soundBytesEstimates, SOUND_BYTES_ESTIMATE_TITLE,
+      measuredGraphicBytes, soundBytesEstimates, soundBytesTitle,
       selectedCardId, selectedCardIds, selectCard, deselectCard, selectedSoundEffect, selectedSoundEffects,
       handleExportSelectedSoundEffects, isSoundFxToolbarScrolled,
       state, handleChildChange, handleAddSoundEffect, handleDeleteSoundEffect, deleteTitleFor, handleDuplicateSoundEffect,

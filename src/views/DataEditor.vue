@@ -161,7 +161,7 @@
                   <v-icon>{{ isCollapsed(table) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
                 </v-btn>
                 <div class="data-id-badge">ID:{{ table.id }}<graphic-bytes :measured="measuredGraphicBytes.data[table.id]" :graphic="table"
-                  :estimate="dataTableBytesEstimate(table)" what="table" :estimate-title="DATA_BYTES_ESTIMATE_TITLE" /></div>
+                  :estimate="dataTableBytesEstimate(table)" what="table" :estimate-title="dataBytesTitle()" /></div>
 
                 <div class="data-toolbar-top-right">
                   <confirm-delete-menu
@@ -397,6 +397,8 @@ import PixelGridToggle from '../components/PixelGridToggle.vue';
 import ConfirmDeleteMenu from '../components/ConfirmDeleteMenu.vue';
 import GraphicBytes from '../components/GraphicBytes.vue';
 import {dataTableBytesEstimate, DATA_BYTES_ESTIMATE_TITLE, useMeasuredGraphicBytes} from '../utils/graphic-bytes';
+import {DATA_BYTES_ESTIMATE_TITLE_7800} from '../utils/graphic-bytes-7800';
+import {projectIs7800} from '../utils/console';
 import {REDO_TITLE, UNDO_TITLE, undoRedoKind} from '../utils/undo-hotkey';
 
 // A data table is just a flat array of 0-255 bytes (see blocks/data.js), so
@@ -1375,8 +1377,10 @@ export default defineComponent({
 
     // The ROM bytes of each table (see utils/graphic-bytes.js), beside its ID.
     const measuredGraphicBytes = useMeasuredGraphicBytes();
+    // (An Atari 7800 build keeps a table once.)
+    const dataBytesTitle = () => (projectIs7800() ? DATA_BYTES_ESTIMATE_TITLE_7800 : DATA_BYTES_ESTIMATE_TITLE);
     return {
-      measuredGraphicBytes, dataTableBytesEstimate, DATA_BYTES_ESTIMATE_TITLE,
+      measuredGraphicBytes, dataTableBytesEstimate, dataBytesTitle,
       dataColumns,
       selectedCardId, selectedCardIds, selectCard, deselectCard, deleteQuestion, selectedTable, isDataToolbarScrolled,
       state, handleChildChange, handleAddTable, handleDeleteTable, handleDuplicateTable,

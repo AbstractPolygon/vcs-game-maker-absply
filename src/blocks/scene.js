@@ -56,6 +56,18 @@ Blockly.Blocks['scene_mark'] = {
   },
 };
 
+// Where the blocks of a scene start and end in an Atari 7800 build (put in with them, never shown): the labels the build measures the
+// bytes of a scene by (see utils/scene.js and utils/graphic-bytes.js). NUM tells the copies of a scene apart.
+Blockly.Blocks['scene_bytes'] = {
+  init: function() {
+    this.appendDummyInput().appendField('scene bytes').appendField(new Blockly.FieldNumber(0, 0, 255, 1), 'SCENE')
+        .appendField(new Blockly.FieldNumber(0, 0, 65535, 1), 'NUM').appendField(new Blockly.FieldDropdown([['start', 's'], ['end', 'e']]), 'EDGE');
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setColour(SCENE_COLOR);
+  },
+};
+
 // The blocks inside run only while the scene with this ID is the one showing (the offset areas of the scenes use it).
 Blockly.Blocks['scene_active_if'] = {
   init: function() {

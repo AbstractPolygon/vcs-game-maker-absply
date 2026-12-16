@@ -572,6 +572,8 @@ export default (BlocklyArg, B) => {
       wid.push(background ? background.map7800.width : 0);
       hgt.push(background ? background.map7800.height : 0);
       if (background) maps.push(`@${label}`, ...background.map7800.cells.map((row) => `.byte ${row.map((cell) => data.charOf(cell)).join(',')}`));
+      // (Its ROM bytes: a byte a cell, and its place, width and height in the tables by id.)
+      if (background) this.addRomBytes('backgrounds', id, background.map7800.cells.reduce((total, row) => total + row.length, 0) + 4);
     }
     const byteRows = (label, values) => {
       const out = [`@${label}`];

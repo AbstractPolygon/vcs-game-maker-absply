@@ -1132,6 +1132,7 @@ import DimControls from '../components/DimControls.vue';
 import ConfirmDeleteMenu from '../components/ConfirmDeleteMenu.vue';
 import GraphicBytes from '../components/GraphicBytes.vue';
 import {useMeasuredGraphicBytes} from '../utils/graphic-bytes';
+import {projectIs7800} from '../utils/console';
 import {songNoteDataBytesEstimate} from '../generators/bbasic/music';
 import {avoxEffectBytes} from '../utils/speakjet';
 import {speakBytes, speechSeconds, stopSpeech, warmSpeech} from '../utils/speech-preview';
@@ -5396,7 +5397,9 @@ export default defineComponent({
     // The ROM bytes of each song's note data (see utils/graphic-bytes.js), beside its ID: worked out when the songs change (not on each redraw,
     // which comes every frame while a song plays).
     const measuredGraphicBytes = useMeasuredGraphicBytes();
-    const songBytesEstimates = computed(() => Object.fromEntries((activeSongArray.value || []).map((song) => [song.id, songNoteDataBytesEstimate(song)])));
+    // (None for an Atari 7800 song, whose streams a build works out: it shows what one measured.)
+    const songBytesEstimates = computed(() => Object.fromEntries((activeSongArray.value || []).map((song) =>
+      [song.id, projectIs7800() ? null : songNoteDataBytesEstimate(song)])));
     return {
       measuredGraphicBytes, songBytesEstimates,
       state, handleChildChange, handleChangeSubdivision, snapEnabled, handleToggleSnap,

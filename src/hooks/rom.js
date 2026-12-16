@@ -14,11 +14,13 @@ import VueCompositionApi, {ref} from '@vue/composition-api';
 
 import Blockly from 'blockly';
 import {cycleScoreOn, fixFracIncs, flattenBanks, isPxe, pfBuffersOf, pfIsWide, playerCount} from '../utils/pxe';
-import {setMeasuredGraphicBytes, useMeasuredGraphicBytes} from '../utils/graphic-bytes';
+import {setMeasuredGraphicBytes, setMeasuredGraphicBytes7800, useMeasuredGraphicBytes} from '../utils/graphic-bytes';
 import {legalizeForPxe} from '../utils/pxe-legalize';
 import {preprocessBatariBasic, compileBatariBasicToAsm, assembleBatariBasic, getIncludeIdentifiers} from './bb-compiler';
 import {build7800PreviewRom, build7800Rom, is7800, options7800Of} from './rom-7800';
 import B7800 from '../generators/b7800';
+import {ensureTiles7800, scoreShown7800} from '../utils/tiles-7800';
+import {processSoundEffectsStorageDefaults} from '../blocks/soundfx';
 
 import '../blocks';
 import BlocklyBB, {RELOCATABLE_EVENT_NAMES, SYSTEM_VARIABLES} from '../generators/bbasic';
@@ -1889,7 +1891,16 @@ export const buildRom = async () => {
   // An Atari 7800 project is built with 7800basic instead (see hooks/rom-7800.js).
   if (is7800(useConfigurationStorage().value)) {
     try {
-      return await build7800Rom(withGeneratorWarnings7800(generate7800Code), () => B7800.graphicFiles || {});
+      // (The bytes of each item, shown beside its ID on the tabs: see utils/graphic-bytes.js.)
+      const measure = (result) => setMeasuredGraphicBytes7800({romBytes: B7800.romBytes, symbols: result.symbols, config: useConfigurationStorage().value || {},
+        animations: processPlayerAnimationsStorageDefaults(usePlayerAnimationsStorage()).animations || [],
+        // (The backgrounds and sounds with the parts their tabs fill in when first opened, so a number measured before that still shows.)
+        backgrounds: ensureTiles7800(structuredClone(processBackgroundStorageDefaults(useBackgroundsStorage())), options7800Of(useConfigurationStorage().value || {}),
+            scoreShown7800(useConfigurationStorage().value || {})).backgrounds || [],
+        dataTables: (useDataTablesStorage().value || {}).dataTables || [], textStrings: (useTextStringsStorage().value || {}).textStrings || [],
+        soundEffects: processSoundEffectsStorageDefaults(useSoundEffectsStorage()).soundEffects || [], songs: (useSongsStorage().value || {}).songs || [],
+        titleScreens: (useTitleScreenStorage().value || {}).screens || []});
+      return await build7800Rom(withGeneratorWarnings7800(generate7800Code), () => B7800.graphicFiles || {}, measure);
     } finally {
       buildInProgress.value = false;
       setEmulatorPaused(false);

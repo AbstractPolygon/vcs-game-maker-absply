@@ -233,7 +233,9 @@
         >
           <v-icon>{{ isMapCollapsed(background) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
         </v-btn>
-        <div class="background-id-badge" title="The number of this background for the Playfield blocks">ID:{{ background.id }}</div>
+        <div class="background-id-badge"><span title="The number of this background for the Playfield blocks">ID:{{ background.id }}</span><graphic-bytes
+          :measured="measuredGraphicBytes.backgrounds[background.id]" :graphic="background" :estimate="estimateBackgroundBytes7800(background)"
+          :estimate-title="BACKGROUND_BYTES_ESTIMATE_TITLE_7800" /></div>
         <div class="background-corner-toolbar">
           <confirm-delete-menu
             v-if="backgrounds.length > 1"
@@ -381,6 +383,9 @@ import {useDragReorder} from '../hooks/drag-reorder';
 import {useEditorZoom} from '../hooks/zoom';
 import {insertCardAfter, removeCards} from '../utils/card-refs';
 import {options7800Of} from '../hooks/rom-7800';
+import GraphicBytes from './GraphicBytes.vue';
+import {useMeasuredGraphicBytes} from '../utils/graphic-bytes';
+import {BACKGROUND_BYTES_ESTIMATE_TITLE_7800, estimateBackgroundBytes7800} from '../utils/graphic-bytes-7800';
 import {buildBackgroundPreviewRom, useBuildInProgress} from '../hooks/rom';
 import {processBackgroundStorageDefaults} from '../blocks/background';
 import {recordFieldsChange} from '../utils/row-color-history';
@@ -395,7 +400,7 @@ const TILE_ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 
 export default defineComponent({
   name: 'Background7800Editor',
-  components: {ConfirmDeleteMenu, GraphicEditorToolbar, EditorZoom, Palettes7800, PixelEditor, PixelGridToggle, TileMapCanvas},
+  components: {ConfirmDeleteMenu, GraphicBytes, GraphicEditorToolbar, EditorZoom, Palettes7800, PixelEditor, PixelGridToggle, TileMapCanvas},
   setup() {
     const instance = getCurrentInstance();
     const backgroundsStorage = useBackgroundsStorage();
@@ -404,6 +409,8 @@ export default defineComponent({
     const options = computed(() => options7800Of(config.value));
     const zoneHeight = computed(() => options.value.zoneHeight);
     const scoreShown = computed(() => scoreShown7800(config.value));
+    // The ROM bytes beside each background's ID: what the last build measured, else worked out from its map (utils/graphic-bytes-7800.js).
+    const measuredGraphicBytes = useMeasuredGraphicBytes();
 
     // The storage's value with its 7800 parts made whole (saved when that changed it).
     const data = computed(() => backgroundsStorage.value);
@@ -770,6 +777,7 @@ export default defineComponent({
     });
 
     return {
+      measuredGraphicBytes, estimateBackgroundBytes7800, BACKGROUND_BYTES_ESTIMATE_TITLE_7800,
       paletteCardsSelected, paletteCardsUsable, paletteCardTitle, handleSelectPalette, testingId, buildInProgress, handleTestBackground,
       bytes, tiles, backgrounds, format, formatItems, tileWidth, zoneHeight, paletteItems, tilePalette, zoom, tileAspect, tileBoxWidth, tileBoxHeight,
       mapCardWidth, cardColumns, tileZoom, tilesSheet, tileCardStyle, TILE_ZOOM_LEVELS, isTilesCollapsed, toggleTilesCollapsed, tilesEntry: {id: 'tiles'},
