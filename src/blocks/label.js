@@ -1,6 +1,7 @@
 'use strict';
 
 import * as Blockly from 'blockly/core';
+import {nameWorkspaceOf, pickFirstName} from './name-dropdown';
 
 const LABEL_COLOR = 'rgb(39, 176, 176)';
 
@@ -27,7 +28,7 @@ const definedLabelNames = (workspace) => {
 function buildLabelOptions() {
   // eslint-disable-next-line no-invalid-this
   const block = this.getSourceBlock && this.getSourceBlock();
-  const names = definedLabelNames(block && block.workspace);
+  const names = definedLabelNames(nameWorkspaceOf(block));
   if (!names.length) return [['No labels defined', '']];
   return names.map((name) => [name, name]);
 }
@@ -112,6 +113,8 @@ Blockly.Blocks['label_goto'] = {
     this.setColour(LABEL_COLOR);
     this.setTooltip('Jumps to a "Label" block in the same event, subroutine or function. Put it at the end of a stack.');
     if (this.workspace) ensureGotoListener(this.workspace);
+    // (The first label of the canvas for a block made with none named, in the toolbox too: see blocks/name-dropdown.js.)
+    pickFirstName(this, 'NAME', definedLabelNames);
     this.setOnChange(() => {
       if (!block.workspace || block.workspace.isFlyout) return;
       const name = block.getFieldValue('NAME');

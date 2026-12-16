@@ -1,6 +1,7 @@
 'use strict';
 
 import * as Blockly from 'blockly/core';
+import {nameWorkspaceOf, pickFirstName, setNameDropdownValue} from './name-dropdown';
 
 // Lists: a row of numbers with a fixed length, an item picked by an index that can be a variable (see generators/bbasic/list.js). A "List" block
 // on the canvas names a list and says how many items it has; the item blocks pick the list from a dropdown of those names, as the Call block picks
@@ -22,12 +23,6 @@ Blockly.Blocks['list_define'] = {
   },
 };
 
-// The workspace whose List blocks a dropdown offers: the canvas, also for a block still in the toolbox (the toolbox flyout is a separate workspace).
-const listWorkspace = (block) => {
-  const workspace = block && block.workspace;
-  return workspace && workspace.isFlyout && workspace.targetWorkspace ? workspace.targetWorkspace : workspace;
-};
-
 export const definedListNames = (workspace) => {
   if (!workspace) return [];
   return [...new Set(workspace.getBlocksByType('list_define', false).map((block) => block.getFieldValue('NAME')).filter(Boolean))];
@@ -40,18 +35,12 @@ export const definedListNames = (workspace) => {
 function buildListOptions() {
   // eslint-disable-next-line no-invalid-this
   const block = this.getSourceBlock && this.getSourceBlock();
-  const names = definedListNames(listWorkspace(block));
+  const names = definedListNames(nameWorkspaceOf(block));
   if (!names.length) return [['No lists defined', '']];
   return names.map((name) => [name, name]);
 }
 
 const LIST_USER_TYPES = ['list_set', 'list_change', 'list_get', 'list_length'];
-
-const setListDropdownValue = (field, value) => {
-  field.getOptions();
-  field.setValue(value);
-  field.forceRerender();
-};
 
 const fixListNames = (workspace) => {
   const names = definedListNames(workspace);
@@ -60,7 +49,7 @@ const fixListNames = (workspace) => {
     const field = block.getField('LIST');
     if (!field) return;
     const current = block.getFieldValue('LIST');
-    setListDropdownValue(field, names.includes(current) ? current : names[0]);
+    setNameDropdownValue(field, names.includes(current) ? current : names[0]);
   }));
 };
 
@@ -73,7 +62,7 @@ const cascadeListRename = (workspace, event) => {
   LIST_USER_TYPES.forEach((type) => workspace.getBlocksByType(type, false).forEach((block) => {
     if (block.getFieldValue('LIST') !== event.oldValue) return;
     const field = block.getField('LIST');
-    if (field) setListDropdownValue(field, event.newValue);
+    if (field) setNameDropdownValue(field, event.newValue);
   }));
 };
 
@@ -97,6 +86,9 @@ const listField = (block) => {
   return field;
 };
 
+// (The first list of the canvas for a block made with no list named, in the toolbox too: see blocks/name-dropdown.js.)
+const pickFirstList = (block) => pickFirstName(block, 'LIST', definedListNames);
+
 const ITEM_TOOLTIP = 'Items are numbered from 0. ' + LIST_STORAGE_NOTE;
 
 Blockly.Blocks['list_set'] = {
@@ -112,6 +104,7 @@ Blockly.Blocks['list_set'] = {
     this.setNextStatement(true, null);
     this.setStyle('variable_blocks');
     this.setTooltip('Sets an item of a list. ' + ITEM_TOOLTIP);
+    pickFirstList(this);
   },
 };
 
@@ -128,6 +121,7 @@ Blockly.Blocks['list_change'] = {
     this.setNextStatement(true, null);
     this.setStyle('variable_blocks');
     this.setTooltip('Adds a number to an item of a list (it wraps past 255). ' + ITEM_TOOLTIP);
+    pickFirstList(this);
   },
 };
 
@@ -141,6 +135,7 @@ Blockly.Blocks['list_get'] = {
     this.setOutput(true, 'Number');
     this.setStyle('variable_blocks');
     this.setTooltip('An item of a list. ' + ITEM_TOOLTIP);
+    pickFirstList(this);
   },
 };
 
@@ -152,5 +147,6 @@ Blockly.Blocks['list_length'] = {
     this.setOutput(true, 'Number');
     this.setStyle('variable_blocks');
     this.setTooltip('How many items a list has (the number on its List block).');
+    pickFirstList(this);
   },
 };

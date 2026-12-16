@@ -1,6 +1,7 @@
 'use strict';
 
 import * as Blockly from 'blockly/core';
+import {nameWorkspaceOf, pickFirstName} from './name-dropdown';
 import {acceptAnyDropdownValue} from './subroutine';
 
 // Distinct from subroutine.js's SUBROUTINE_COLOR (teal) so the two families
@@ -165,7 +166,7 @@ function definedFunctionNames(workspace) {
 function buildFunctionOptions() {
   // eslint-disable-next-line no-invalid-this
   const block = this.getSourceBlock && this.getSourceBlock();
-  const names = definedFunctionNames(block && block.workspace);
+  const names = definedFunctionNames(nameWorkspaceOf(block));
   if (!names.length) return [['No functions defined', '']];
   return names.map((name) => [name, name]);
 }
@@ -317,6 +318,8 @@ const appendFunctionCallFields = (block) => {
   block.setInputsInline(true);
   block.setColour(FUNCTION_COLOR);
   if (block.workspace) ensureFunctionCallListener(block.workspace);
+  // (The first function of the canvas for a block made with none named, in the toolbox too: see blocks/name-dropdown.js.)
+  pickFirstName(block, 'NAME', definedFunctionNames);
   // Blockly.Block's  constructor already wires up this.onchange (see
   // node_modules/blockly/core/block.js) if it's defined - checks BLOCK_MOVE
   // specifically (Blockly's  event type for a connection changing,

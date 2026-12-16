@@ -1,6 +1,7 @@
 'use strict';
 
 import * as Blockly from 'blockly/core';
+import {nameWorkspaceOf, pickFirstName} from './name-dropdown';
 
 const SUBROUTINE_COLOR = 'rgb(39, 176, 176)';
 
@@ -47,7 +48,7 @@ function definedSubroutineNames(workspace) {
 function buildSubroutineOptions() {
   // eslint-disable-next-line no-invalid-this
   const block = this.getSourceBlock && this.getSourceBlock();
-  const names = definedSubroutineNames(block && block.workspace);
+  const names = definedSubroutineNames(nameWorkspaceOf(block));
   if (!names.length) return [['No subroutines defined', '']];
   return names.map((name) => [name, name]);
 }
@@ -227,5 +228,7 @@ Blockly.Blocks['subroutine_call'] = {
     this.setColour(SUBROUTINE_COLOR);
     this.setTooltip('Runs a subroutine, then continues after this block.');
     if (this.workspace) ensureSubroutineCallListener(this.workspace);
+    // (The first subroutine of the canvas for a block made with none named, in the toolbox too: see blocks/name-dropdown.js.)
+    pickFirstName(this, 'NAME', definedSubroutineNames);
   },
 };
