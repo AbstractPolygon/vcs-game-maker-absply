@@ -517,6 +517,8 @@ B7800.finish = function(code) {
   if (colors) subroutines.push(colors.subroutines.join('\n'));
   const functions = [...this.functions.values()];
   for (let i = this.preambleSlotsUsed; i > 0; i--) this.devVar(`_pv${i - 1}`);
+  // The game number of the Game select blocks starts at 1 (the title's game select card is not on the Atari 7800 yet).
+  const gameNumberInit = this.enabledBlocks.some((block) => block.type.startsWith('gamenumber_')) ? [`${this.devVar('_gamenum')} = 1`] : [];
   const dims = this.variableDims(userNames);
   const tables = [...this.dataTablesUsed.values()].map(({name, values}) =>
     [`data ${name}`, ...chunkValues(values), 'end'].join('\n'));
@@ -562,6 +564,7 @@ B7800.finish = function(code) {
     ...(text ? text.setup : []),
     ...(sound ? sound.setup : []),
     ...(title ? title.setup : []),
+    ...gameNumberInit,
     '',
     'rem Event: system_start.',
     this.eventCode('system_start'),

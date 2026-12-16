@@ -11,7 +11,7 @@ import {MAX_KERNEL_COPIES_PER_TYPE,
   titleCardUniformAllowed, isUniformColorList, withTitleCompactColors,
   titleCardColorVarName, TITLE_BG_COLOR_VAR_NAME, titleCardBoxColorVarName, titleCardBoxPf1VarName,
   titleCardBoxPf2VarName, titlePlayerIndexVarName, titlePlayerFrameVarName, titleFrameBox, titleCardFadeTargetVarName, titleCardFadeTimerVarName,
-  titleCardFadePaceVarName, titleCardTypeInfo, titleFrameBallLines, titleCardHasBall, titleCardBallPlaces, titleCardBallXVarName, titleCardBallVaries,
+  titleCardFadePaceVarName, GAME_NUMBER_VAR_NAME, gameSelectGames, titleCardTypeInfo, titleFrameBallLines, titleCardHasBall, titleCardBallPlaces, titleCardBallXVarName, titleCardBallVaries,
 } from '../../blocks/titlescreen';
 import {useTitleScreenStorage, usePlayerAnimationsStorage,
   useConfigurationStorage, appendCompileLog} from '../../hooks/project';
@@ -470,6 +470,10 @@ export const titleScrollStartLines = (Blockly) => {
 // The lines that put the Player 0 and Player 1 sprites where the Player card of a title screen says they start (its Start X and
 // Start Y fields; one that is empty is left alone) and how wide they are drawn and how many copies (its Size; one copy is left alone). Run last
 // in "Title screen start", so the card has the say over the blocks there.
+// Whether a Player card has a Mirrored box: then the player kernel writes REFP0/REFP1 from bit 3 of the size bytes (title_player_mirror, see
+// player_kernel.asm), and each card sets that bit for both players.
+const titlePlayerMirrorUsed = () => processTitleScreenStorageForBuild(useTitleScreenStorage()).screens.some((screen) =>
+  (screen.cards || []).some((card) => card.type === 'player' && (card.player0Mirror || card.player1Mirror)));
 export const titlePlayerCardStartLines = (card) => {
   const lines = [];
   [0, 1].forEach((player) => ['x', 'y'].forEach((axis) => {
@@ -484,6 +488,9 @@ export const titlePlayerCardStartLines = (card) => {
     if (!code) return;
     lines.push(`player${player}size = (player${player}size & $F8) | $0${code}`);
   });
+  // (A player not mirrored is put back to facing the way it was drawn, so a flip from the game does not turn it; a flip block in Title screen update
+  // still turns it.)
+  if (titlePlayerMirrorUsed()) [0, 1].forEach((player) => lines.push(`player${player}size{3} = ${card[`player${player}Mirror`] ? 1 : 0}`));
   return lines;
 };
 // The pages that have a Player sprites card (one each: the first one of a page), in page order, as {screen, card}.
@@ -682,8 +689,71 @@ const buildPlayerDataAsm = (card, Blockly, pageId) => {
 // existing blocks already read/write.
 const buildScoreDataAsm = () => {
   const config = useConfigurationStorage().value || {};
-  const lines = ['miniscoretable'];
-  resolveScoreDigitBytes(config.scoreFont).forEach((byte) => lines.push(`\t.byte ${byte}`));
+  // (In one page: the kernel adds a digit's place to the table's low byte, and a read across a page would take a cycle more.)
+  const digits = resolveScoreDigitBytes(config.scoreFont);
+  const lines = [`title_score_digit_bytes = ${digits.length}`, ' if >. != >[.+(title_score_digit_bytes)]', '\talign 256', ' endif', 'miniscoretable'];
+  digits.forEach((byte) => lines.push(`\t.byte ${byte}`));
+  return lines.join('\n');
+};
+
+// The game select card ("GAME" and the game number, gameselect_kernel.asm): its font is the kernel's (5 rows, the Titlescreen Kernel 1.8's
+// gameselect_image.asm) or a font of the Score tab (8 rows, with an 8 row label drawn here). Its rows are stored bottom first, as the 48x1 core
+// reads them.
+const GAMESELECT_KERNEL_LABEL = [
+  ['%01111010', '%10001010', '%10111011', '%10000010', '%01111001'],
+  ['%01010001', '%01010001', '%11010101', '%01011011', '%10010001'],
+  ['%01111000', '%01000000', '%01110000', '%01000000', '%01111000'],
+];
+const GAMESELECT_KERNEL_DIGITS = [
+  '%00111100', '%01100110', '%01100110', '%01100110', '%00111100',
+  '%00111100', '%00011000', '%00011000', '%00011000', '%00111000',
+  '%01111110', '%01100000', '%00111100', '%00000110', '%01111100',
+  '%01111100', '%00000110', '%00011100', '%00000110', '%01111100',
+  '%00000110', '%00000110', '%01111110', '%01100110', '%01100110',
+  '%01111100', '%00000110', '%01111100', '%01100000', '%01111110',
+  '%00111100', '%01100110', '%01111100', '%01100000', '%00111100',
+  '%00011000', '%00011000', '%00001100', '%00000110', '%01111110',
+  '%00111100', '%01100110', '%00111100', '%01100110', '%00111100',
+  '%00111100', '%00000110', '%00111110', '%01100110', '%00111100',
+];
+// "GAME" in 8 rows, top first (5 pixels a letter and a space after it).
+const GAMESELECT_LABEL_8 = [
+  '.XXX...XXX..X...X.XXXXX.',
+  'X...X.X...X.XX.XX.X.....',
+  'X.....X...X.X.X.X.X.....',
+  'X.....X...X.X.X.X.XXXX..',
+  'X..XX.XXXXX.X...X.X.....',
+  'X...X.X...X.X...X.X.....',
+  'X...X.X...X.X...X.X.....',
+  '.XXX..X...X.X...X.XXXXX.',
+];
+// The card's font: 'kernel' (or none), 'score' (the Score tab's), 'default', or a font of the Score tab by its value.
+export const gameSelectGlyphs = (card) => {
+  const font = (card && card.font) || 'kernel';
+  if (font === 'kernel') return {rows: 5, label: GAMESELECT_KERNEL_LABEL, digits: GAMESELECT_KERNEL_DIGITS};
+  const config = useConfigurationStorage().value || {};
+  const scoreFont = font === 'score' ? config.scoreFont : font === 'default' ? '' : font;
+  const label = [0, 1, 2].map((column) => [...GAMESELECT_LABEL_8].reverse()
+      .map((row) => `%${row.slice(column * 8, column * 8 + 8).replace(/X/g, '1').replace(/\./g, '0')}`));
+  return {rows: 8, label, digits: resolveScoreDigitBytes(scoreFont)};
+};
+// The card's data: its color (a byte, or the variable of a set or fade block), the label and the blank picture in one page, the digits in one
+// page, and the game number's variable.
+const buildGameSelectDataAsm = (card, colorVar, gameNumberVar) => {
+  const {rows, label, digits} = gameSelectGlyphs(card);
+  const lines = [`title_gamenumber = ${gameNumberVar}`];
+  if (colorVar) {
+    lines.push(`bmp_gameselect_color = ${colorVar}`);
+  } else {
+    lines.push('title_gs_color_bytes = 1', ' if >. != >[.+(title_gs_color_bytes)]', '\talign 256', ' endif', 'bmp_gameselect_color',
+        `\t.byte ${toColorHexByte(card.color === undefined ? 0x0e : card.color)}`);
+  }
+  lines.push(`title_gs_label_bytes = ${rows * 4}`, ' if >. != >[.+(title_gs_label_bytes)]', '\talign 256', ' endif');
+  [...label, Array(rows).fill('%00000000')].forEach((column, index) => {
+    lines.push(`bmp_gameselect_CHAR${index}`, ...column.map((byte) => `\t.byte ${byte}`));
+  });
+  lines.push(`title_gs_digit_bytes = ${digits.length}`, ' if >. != >[.+(title_gs_digit_bytes)]', '\talign 256', ' endif', 'font_gameselect_img',
+      ...digits.map((byte) => `\t.byte ${byte}`));
   return lines.join('\n');
 };
 
@@ -821,6 +891,7 @@ const estimateTitleScreenGraphicsBytesNow = (storage, compact) => {
   let bytes = 0;
   const countedPlayerPages = new Set();
   let countedScoreCard = false;
+  let countedGameSelect = false;
   const seen = {pictures: new Set(), colors: new Set(), balls: new Set(), compact};
   screens.forEach((screen) => {
     (screen.cards || []).forEach((card) => {
@@ -845,6 +916,12 @@ const estimateTitleScreenGraphicsBytesNow = (storage, compact) => {
         countedScoreCard = true;
         const config = useConfigurationStorage().value || {};
         bytes += resolveScoreDigitBytes(config.scoreFont).length;
+      }
+      // (The game select card: its color, the label and the blank picture, the digits.)
+      if (card.type === 'gameselect' && !countedGameSelect) {
+        countedGameSelect = true;
+        const {rows, digits} = gameSelectGlyphs(card);
+        bytes += 1 + rows * 4 + digits.length;
       }
     });
   });
@@ -908,6 +985,9 @@ const assignKernelSlots = (screens, Blockly) => {
   // "draw_score" macro) - only one real "score" bB variable/display exists
   // regardless of how many cards might ask for it.
   let hasScoreCard = false;
+  let scoreColorVar = null;
+  // (The rows of the game select card, 0 without one: one in the project.)
+  let gameSelectRows = 0;
   let textCardCount = 0;
   let hasTextCard = false;
 
@@ -967,6 +1047,36 @@ const assignKernelSlots = (screens, Blockly) => {
         layoutLines.push(' draw_score');
         dataBlocks.push(buildScoreDataAsm());
         cardSlotsByRef[`${screen.id}:${card.id}`] = 'score';
+        // A block sets or fades its color: a byte that starts as the score color, and that the score kernel reads in the score color's place
+        // while the title is drawn (see buildDriverAsm).
+        if ((Blockly.BBasic.titleCardColorRefs || new Set()).has(`${screen.id}:${card.id}`)) {
+          const ref = `${screen.id}:${card.id}`;
+          const varName = (canonical) => Blockly.BBasic.nameDB_.getName(canonical, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
+          scoreColorVar = varName(titleCardColorVarName(ref));
+          Blockly.BBasic.titleScreenStartLines.push(`${scoreColorVar} = scorecolor`);
+          if ((Blockly.BBasic.titleFadeRefs || new Set()).has(ref)) {
+            Blockly.BBasic.titleScreenStartLines.push(`${varName(titleCardFadeTargetVarName(ref))} = scorecolor`);
+          }
+        }
+        return;
+      }
+      if (card.type === 'gameselect') {
+        if (gameSelectRows) return;
+        const ref = `${screen.id}:${card.id}`;
+        const varName = (canonical) => Blockly.BBasic.nameDB_.getName(canonical, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
+        // A set or fade block changes its color: a byte that starts as the card's color.
+        const colorVar = (Blockly.BBasic.titleCardColorRefs || new Set()).has(ref) ? varName(titleCardColorVarName(ref)) : null;
+        if (colorVar) {
+          const start = toColorHexByte(card.color === undefined ? 0x0e : card.color);
+          Blockly.BBasic.titleScreenStartLines.push(`${colorVar} = ${start}`);
+          if ((Blockly.BBasic.titleFadeRefs || new Set()).has(ref)) {
+            Blockly.BBasic.titleScreenStartLines.push(`${varName(titleCardFadeTargetVarName(ref))} = ${start}`);
+          }
+        }
+        gameSelectRows = gameSelectGlyphs(card).rows;
+        layoutLines.push(' draw_gameselect');
+        dataBlocks.push(buildGameSelectDataAsm(card, colorVar, varName(GAME_NUMBER_VAR_NAME)));
+        cardSlotsByRef[ref] = 'gameselect';
         return;
       }
       const typeInfo = titleCardTypeInfo(card);
@@ -1046,6 +1156,7 @@ const assignKernelSlots = (screens, Blockly) => {
       if (card.type === 'space') return total + Math.max(1, Math.round(Number(card.lines) || 1));
       if (card.type === 'player') return total + Math.max(1, Math.round(Number(card.windowHeight) || 50)) + 4;
       if (card.type === 'score') return total + 12;
+      if (card.type === 'gameselect') return total + gameSelectGlyphs(card).rows + 7;
       if (card.type === 'text') return total + (screenHasTextCard ? textLines : 0);
       const typeInfo = titleCardTypeInfo(card);
       return typeInfo ? total + padTitleCardFrames(card, typeInfo).frameHeight * (typeInfo.doubleLine ? 2 : 1) + 7 : total;
@@ -1072,7 +1183,7 @@ const assignKernelSlots = (screens, Blockly) => {
   }
   Blockly.BBasic.titlePlayerKernelLines = playerKernelLines;
   return {usedKernelKeys, dataBlocks, screenPlans, cardSlotsByRef, cardAnimationByRef,
-    hasPlayerCard, playerHeights: playerPageCount ? playerHeights : null, hasScoreCard, hasTextCard};
+    hasPlayerCard, playerHeights: playerPageCount ? playerHeights : null, hasScoreCard, hasTextCard, scoreColorVar, gameSelectRows};
 };
 
 // The text under a page's graphics (see titletextkernel in text12a.asm), when the project uses the Text Minikernel too: called
@@ -1235,7 +1346,11 @@ const twoToneStdLines = (key, {height, left, right}) => {
 };
 
 const buildDriverAsm = (selectedIdVarName, screenPlans, usedKernelKeys, playerKernelLines, hasScoreCard, bgVarName, textCall, shareSetup = false, shareKeys = null, uniformUsed = false,
-    ballUsed = false, twoTone = new Map(), reloadPlayers = []) => {
+    ballUsed = false, twoTone = new Map(), reloadPlayers = [], scoreColorVar = null, gameSelectRows = 0) => {
+  // The score card's color ("Set/Fade title screen graphic color"): it and scorecolor change places before the title is drawn and again after,
+  // so the score kernel reads it and the game's score color is as it was everywhere else. (There is one score card: on another page the score
+  // is not drawn, and the two changes undo each other.)
+  const scoreColorSwap = scoreColorVar ? ['\tlda scorecolor', `\tldx ${scoreColorVar}`, '\tstx scorecolor', `\tsta ${scoreColorVar}`] : [];
   const extraTicks = (textCall && textCall.length) || screenPlans.some((plan) => plan.hasTextCard) ? TITLE_TEXT_EXTRA_TICKS : 0;
   const lines = ['asm'];
 
@@ -1273,6 +1388,7 @@ const buildDriverAsm = (selectedIdVarName, screenPlans, usedKernelKeys, playerKe
       // DPC+: the Titlescreen Kernel works in the height bytes of Players 2 to 9 (see dpcfix.asm), so the animated ones are marked not loaded
       // (bit 7 of the size byte): back in the game they load their picture, color and height again (the height is written only then).
       ...reloadPlayers.flatMap((name) => [`\tlda ${name}size`, '\tand #$7F', `\tsta ${name}size`]),
+      ...scoreColorSwap,
       '',
       '@title_vblank_loop',
       '\tlda INTIM',
@@ -1381,10 +1497,15 @@ const buildDriverAsm = (selectedIdVarName, screenPlans, usedKernelKeys, playerKe
   // (playerKernelLines: the numbers of lines a row of the Player cards, null without one: a loop of the kernel for each.)
   if (playerKernelLines) {
     playerKernelLines.forEach((kernelLines) => lines.push(`@title_player_k${kernelLines} = 1`));
+    if (titlePlayerMirrorUsed()) lines.push('@title_player_mirror = 1');
     lines.push('\tinclude "player_kernel.asm"', '');
   }
   if (hasScoreCard) {
     lines.push('\tinclude "score_kernel.asm"', '');
+  }
+  // The game select card: its rows (5 or 8, see gameSelectGlyphs) before the kernel, which reads them in its "if" lines.
+  if (gameSelectRows) {
+    lines.push(`@gameselect_rows = ${gameSelectRows}`, '\tinclude "gameselect_kernel.asm"', '');
   }
 
   lines.push(
@@ -1400,6 +1521,7 @@ const buildDriverAsm = (selectedIdVarName, screenPlans, usedKernelKeys, playerKe
       `\tlda #overscan_time+128-5-${extraTicks}`,
       '\tendif',
       '\tsta TIM64T',
+      ...scoreColorSwap,
       '',
       '\t;fix height variables we borrowed, so DPC doesn\'t crash on drawscreen...',
       '\tifconst player9height',
@@ -1855,7 +1977,8 @@ export const titleBgOverrideBit = () => flagPoolBit(TITLE_BG_OVERRIDE_FAMILY, 0)
 export const registerTitleScreenSubroutine = (Blockly, {selectedIdVarName}) => {
   const titleScreen = processTitleScreenStorageForBuild(useTitleScreenStorage());
   const {usedKernelKeys, dataBlocks, screenPlans, cardSlotsByRef, cardAnimationByRef,
-    hasPlayerCard, playerHeights, hasScoreCard} = assignKernelSlots(titleScreen.screens, Blockly);
+    hasPlayerCard, playerHeights, hasScoreCard, scoreColorVar, gameSelectRows} = assignKernelSlots(titleScreen.screens, Blockly);
+  Blockly.BBasic.titleScreenGameSelectRows = gameSelectRows;
 
   Blockly.BBasic.titleScreenUsedKernelKeys = usedKernelKeys;
   Blockly.BBasic.titleScreenHasScoreCard = hasScoreCard;
@@ -1901,7 +2024,9 @@ export const registerTitleScreenSubroutine = (Blockly, {selectedIdVarName}) => {
   const fadeChecksAsm = generateTitleColorFadeChecks(Blockly);
   delete Blockly.BBasic.subroutines[TITLE_FADE_CHECKS_NAME];
   if (fadeChecksAsm) {
-    Blockly.BBasic.subroutines[TITLE_FADE_CHECKS_NAME] = fadeChecksAsm.split('\n').map((line) => {
+    // (Not the empty lines: one would be a lone "@", which normalizeIndents takes with the line break after it, so the return after the steps lost its indent
+    // and the build failed with "Unknown keyword: thisbank".)
+    Blockly.BBasic.subroutines[TITLE_FADE_CHECKS_NAME] = fadeChecksAsm.split('\n').filter((line) => line.trim()).map((line) => {
       const text = line.trim();
       if (text === 'asm') return 'asm';
       if (text === 'end') return '@end';
@@ -1932,7 +2057,7 @@ export const registerTitleScreenSubroutine = (Blockly, {selectedIdVarName}) => {
         Blockly.BBasic.titleBgUsed ?
           Blockly.BBasic.nameDB_.getName(TITLE_BG_COLOR_VAR_NAME, Blockly.Names.DEVELOPER_VARIABLE_TYPE) : null,
         buildTitleTextCall(Blockly), !!Blockly.BBasic.titleShareSetup, Blockly.BBasic.titleShareKeys, !!Blockly.BBasic.titleUniformUsed,
-        !!Blockly.BBasic.titleBallUsed, Blockly.BBasic.titleTwoToneKeys || new Map(), titleReloadPlayers(Blockly));
+        !!Blockly.BBasic.titleBallUsed, Blockly.BBasic.titleTwoToneKeys || new Map(), titleReloadPlayers(Blockly), hasScoreCard ? scoreColorVar : null, gameSelectRows);
 };
 
 // With a Player card on several pages: when the page drawn is not the one drawn last, the page's Player card puts its sprites where they start
@@ -2065,6 +2190,31 @@ export default (Blockly) => {
     const readyLabel = `_titlefade_${Blockly.BBasic.blockNumbers.next()}_paceready`;
     return [`${target} = ${color}`, `${pace} = (${frames}) / ${FADE_STEPS}`, `if ${pace} <> 0 then goto ${readyLabel}`,
       ` ${pace} = 1`, `@ ${readyLabel}`, `${timer} = ${pace}`].join('\n') + '\n';
+  };
+
+  // The game number (see GAME_NUMBER_VAR_NAME): a variable of the game, 1 to the game select card's Number of games.
+  const gameNumberVar = () => Blockly.BBasic.nameDB_.getName(GAME_NUMBER_VAR_NAME, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
+  Blockly.BBasic['gamenumber_set'] = function(block) {
+    return `${gameNumberVar()} = ${Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '1'}\n`;
+  };
+  // Past the most it goes back to 1, below 1 (0, or past 255 taking away) to the most.
+  Blockly.BBasic['gamenumber_change'] = function(block) {
+    const name = gameNumberVar();
+    const delta = Blockly.BBasic.valueToCode(block, 'DELTA', Blockly.BBasic.ORDER_NONE) || '1';
+    const most = gameSelectGames();
+    const typed = block.getInputTargetBlock('DELTA');
+    const literal = typed && typed.type === 'math_number' && Number.isInteger(Number(typed.getFieldValue('NUM'))) ? Number(typed.getFieldValue('NUM')) : null;
+    const up = `if ${name} > ${most} then ${name} = 1`;
+    const down = [`if ${name} = 0 then ${name} = ${most}`, `if ${name} > ${most} then ${name} = ${most}`];
+    if (literal !== null && literal < 0) return [`${name} = ${name} - ${-literal}`, ...down].join('\n') + '\n';
+    if (literal !== null) return [`${name} = ${name} + ${literal}`, up].join('\n') + '\n';
+    // (A number worked out while the game runs: past 127 it counts as taking away.)
+    const skip = `_gamenumber_${Blockly.BBasic.blockNumbers.next()}`;
+    return [`temp6 = ${delta}`, `${name} = ${name} + temp6`, `if temp6 < 128 then ${up}`, `if temp6 < 128 then goto ${skip}`, ...down, `@ ${skip}`]
+        .join('\n') + '\n';
+  };
+  Blockly.BBasic['gamenumber_get'] = function() {
+    return [gameNumberVar(), Blockly.BBasic.ORDER_ATOMIC];
   };
 
   Blockly.BBasic['titlescreen_card_color_set'] = function(block) {

@@ -431,6 +431,45 @@
                               </p>
                             </template>
 
+                            <template v-else-if="card.type === 'gameselect'">
+                              <div class="titlescreen-player-row">
+                                <v-select
+                                  label="Font"
+                                  title="The font of the number: the Titlescreen Kernel's (5 rows, with its GAME), or a font of the Score tab (8 rows, with an 8 row GAME)."
+                                  :items="gameSelectFontOptions()"
+                                  :value="card.font || 'kernel'"
+                                  hide-details
+                                  class="titlescreen-gameselect-font-field"
+                                  @change="(value) => handleGameSelectFieldChange(card, 'font', value)"
+                                />
+                                <v-text-field
+                                  label="Number of games"
+                                  title="The most the game number goes to: &quot;Change game number by&quot; goes back to 1 past it (and from 1 to it, taking away). 1 to 99."
+                                  :value="card.games === undefined ? DEFAULT_GAMESELECT_GAMES : card.games"
+                                  type="number"
+                                  min="1"
+                                  :max="GAMESELECT_MOST"
+                                  hide-details
+                                  class="titlescreen-gameselect-games-field"
+                                  @change="(value) => handleGameSelectFieldChange(card, 'games', Math.max(1, Math.min(GAMESELECT_MOST, Math.round(Number(value)) || 1)))"
+                                />
+                                <playfield-color-strip
+                                  class="titlescreen-player-color"
+                                  :value="[card.color === undefined ? 0x0e : card.color]"
+                                  :quickColors="quickColorPalette"
+                                  :activeQuickColor="selectedQuickColor"
+                                  @input="(colors) => handleSetPlayerColor(card, 'color', colors[0])"
+                                />
+                                <span class="titlescreen-player-color-label">Color</span>
+                              </div>
+                              <p class="v-messages theme--light v-messages__message titlescreen-player-hint">
+                                Shows "GAME" and the game number (1 at the start), for picking a game with the Select switch. Change it with
+                                the blocks of Title, Game select: "Set game number to", "Change game number by" (for example under an if with
+                                "Switch Select was just switched on") and "Game number", which the game can read too. The color can be set or
+                                faded with the title screen graphic color blocks.
+                              </p>
+                            </template>
+
                             <template v-else-if="card.type === 'text'">
                               <v-select
                                 label="Text"
@@ -517,6 +556,14 @@
                                   class="titlescreen-player-width-field"
                                   @change="(value) => handlePlayerSizeChange(card, 0, value)"
                                 />
+                                <v-checkbox
+                                  label="Mirrored"
+                                  title="Draw Player 0 mirrored (facing the other way) on this page of the title screen."
+                                  :input-value="!!card.player0Mirror"
+                                  hide-details
+                                  class="titlescreen-player-mirror"
+                                  @change="(value) => handlePlayerMirrorChange(card, 0, value)"
+                                />
                                 <playfield-color-strip
                                   class="titlescreen-player-color"
                                   :value="[card.player0Color || 0]"
@@ -570,6 +617,14 @@
                                   class="titlescreen-player-width-field"
                                   @change="(value) => handlePlayerSizeChange(card, 1, value)"
                                 />
+                                <v-checkbox
+                                  label="Mirrored"
+                                  title="Draw Player 1 mirrored (facing the other way) on this page of the title screen."
+                                  :input-value="!!card.player1Mirror"
+                                  hide-details
+                                  class="titlescreen-player-mirror"
+                                  @change="(value) => handlePlayerMirrorChange(card, 1, value)"
+                                />
                                 <playfield-color-strip
                                   class="titlescreen-player-color"
                                   :value="[card.player1Color || 0]"
@@ -584,7 +639,8 @@
                                 where each player begins after the Title screen start blocks have run; leave them empty to leave that to the blocks.
                                 "Start Y" counts down from the top of the window, and a value at or above "Window height" puts the player below it,
                                 where nothing is drawn. Move a player later with the "Player 0/1 set X/Y" blocks in Title screen update, and pick a
-                                frame with "Set title screen player sprite frame to" (Actions tab).
+                                frame with "Set title screen player sprite frame to" (Actions tab). "Mirrored" draws the player facing the other way
+                                on this page.
                               </p>
                             </template>
 
@@ -948,8 +1004,11 @@ const TITLE_GRAPHIC_MAX_HEIGHT = 255;
 import {buildTitleScreenPreviewRom, estimateTitleScreenTotalBytes, titleScreenBuildsCompact, TITLE_BANK_USABLE_BYTES, useBuildInProgress,
   useLastBuildTitleCompact} from '../hooks/rom';
 import {clampFrameDuration} from '../utils/duration';
+import {CUSTOM_SCORE_FONT} from '../utils/score-font';
+import {SCORE_FONT_NAMES} from '../generators/score-fonts';
 import {DEFAULT_ROW_COLOR, clearRowColors} from '../blocks/background';
-import {TITLE_SCREEN_KERNEL_TYPES, MAX_KERNEL_COPIES_PER_TYPE, MAX_PLAYER_CARDS, MAX_SCORE_CARDS,
+import {TITLE_SCREEN_KERNEL_TYPES, MAX_KERNEL_COPIES_PER_TYPE, MAX_PLAYER_CARDS, MAX_SCORE_CARDS, MAX_GAMESELECT_CARDS, GAMESELECT_MOST,
+  DEFAULT_GAMESELECT_GAMES,
   titleCardTypeInfo, isSingleColorDoubleLine, titleFrameBallLines, titleDrawnBallPixels, titleBallEraseTrim, TITLE_BALL_WIDTHS, blankTitleScreenPixels, migrateCardFrames, processTitleScreenStorageDefaults, cardFrameHeight, titleScrollStartOf,
   titleFrameBox} from '../blocks/titlescreen';
 import {processPlayerAnimationsStorageDefaults} from '../generators/bbasic/sprites';
@@ -1146,6 +1205,7 @@ export default defineComponent({
       if (card.type === 'space') return 'Space';
       if (card.type === 'player') return 'Player sprites';
       if (card.type === 'score') return 'Score';
+      if (card.type === 'gameselect') return 'Game select';
       if (card.type === 'text') return 'Text';
       return isSingleColorDoubleLine(card) ? `${card.type} single color` : card.type;
     };
@@ -1190,6 +1250,7 @@ export default defineComponent({
       {type: '96x2', singleColor: true, label: '96x2 image (single color, wider, one color byte)'},
       {type: 'player', label: 'Player sprites (existing Player 0/1 animations)'},
       {type: 'score', label: 'Score (the game\'s score)'},
+      {type: 'gameselect', label: 'Game select ("GAME" and the game number)'},
       {type: 'space', label: 'Space (blank gap)'},
     ];
 
@@ -1206,7 +1267,7 @@ export default defineComponent({
     const countOfType = (type) => state.value.screens
         .reduce((total, screen) => total + screen.cards.filter((card) => card.type === type).length, 0);
     const maxCopiesForType = (type) => type === 'player' ? MAX_PLAYER_CARDS :
-      type === 'score' ? MAX_SCORE_CARDS : MAX_KERNEL_COPIES_PER_TYPE;
+      type === 'score' ? MAX_SCORE_CARDS : type === 'gameselect' ? MAX_GAMESELECT_CARDS : MAX_KERNEL_COPIES_PER_TYPE;
     const textCardOptions = () => {
       const entries = listTextStrings();
       return entries.length ? entries.map((entry) => ({text: entry.name || String(entry.text || '').split(String.fromCharCode(10))[0] || `Text ${entry.id}`, value: entry.id})) :
@@ -1224,6 +1285,7 @@ export default defineComponent({
       const newCard = (() => {
         if (type === 'space') return {id: maxId + 1, type, lines: 10};
         if (type === 'score') return {id: maxId + 1, type};
+        if (type === 'gameselect') return {id: maxId + 1, type, color: 0x0e, games: DEFAULT_GAMESELECT_GAMES};
         if (type === 'text') return {id: maxId + 1, type, textId: (listTextStrings()[0] || {}).id};
         if (type === 'player') {
           return {
@@ -1453,6 +1515,28 @@ export default defineComponent({
     };
     // The color of the Player 0 or Player 1 sprite of a Player card.
     // One copy is what a player is without a setting, so the key is removed for it; the width of an older file (player0Width) is replaced by the size.
+    // The game select card's Font and Number of games.
+    const handleGameSelectFieldChange = (card, field, value) => {
+      recordFieldsChange([{owner: card, fields: [field]}], () => {
+        if (field === 'font' && value === 'kernel') instance.proxy.$delete(card, 'font');
+        else instance.proxy.$set(card, field, value);
+        handleChildChange();
+      }, {key: changeKeyOf(card, field), afterChange: saveAndRedraw});
+    };
+    // (The Score tab's fonts, as its Font list has them.)
+    const gameSelectFontOptions = () => [
+      {text: 'Titlescreen Kernel (5 rows)', value: 'kernel'},
+      {text: 'The Score tab\'s font (8 rows)', value: 'score'},
+      {text: 'Default (8 rows)', value: 'default'},
+      ...SCORE_FONT_NAMES.map((name) => ({text: `${name} (8 rows)`, value: name})),
+      {text: 'Custom, of the Score tab (8 rows)', value: CUSTOM_SCORE_FONT},
+    ];
+    // Mirrored: kept only when on.
+    const handlePlayerMirrorChange = (card, player, value) => {
+      if (value) instance.proxy.$set(card, `player${player}Mirror`, true);
+      else instance.proxy.$delete(card, `player${player}Mirror`);
+      handleChildChange();
+    };
     const handlePlayerSizeChange = (card, player, value) => {
       if (value > 0) instance.proxy.$set(card, `player${player}Size`, value);
       else instance.proxy.$delete(card, `player${player}Size`);
@@ -1990,7 +2074,7 @@ export default defineComponent({
         if (!source || !Array.isArray(source.cards)) {
           throw new Error('the file does not contain a title screen');
         }
-        const known = ['space', 'score', 'player', 'text', ...Object.keys(TITLE_SCREEN_KERNEL_TYPES)];
+        const known = ['space', 'score', 'gameselect', 'player', 'text', ...Object.keys(TITLE_SCREEN_KERNEL_TYPES)];
         const cards = source.cards.map(migrateCardFrames);
         const unknown = cards.find((card) => !known.includes(card.type));
         if (unknown) throw new Error(`it has a card of an unknown kind (${escapeHtml(String(unknown.type))})`);
@@ -2547,7 +2631,8 @@ export default defineComponent({
       handleClearBox,
       exportableScreen, handleExportTitleScreen, handleImportTitleScreen,
       handleSetBackgroundColor, handleSetCardColor, handleSetPlayerColor, handlePlayerStartChange, handleClearFrameColors,
-      TITLE_PLAYER_SIZE_OPTIONS, titlePlayerSizeCode, handlePlayerSizeChange,
+      TITLE_PLAYER_SIZE_OPTIONS, titlePlayerSizeCode, handlePlayerSizeChange, handlePlayerMirrorChange,
+      handleGameSelectFieldChange, gameSelectFontOptions, GAMESELECT_MOST, DEFAULT_GAMESELECT_GAMES,
       handleFramePixelsInput, handleRowColorsInput, handleMoveRows, handleMoveBall, handleBallCells, handleFlipRowColors, cardFrameHeight,
       handleAddFrame, handleDeleteFrame, selectFrame, isFrameSelected, deleteFrameQuestion, frameOwner,
       frameDrag, frameKey, armFrameDrag, disarmFrameDrag, frameHandleListeners,
@@ -3025,6 +3110,19 @@ export default defineComponent({
 .titlescreen-player-width-field {
   flex: 0 0 104px;
   max-width: 104px;
+}
+.titlescreen-gameselect-font-field {
+  flex: 0 0 220px;
+  max-width: 220px;
+}
+.titlescreen-gameselect-games-field {
+  flex: 0 0 120px;
+  max-width: 120px;
+}
+.titlescreen-player-mirror {
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding-top: 0;
 }
 
 .titlescreen-player-color {

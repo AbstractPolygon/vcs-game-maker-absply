@@ -1991,7 +1991,7 @@ const addGeneratedSiblingFiles = async (siblingFiles) => {
   if (BlocklyBB.pxeScratch && BlocklyBB.usesDivMulRoutine()) Object.assign(siblingFiles, getPxeMathSiblingFiles(BlocklyBB.pxeScratch));
   if (BlocklyBB.titleScreenUsedKernelKeys) {
     Object.assign(siblingFiles, await getTitleScreenSiblingFiles(BlocklyBB.titleScreenUsedKernelKeys, !!BlocklyBB.titleScreenHasScoreCard, !!BlocklyBB.titleShareSetup,
-        !!(BlocklyBB.titleTwoToneKeys && BlocklyBB.titleTwoToneKeys.size)));
+        !!(BlocklyBB.titleTwoToneKeys && BlocklyBB.titleTwoToneKeys.size), !!BlocklyBB.titleScreenGameSelectRows));
     Object.assign(siblingFiles, BlocklyBB.titleScreenAsmFiles || {});
   }
 };

@@ -18,7 +18,7 @@
 
 import {useTitleScreenStorage} from '../../hooks/project';
 import {cardFrameHeight, isCardAnimated, isSingleColorTitleCard, padTitleCardFrames, processTitleScreenStorageForBuild,
-  setDrawnTitleScreenIds, titleCardHasBall, titleCardTypeInfo, titleFrameBallLines, titleFrameBox, titleScrollStartOf} from '../../blocks/titlescreen';
+  setDrawnTitleScreenIds, titleCardHasBall, titleCardTypeInfo, titleFrameBallLines, titleFrameBox, titleScrollStartOf, gameSelectGames} from '../../blocks/titlescreen';
 import {findTextStringById} from '../../blocks/text-strings';
 import {clampFrameDuration} from '../../utils/duration';
 import {titlePlayerSizeCode} from '../../utils/title-player-size';
@@ -143,6 +143,12 @@ export default (Blockly, B) => {
       multiPage: pages.length > 1,
       varKeys: new Map(),
     };
+    // A set or fade block that names the score card: the Atari 7800 keeps the score's color in its palette, and the title does not change it.
+    const scoreRefs = new Set(pages.flatMap((page) => (page.cards || []).filter((card) => card.type === 'score').map((card) => `${page.id}:${card.id}`)));
+    if (['titlescreen_card_color_set', 'titlescreen_card_color_fade'].some((type) => blocks(type).some((block) => scoreRefs.has(block.getFieldValue('CARD'))))) {
+      this.warnings.push('A "Set title screen graphic color" or "Fade title screen graphic color" block names the score card: the Atari 7800 does ' +
+        'not do that yet; the title shows the score in the score color.');
+    }
     // (The colors kept in _ttcol, with the color each starts with.)
     const keep = (key, start) => {
       if (!title.varKeys.has(key)) title.varKeys.set(key, {index: title.varKeys.size, start: Number(start) || 0});
@@ -272,6 +278,28 @@ export default (Blockly, B) => {
   forBlock['titlescreen_bg_reset'] = function() {
     if (!B.title) return 'rem No title screen background color to reset\n';
     return code([`${flag('bg')} = 0`]);
+  };
+
+  // ---------------------------------------------------------------- The game number (Game select blocks; see generators/bbasic/titlescreen.js)
+  forBlock['gamenumber_set'] = function(block) {
+    return code([`${v('_gamenum')} = ${value(block, 'VALUE') || '1'}`]);
+  };
+  forBlock['gamenumber_change'] = function(block) {
+    const name = v('_gamenum');
+    const delta = value(block, 'DELTA') || '1';
+    const most = gameSelectGames();
+    // (A typed-in number from its block: the code of a negative one is its byte, 245 for -11.)
+    const typed = block.getInputTargetBlock('DELTA');
+    const literal = typed && typed.type === 'math_number' && Number.isInteger(Number(typed.getFieldValue('NUM'))) ? Number(typed.getFieldValue('NUM')) : null;
+    const up = `if ${name} > ${most} then ${name} = 1`;
+    const down = [`if ${name} = 0 then ${name} = ${most}`, `if ${name} > ${most} then ${name} = ${most}`];
+    if (literal !== null && literal < 0) return code([`${name} = ${name} - ${-literal}`, ...down]);
+    if (literal !== null) return code([`${name} = ${name} + ${literal}`, up]);
+    const skip = B.newLabel('gamenum');
+    return code([`temp6 = ${delta}`, `${name} = ${name} + temp6`, `if temp6 < 128 then ${up}`, `if temp6 < 128 then goto ${skip}`, ...down, `@${skip}`]);
+  };
+  forBlock['gamenumber_get'] = function() {
+    return [v('_gamenum'), B.ORDER_ATOMIC];
   };
 
   // ---------------------------------------------------------------- Colors
@@ -649,6 +677,10 @@ export default (Blockly, B) => {
           if (special.kind === 'player' && [0, 1].some((p) => [5, 7].includes(titlePlayerSizeCode(card, p)))) {
             this.warnings.push(`Title screen page "${page.name}": the Atari 7800 draws a player of the player card at its size, not ` +
               'stretched; Double size and Quad size are one copy.');
+          }
+          if (special.kind === 'player' && [0, 1].some((p) => card[`player${p}Mirror`])) {
+            this.warnings.push(`Title screen page "${page.name}": the Atari 7800 does not mirror a sprite yet; a Mirrored player of ` +
+              'its player card faces the way it was drawn.');
           }
           // (A window at most to the screen's bottom.)
           const shown = special.kind === 'player' ? Math.min(zones, Math.max(1, (screenHeight - snapped) / zone)) : zones;

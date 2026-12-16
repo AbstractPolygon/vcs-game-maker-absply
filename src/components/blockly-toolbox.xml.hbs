@@ -270,6 +270,23 @@
                 <block type="titlescreen_scroll_edge_reached"></block>
             </category>
         </category>
+        <category name="Game select" colour="rgb(103, 58, 183)">
+            <block type="gamenumber_set">
+                <value name="VALUE">
+                    <shadow type="math_number">
+                        <field name="NUM">1</field>
+                    </shadow>
+                </value>
+            </block>
+            <block type="gamenumber_change">
+                <value name="DELTA">
+                    <shadow type="math_number">
+                        <field name="NUM">1</field>
+                    </shadow>
+                </value>
+            </block>
+            <block type="gamenumber_get"></block>
+        </category>
         <category name="Sprites" colour="rgb(103, 58, 183)">
             <block type="titlescreen_player_frame_set">
                 <value name="VALUE">

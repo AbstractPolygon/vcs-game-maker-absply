@@ -7,8 +7,9 @@
 ; call) now take the width/quantity the game set with the "Player 0/1 set
 ; width/quantity" block (player0size/player1size, one copy by default),
 ; instead of a fixed value, since the bitmap kernels above leave the
-; registers on "three copies". The horizontal flip blocks (Actions tab)
-; write REFP0/REFP1 themselves. This does not affect the routine's
+; registers on "three copies". With a Mirrored box on a Player card
+; (title_player_mirror), REFP0/REFP1 take bit 3 of player0size/player1size,
+; the flip bit, which the title start lines set from the card. This does not affect the routine's
 ; cycle-exact timing below - it's plain sequential setup code that runs
 ; once per call, well before the real per-scanline WSYNC loop begins.
 
@@ -27,8 +28,14 @@
 	; and NUSIZ ignores it.
 	lda player0size
 	sta NUSIZ0
+ ifconst title_player_mirror
+	sta REFP0	; a Player card with a Mirrored box: bit 3 (the flip bit) mirrors the player; REFP ignores the other bits
+ endif
 	lda player1size
 	sta NUSIZ1
+ ifconst title_player_mirror
+	sta REFP1
+ endif
 
 	lda player0y
 	sta temp2

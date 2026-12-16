@@ -73,9 +73,9 @@ import {resolveAnimatedTitleScreenCardRefs, resolveAllTitleScreenCardRefs, resol
   titleCardScrollOffsetVarName, resolveTitleScreenCardsNeedingIndexRefs, resolveScrollStarts, titleCardWindowVarName, titleScrollsHere,
   titleCardIndexVarName, titleCardColorIndexVarName, resolveColorSplitCardRefs,
   titleCardColorPageVarName, resolveColorPageCardRefs,
-  titleScrollEdgeFlagSlots, planTitleRowFade, setTitleRowFadePlans, padTitleCardFrames, TITLE_SCREEN_KERNEL_TYPES, isSingleColorTitleCard, titleCardColorVarName, titleCardFadeTargetVarName, titleCardFadeTimerVarName, titleCardFadePaceVarName,
+  titleScrollEdgeFlagSlots, planTitleRowFade, setTitleRowFadePlans, padTitleCardFrames, TITLE_SCREEN_KERNEL_TYPES, isSingleColorTitleCard, isColorTitleCard, titleCardColorVarName, titleCardFadeTargetVarName, titleCardFadeTimerVarName, titleCardFadePaceVarName,
   TITLE_BG_COLOR_VAR_NAME, titleCardBoxColorVarName, titleCardBoxPf1VarName,
-  titleCardBoxPf2VarName, titlePlayerIndexVarName, titlePlayerFrameVarName, setDrawnTitleScreenIds} from '../blocks/titlescreen';
+  titleCardBoxPf2VarName, titlePlayerIndexVarName, titlePlayerFrameVarName, setDrawnTitleScreenIds, GAME_NUMBER_VAR_NAME} from '../blocks/titlescreen';
 import {setBuiltTextStringIds, listTextStrings} from '../blocks/text-strings';
 import {planTilemap, planStandardTilemap, standardScrollTileDataLines, standardScrollTileRowLines, standardTileLoadLines, standardTileRoutineLines,
   STANDARD_SCROLL_TILE_CODE_BYTES, STANDARD_TILE_CALL_BYTES, standardTileCodeBytes, STANDARD_TILE_LOAD_NAME, STANDARD_PLAYFIELD_COPY_BYTES, tileLoadLines, tileDataLines,
@@ -1582,7 +1582,7 @@ Blockly.BBasic.init = function(workspace) {
       pace: Math.max(1, Math.floor(Number(framesBlock.getFieldValue('NUM')) / plan.stepCount))};
   });
   setTitleRowFadePlans(this.titleRowFadePlans);
-  this.titleFadeRefs = new Set(fadedRefs.filter((ref) => !this.titleRowFadePlans[ref] && isSingleColorTitleCard((cardOf(ref) || {}).card)));
+  this.titleFadeRefs = new Set(fadedRefs.filter((ref) => !this.titleRowFadePlans[ref] && isColorTitleCard((cardOf(ref) || {}).card)));
   this.titleFadeConstantPace = {};
   this.titleFadeRefs.forEach((ref) => {
     const paces = fadeBlocks.filter((block) => block.getFieldValue('CARD') === ref).map((block) => {
@@ -1601,6 +1601,10 @@ Blockly.BBasic.init = function(workspace) {
   this.titlePlayerIndexUsed = [0, 1].map((playerIndex) => !!this.titlePlayerSlots &&
     (this.titlePlayerSlots[playerIndex].frameCount > 1 ||
      playerFrameBlocks.some((block) => Number(block.getFieldValue('PLAYER')) === playerIndex)));
+  // The game number (the Game select blocks, and the game select card the title draws): a byte of the game, 1 at the start.
+  this.gameNumberUsed = ['gamenumber_set', 'gamenumber_change', 'gamenumber_get'].some((type) => enabledBlocks(type).length > 0) ||
+    (this.titleScreenDrawUsed && processTitleScreenStorageForBuild(useTitleScreenStorage()).screens
+        .some((screen) => (screen.cards || []).some((card) => card.type === 'gameselect')));
   // Graphics whose frames have different picture backgrounds need those bytes in RAM as well.
   this.titleFrameBoxRefs = new Set(this.titleScreenDrawUsed ? resolveFrameBoxCardRefs() : []);
   // Graphics whose ball is in other places or widths in their frames: two bytes each, set by the animation.
@@ -2393,6 +2397,7 @@ Blockly.BBasic.init = function(workspace) {
   // to run AFTER "this.subroutines = {}" resets below.
   // (Cleared first: a project with one page does not reserve it, and the name from an earlier build must not be used then - a title screen
   // preview, which compiles one page, came after a build of a project with several.)
+  if (this.gameNumberUsed) reserveDevVar(GAME_NUMBER_VAR_NAME, undefined, 'the game number (Game select blocks and card)');
   this.titleScreenSelectedIdVarName = undefined;
   if (this.titleScreenDrawUsed) {
     // The page number only matters with more than one page: the shared routine
@@ -5389,7 +5394,9 @@ Blockly.BBasic.finish = function(code) {
   const defaultScoreColor = colorByteToBuildBBasic(hiddenDpcPlusTextScore ? 0 : scoreColorByteOf(useConfigurationStorage().value || {}));
   // The score bars are drawn in the score's color, copied to them every frame, until a block gives them a color: then they start out
   // in the score's color and keep what the block sets (and on DPC+ the kernel stops giving them the color of each line of the score).
-  const scoreBarColorInit = this.scoreBarColorFlat ? ` : pfscorecolor = ${defaultScoreColor}` : '';
+  // (And the game number starts at 1.)
+  const scoreBarColorInit = (this.scoreBarColorFlat ? ` : pfscorecolor = ${defaultScoreColor}` : '') +
+    (this.gameNumberUsed ? ` : ${this.nameDB_.getName(GAME_NUMBER_VAR_NAME, Blockly.Names.DEVELOPER_VARIABLE_TYPE)} = 1` : '');
   const scoreBarColorFollow = this.scoreBarColorFlat ? 'rem The score bars keep the color a block gave them' : 'pfscorecolor = scorecolor';
   // The color registers set again before each drawscreen (the score routine of the standard kernel writes over them). Not on DPC+ (PXE does
   // need them): its kernel sets COLUBK first of all and writes COLUP0, COLUP1, COLUPF and COLUBK from the color tables on every line it draws, and
@@ -6561,7 +6568,9 @@ Blockly.BBasic.generateGameLoopEvent = function(eventName) {
     // scanline bug this skip exists to avoid.
     const titleScreenAnimationChecks = usesTitleScreenKernel ?
       (Blockly.BBasic.titleScreenAnimationChecks || '') + (Blockly.BBasic.subroutines[TITLE_FADE_CHECKS_NAME] ?
-        `gosub ${TITLE_FADE_CHECKS_NAME}${Blockly.BBasic.bankJumpSuffix(Blockly.BBasic.getCurrentBank(),
+        // (From the bank of this event: no event is the current one here, so getCurrentBank would say the first bank, and with the event and the
+        // fades in other banks the gosub had no bank and went to the wrong place.)
+        `gosub ${TITLE_FADE_CHECKS_NAME}${Blockly.BBasic.bankJumpSuffix(Blockly.BBasic.getEventBank(eventName),
             Blockly.BBasic.getSubroutineBank(TITLE_FADE_CHECKS_NAME))}\n` : '') : '';
     // With "End title screen" in the project the loop has two ways to draw: the kernel's, and once
     // that block has run, the regular game screen's, so the rest of the event goes on as gameplay.

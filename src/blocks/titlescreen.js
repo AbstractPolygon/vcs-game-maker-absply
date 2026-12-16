@@ -41,6 +41,9 @@ export const titleCardTypeInfo = (card) => {
 };
 // A graphic with one color for all of it (48x1, or a single color 48x2 or 96x2): the blocks that set or fade that color work on it.
 export const isSingleColorTitleCard = (card) => !!card && (card.type === '48x1' || isSingleColorDoubleLine(card));
+// The cards whose one color the set and fade blocks change: the single-color graphics, the game select card and the score (its color on the
+// title screen only).
+export const isColorTitleCard = (card) => isSingleColorTitleCard(card) || (!!card && ['score', 'gameselect'].includes(card.type));
 
 // The ball behind a 48x2 graphic, drawn on the Title tab's canvas (frame.ballPixels, the cells painted in its Ball mode). It has the playfield's
 // color (the box's) and is behind the picture, so it shows where the picture's pixels are off. The kernel (pf48x2_N_ball_loop in
@@ -200,6 +203,24 @@ export const MAX_PLAYER_CARDS = 1;
 // "score" minikernel (draws the real bB "score" variable) - only one real
 // score display exists regardless of how many cards ask for it.
 export const MAX_SCORE_CARDS = 1;
+// The same for the game select minikernel ("GAME" and the game number, gameselect_kernel.asm): one in the project.
+export const MAX_GAMESELECT_CARDS = 1;
+// The game number of the Game select blocks and card: a variable of the game (it starts at 1), from 1 to the card's Number of games.
+export const GAME_NUMBER_VAR_NAME = 'gameNumber';
+export const GAMESELECT_MOST = 99;
+export const DEFAULT_GAMESELECT_GAMES = 4;
+// The card's Number of games (1 to 99), the first game select card's of the project; without one, 99.
+export const gameSelectGames = () => {
+  try {
+    const {screens} = processTitleScreenStorageDefaults(useTitleScreenStorage());
+    const card = screens.flatMap((screen) => screen.cards || []).find((candidate) => candidate.type === 'gameselect');
+    if (!card) return GAMESELECT_MOST;
+    const games = Math.round(Number(card.games));
+    return Number.isFinite(games) && games >= 1 ? Math.min(GAMESELECT_MOST, games) : DEFAULT_GAMESELECT_GAMES;
+  } catch (e) {
+    return GAMESELECT_MOST;
+  }
+};
 
 // A blank starting image for a freshly added bitmap card. A single row (an
 // earlier default) rendered as a barely-visible sliver, unlike every other
@@ -761,9 +782,9 @@ const buildCardOptions = (isWanted, emptyLabel) => () => {
 };
 const buildBoxCardOptions = buildCardOptions(
     (card) => (TITLE_SCREEN_KERNEL_TYPES[card.type] || {}).width === 48, 'No 48-wide graphics');
-const buildColorCardOptions = buildCardOptions(isSingleColorTitleCard, 'No single-color graphics');
-const buildFadeCardOptions = buildCardOptions((card) => isSingleColorTitleCard(card) || card.type === '48x2',
-    'No single-color or 48x2 graphics');
+const buildColorCardOptions = buildCardOptions(isColorTitleCard, 'No single-color graphics, game select or score');
+const buildFadeCardOptions = buildCardOptions((card) => isColorTitleCard(card) || card.type === '48x2',
+    'No single-color graphics, 48x2 graphics, game select or score');
 const buildFrameCardOptions = buildCardOptions((card) => isCardAnimated(card), 'No graphics with more than one frame');
 
 [buildBoxCardOptions, buildColorCardOptions, buildFadeCardOptions, buildFrameCardOptions].forEach((builder) => cardOptions('titlecard', builder));
@@ -780,7 +801,7 @@ Blockly.Blocks['titlescreen_card_color_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Changes the color of a single-color graphic (48x1, or single color 48x2 or 96x2) while the title screen shows. "Title screen start" resets it. Graphics with a color for every row keep the Title tab colors.');
+    this.setTooltip('Changes the color of a single-color graphic (48x1, or single color 48x2 or 96x2), or of the score card, while the title screen shows. "Title screen start" resets it (the score card to the score color). The score color of the game stays as it is. Graphics with a color for every row keep the Title tab colors.');
   },
 };
 
@@ -800,7 +821,7 @@ Blockly.Blocks['titlescreen_card_color_fade'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Fades a graphic\'s color toward the given color over about that many frames. It keeps going by itself once started; "Title screen start" resets it. A 48x2 graphic with a color for every row fades from its first frame\'s row colors and needs a color picker block and a typed-in number of frames.');
+    this.setTooltip('Fades a graphic\'s color toward the given color over about that many frames. It keeps going by itself once started; "Title screen start" resets it. A 48x2 graphic with a color for every row fades from its first frame\'s row colors and needs a color picker block and a typed-in number of frames. The score card fades from the score color, on the title screen only.');
   },
 };
 
@@ -1046,5 +1067,40 @@ Blockly.Blocks['titlescreen_player_frame_set'] = {
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
     this.setTooltip('Jumps the Title tab\'s player sprite to a frame of its Player 0/1 animation (0 is the first; with cards on several pages, the drawn page\'s). The animation then carries on: "loop" keeps playing, "play once" stops on the last frame. A one-frame animation stays. Position it with the "Player 0/1 set X/Y" blocks.');
+  },
+};
+
+// ---------------------------------------------------------------- Game select: the game number ("GAME" and the number, the game select card)
+Blockly.Blocks['gamenumber_set'] = {
+  init: function() {
+    this.appendValueInput('VALUE')
+        .setCheck('Number')
+        .appendField(`${TITLE_ICON} Set game number to`);
+    this.setInputsInline(true);
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setColour(TITLESCREEN_COLOR);
+    this.setTooltip('Sets the game number, which the game select card of the Title tab shows ("GAME" and the number). It starts at 1. Read it with the "Game number" block, in the title screen and in the game.');
+  },
+};
+Blockly.Blocks['gamenumber_change'] = {
+  init: function() {
+    this.appendValueInput('DELTA')
+        .setCheck('Number')
+        .appendField(`${TITLE_ICON} Change game number by`);
+    this.setInputsInline(true);
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setColour(TITLESCREEN_COLOR);
+    this.setTooltip('Adds to the game number (a negative number takes away). Past the game select card\'s "Number of games" it goes back to 1, and below 1 to that number (99 without a game select card). For the Select switch: put it under an if with "Switch Select was just switched on" (Input).');
+  },
+};
+Blockly.Blocks['gamenumber_get'] = {
+  init: function() {
+    this.appendDummyInput()
+        .appendField(`${TITLE_ICON} Game number`);
+    this.setOutput(true, 'Number');
+    this.setColour(TITLESCREEN_COLOR);
+    this.setTooltip('The game number: 1 at the start, then what "Set game number to" and "Change game number by" made it.');
   },
 };
