@@ -49,12 +49,9 @@ const CHIP_CLOCK = 20000;
 // A pitch this close (in cents) to a piano key or an earlier pitch is the same entry.
 const SAME_PITCH_CENTS = 3;
 
-// The variables the routine reads (what AUDC0/AUDF0/AUDV0 and AUDC1/AUDF1/AUDV1 become), and with keys the one per voice that remembers
-// the waveform and volume the routine last saw (dpcAudKey: when no voice's has changed, the routine has nothing to do). A project whose
-// variables do not fit with them is made without them (see workspaceToCodeOnce in generators/bbasic.js) before any variable goes to the
-// display memory: the routine then keeps the keys in the display data (see the routine below), a few cycles slower.
-export const dpcAudioVars = (channels, keys = true) => channels.flatMap((channel) => [`dpcAudc${channel}`, `dpcAudv${channel}`,
-  ...(keys ? [`dpcAudKey${channel}`] : [])])
+// The variables the routine reads (what AUDC0/AUDF0/AUDV0 and AUDC1/AUDF1/AUDV1 become). (What it last saw of them is kept in the display
+// data, see the routine below: no variable for it.)
+export const dpcAudioVars = (channels) => channels.flatMap((channel) => [`dpcAudc${channel}`, `dpcAudv${channel}`])
     // With more than one voice, the middle level the volume register holds when the picture is over (see midLevelLines) is worked
     // out by the routine once a frame and kept in a variable, which is smaller than working it out in the kernel's exit.
     .concat(channels.length > 1 ? ['dpcAudMid'] : []);
@@ -201,32 +198,31 @@ export const createDpcPlusAudioPlan = (config, channels = [0], keySeed = null) =
     const lines = ['asm',
       ' lda #0',
       ' sta $15 ; AUDC0 = 0 holds the output high, so the volume register alone makes the sound'];
+    // Nothing to do when no voice's waveform and volume registers have changed since the last frame (most frames): what the voices' RAM,
+    // the waveform registers and the middle level hold stays. The registers as the routine last saw them are the first bytes of the display
+    // data's SQUARE_WAVE_VOL5 waveform, which nothing plays (the voices play the three slots of VOICE_WAVE_SLOTS, only this routine sets the
+    // waveform registers): each voice's waveform with its top bit flipped, then its volume. The display data starts as the ROM has it, 0,
+    // and the variables start at 0, so the flipped bit makes the first frame do the work. Data fetcher 6 reads them; at the first one that
+    // differs, fetcher 0 writes them all again and the work is done. About 78 cycles on a frame with nothing to do (it built and compared a
+    // key for each voice, about 140, or 110 with the keys in variables, which it no longer needs), about the same on the frames that change.
+    // (A change in bits the routine does not use, such as a waveform's top bits, does the work for nothing: the same result.) (Both fetchers
+    // are pointed elsewhere again before the routine reads anything else.)
+    const keySlot = '((SQUARE_WAVE_VOL5&$7f)*32)';
+    lines.push(` lda #<${keySlot}`, ' sta DF6LOW', ` lda #>${keySlot}`, ' sta DF6HI');
+    channels.forEach((channel) => {
+      lines.push(` lda ${names[`dpcAudc${channel}`]}`, ' eor #$80', ' cmp DF6DATA', ' bne _dpcaudchanged',
+          ` lda ${names[`dpcAudv${channel}`]}`, ' cmp DF6DATA', ' bne _dpcaudchanged');
+    });
+    lines.push(' jmp _dpcaudexit', '@_dpcaudchanged');
+    lines.push(` lda #<${keySlot}`, ' sta DF0LOW', ` lda #>${keySlot}`, ' sta DF0HI');
+    channels.forEach((channel) => {
+      lines.push(` lda ${names[`dpcAudc${channel}`]}`, ' eor #$80', ' sta DF0WRITE', ` lda ${names[`dpcAudv${channel}`]}`, ' sta DF0WRITE');
+    });
     // The volume mix: the voices' volumes go to temp4 to temp6. The chip adds the voices up into the 15 steps of the TIA's
     // volume register, so volumes that add up to more than 15 are scaled down together by the coprocessor (function 105).
     channels.forEach((channel, position) => {
       lines.push(` lda ${names[`dpcAudv${channel}`]}`, ' and #15', ` sta temp${4 + position}`);
     });
-    // Nothing to do when no voice's waveform and volume have changed since the last frame (most frames): what the voices' RAM, the
-    // waveform registers and the middle level hold stays. Each voice's are kept as one byte with the top bit set (the RAM starts at 0,
-    // so the first frame always does the work), written when it changes; Y counts the changes.
-    // A project short of variables is made without the key variables (see dpcAudioVars): its keys are the first bytes of the display data's
-    // SQUARE_WAVE_VOL5 waveform, which nothing plays (the voices play the three slots of VOICE_WAVE_SLOTS, only this routine sets the waveform
-    // registers, and the display data starts as the ROM has it: 0, so the first frame does the work there too). Data fetcher 6 reads them and
-    // 0 writes each one back (a store leaves the flags of the compare), about 35 cycles a frame more than variables, and about 200 fewer than
-    // working on every frame, which it did before. (Both fetchers are pointed elsewhere again before the routine reads anything else.)
-    const ramKeys = channels.every((channel) => names[`dpcAudKey${channel}`]);
-    const keySlot = '((SQUARE_WAVE_VOL5&$7f)*32)';
-    lines.push(' ldy #0');
-    if (!ramKeys) {
-      lines.push(` lda #<${keySlot}`, ' sta DF6LOW', ' sta DF0LOW', ` lda #>${keySlot}`, ' sta DF6HI', ' sta DF0HI');
-    }
-    channels.forEach((channel, position) => {
-      const key = names[`dpcAudKey${channel}`];
-      lines.push(` lda ${names[`dpcAudc${channel}`]}`, ' and #7', ' asl', ' asl', ' asl', ' asl', ` ora temp${4 + position}`, ' ora #$80',
-          ...(ramKeys ? [` cmp ${key}`, ` beq _dpcaudkept${channel}`, ` sta ${key}`] : [' cmp DF6DATA', ' sta DF0WRITE', ` beq _dpcaudkept${channel}`]),
-          ' iny', `@_dpcaudkept${channel}`);
-    });
-    lines.push(' tya', ' bne _dpcaudchanged', ' jmp _dpcaudexit', '@_dpcaudchanged');
     if (channels.length > 1) {
       lines.push(' lda temp4', ' clc', ' adc temp5');
       if (channels.length > 2) lines.push(' adc temp6');

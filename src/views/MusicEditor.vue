@@ -664,7 +664,7 @@
                             small
                             :title="UNDO_TITLE"
                             class="music-flat-icon-btn music-icon-btn-size piano-roll-transport-btn"
-                            :disabled="!canUndoPattern(activePattern(song)) && !reorderCanUndo"
+                            :disabled="!canUndoPattern(song, activePattern(song)) && !reorderCanUndo"
                             @click="() => handleUndoPattern(song, activePattern(song))"
                           >
                             <v-icon small>mdi-undo</v-icon>
@@ -674,7 +674,7 @@
                             small
                             :title="REDO_TITLE"
                             class="music-flat-icon-btn music-icon-btn-size piano-roll-transport-btn"
-                            :disabled="!canRedoPattern(activePattern(song)) && !reorderCanRedo"
+                            :disabled="!canRedoPattern(song, activePattern(song)) && !reorderCanRedo"
                             @click="() => handleRedoPattern(song, activePattern(song))"
                           >
                             <v-icon small>mdi-redo</v-icon>
@@ -1123,7 +1123,6 @@ import {
   computed, defineComponent, getCurrentInstance, nextTick, onBeforeMount, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, watch,
 } from '@vue/composition-api';
 import Vue from 'vue';
-import {watchDeep} from '../hooks/watch-deep';
 import {saveAs} from 'file-saver';
 import {songToMidi, parseMidi, midiSongParts} from '../utils/midi-file';
 import {max} from 'lodash';
@@ -1141,15 +1140,16 @@ import {processTextStringsStorageDefaults} from '../blocks/text-strings';
 import {useCollapsedIds} from '../hooks/collapse';
 import {removeCards} from '../utils/card-refs';
 import {recordReorder, sameItems} from '../hooks/reorder-history';
-import {newestSteps} from '../hooks/undo-limit';
-import {canRedoReorder, canUndoReorder, noteEdit, settleEdits, tryRedoReorder, tryUndoReorder} from '../hooks/reorder-history';
+import {usePatternHistory} from '../hooks/pattern-history';
+import {shownLane, useMusicPlaylist} from '../hooks/music-playlist';
+import {canRedoReorder, canUndoReorder, settleEdits, tryRedoReorder, tryUndoReorder} from '../hooks/reorder-history';
 import {useMusicEditorActiveState, usePlaybackStatusState} from '../hooks/music-editor-state';
 import {ensureAtariVoxOn, useConfigurationStorage, useSongsStorage, useTextStringsStorage,
   useSoundEffectsStorage, loadMutedMusicTrackIds, loadSoloedMusicTrackIds, MUTED_MUSIC_TRACKS_KEY,
   SOLOED_MUSIC_TRACKS_KEY, isMusicTrackMuted, useDarkModeStorage} from '../hooks/project';
 import {
   clampPatternSteps, clampTempo, DEFAULT_PATTERN_STEPS, DEFAULT_SONGS, DEFAULT_TEMPO, DURATION_SUBDIVISION_OPTIONS,
-  LANE_CHANNEL, LENGTH_UNITS_PER_STEP, MAX_PATTERN_STEPS, MAX_TEMPO, MIN_PATTERN_STEPS, MIN_TEMPO, normalizeSequenceGroups, songClips, patternSongSteps,
+  LANE_CHANNEL, LENGTH_UNITS_PER_STEP, MAX_PATTERN_STEPS, MAX_TEMPO, MIN_PATTERN_STEPS, MIN_TEMPO, normalizeSequenceGroups,
   processSongsStorageDefaults,
 } from '../blocks/music';
 import {processSoundEffectsStorageDefaults} from '../blocks/soundfx';
@@ -1165,7 +1165,7 @@ import {midiSupported, startMidiInput} from '../utils/midi-input';
 import {autoInstrumentColor, instrumentColorFor, isLightColor,
   mixColorWithWhite, mixColorWithTransparent} from '../utils/instrument-colors';
 import {REDO_TITLE, UNDO_TITLE, undoRedoKind} from '../utils/undo-hotkey';
-import {appVersionField} from '../utils/app-version';
+import {fileSafeName, readMusicFile, remapTrackInstruments, saveMusicFile, soundEffectIdsUsedBy} from '../utils/music-files';
 import {dpcSettings} from '../utils/chip-settings';
 
 // The piano roll's  zoom range (25%-1600%) goes well past the shared
@@ -1660,87 +1660,10 @@ export default defineComponent({
       state.value = state.value;
     };
 
-    // Undo/redo for the pattern editor - one stack pair per pattern id
-    // (patternUndoStacks/patternRedoStacks, reactive so the toolbar buttons'
-    // disabled state updates), storing plain-JSON snapshots of just the
-    // fields a pattern edit can actually touch (name/tempo/useOwnTempo/
-    // stepCount/loop/tracks - the same shape handleExportPattern already
-    // treats as "this pattern's  content"), never its id. patternLastSnapshot
-    // is a plain (non-reactive) module-level cache, not project data itself -
-    // just this file's  bookkeeping for detecting "did this pattern
-    // actually change since we last looked."
-    const PATTERN_HISTORY_KEYS = ['name', 'tempo', 'useOwnTempo', 'stepCount', 'tracks'];
-    const snapshotPattern = (pattern) => JSON.stringify(
-        PATTERN_HISTORY_KEYS.reduce((acc, key) => {
-          acc[key] = pattern[key]; return acc;
-        }, {}));
-    const patternUndoStacks = ref({});
-    const patternRedoStacks = ref({});
-    const patternLastSnapshot = {};
-
-    // Seeded once, synchronously, for every pattern already on disk when this
-    // component mounts - without this, a pattern's TRUE pre-edit state is
-    // never captured (the reactive watcher below only ever fires AFTER a
-    // mutation has already happened, by which point Vue has already applied
-    // it), so the very first edit to an existing pattern would have nothing
-    // to undo back to. A pattern created AFTER mount (Add/Duplicate) doesn't
-    // need this same seeding - its  first watcher fire already IS its
-    // true baseline, nothing existed before it to lose.
-    state.value.songs.forEach((song) => song.patterns.forEach((pattern) => {
-      patternLastSnapshot[pattern.id] = snapshotPattern(pattern);
-    }));
-
-    // Debounced (not one push per keystroke/drag-frame): a fast gesture like
-    // dragging a note's resize handle or typing a pattern name fires this
-    // watcher many times a second, and coalescing those into one undo step
-    // per PAUSE in editing (not one per underlying mutation) matches how a
-    // typical undo history actually reads to a user - see stopResize's
-    // single "release" point for the equivalent idea applied to just resize.
-    let patternHistoryDebounce = null;
-    // The songs and patterns there are: a change in these (a song deleted, moved or added) is not an edit of a pattern, even when a pattern now has
-    // the number another had (the cards are numbered by their place).
-    const songsShape = () => state.value.songs.map((song) => `${song.id}:${song.patterns.map((pattern) => pattern.id).join(',')}`).join('|');
-    let lastSongsShape = songsShape();
-    watchDeep(() => state.value.songs, () => {
-      clearTimeout(patternHistoryDebounce);
-      patternHistoryDebounce = setTimeout(() => {
-        const shape = songsShape();
-        if (shape !== lastSongsShape) {
-          lastSongsShape = shape;
-          state.value.songs.forEach((song) => song.patterns.forEach((pattern) => {
-            patternLastSnapshot[pattern.id] = snapshotPattern(pattern);
-          }));
-          return;
-        }
-        state.value.songs.forEach((song) => song.patterns.forEach((pattern) => {
-          const snapshot = snapshotPattern(pattern);
-          const last = patternLastSnapshot[pattern.id];
-          if (last !== undefined && last !== snapshot) {
-            const stack = patternUndoStacks.value[pattern.id] || [];
-            noteEdit();
-            patternUndoStacks.value = {...patternUndoStacks.value, [pattern.id]: newestSteps([...stack, last])};
-            // A fresh edit invalidates whatever redo history existed from an
-            // earlier undo - same convention as any standard undo/redo stack.
-            if ((patternRedoStacks.value[pattern.id] || []).length) {
-              patternRedoStacks.value = {...patternRedoStacks.value, [pattern.id]: []};
-            }
-          }
-          patternLastSnapshot[pattern.id] = snapshot;
-        }));
-      }, 500);
-    });
-
-    const applyPatternSnapshot = (pattern, snapshotJson) => {
-      const data = JSON.parse(snapshotJson);
-      PATTERN_HISTORY_KEYS.forEach((key) => {
-        pattern[key] = data[key];
-      });
-      // Written directly (not through the watcher above) so restoring a
-      // snapshot is never itself mistaken for a new edit worth recording.
-      patternLastSnapshot[pattern.id] = snapshotJson;
-    };
-    const canUndoPattern = (pattern) => (patternUndoStacks.value[pattern.id] || []).length > 0;
-    const canRedoPattern = (pattern) => (patternRedoStacks.value[pattern.id] || []).length > 0;
+    // Undo and redo for the pattern editor (see hooks/pattern-history.js).
+    const patternHistory = usePatternHistory(() => state.value.songs);
+    const canUndoPattern = (song, pattern) => patternHistory.canUndo(song, pattern);
+    const canRedoPattern = (song, pattern) => patternHistory.canRedo(song, pattern);
     const reorderCanUndo = computed(() => canUndoReorder());
     const reorderCanRedo = computed(() => canRedoReorder());
     // The Undo and Redo of the toolbar: what was changed in the pattern being edited, or a move or a delete of a song (these need no
@@ -1748,8 +1671,8 @@ export default defineComponent({
     const canToolbarHistory = (kind) => {
       const song = activeSong();
       const pattern = song && activePattern(song);
-      if (kind === 'undo') return reorderCanUndo.value || !!(pattern && canUndoPattern(pattern));
-      return reorderCanRedo.value || !!(pattern && canRedoPattern(pattern));
+      if (kind === 'undo') return reorderCanUndo.value || canUndoPattern(song, pattern);
+      return reorderCanRedo.value || canRedoPattern(song, pattern);
     };
     const handleToolbarHistory = (kind) => {
       const song = activeSong();
@@ -1765,13 +1688,7 @@ export default defineComponent({
 
     const handleUndoPattern = (song, pattern) => {
       if (tryUndoReorder()) return;
-      if (!pattern) return;
-      const stack = patternUndoStacks.value[pattern.id] || [];
-      if (!stack.length) return;
-      const redoStack = patternRedoStacks.value[pattern.id] || [];
-      patternRedoStacks.value = {...patternRedoStacks.value, [pattern.id]: newestSteps([...redoStack, snapshotPattern(pattern)])};
-      patternUndoStacks.value = {...patternUndoStacks.value, [pattern.id]: stack.slice(0, -1)};
-      applyPatternSnapshot(pattern, stack[stack.length - 1]);
+      if (!patternHistory.undo(song, pattern)) return;
       recalculateFitBaseWidth(song, pattern);
       handleChildChange();
       forceUpdate();
@@ -1779,13 +1696,7 @@ export default defineComponent({
     };
     const handleRedoPattern = (song, pattern) => {
       if (tryRedoReorder()) return;
-      if (!pattern) return;
-      const stack = patternRedoStacks.value[pattern.id] || [];
-      if (!stack.length) return;
-      const undoStack = patternUndoStacks.value[pattern.id] || [];
-      patternUndoStacks.value = {...patternUndoStacks.value, [pattern.id]: newestSteps([...undoStack, snapshotPattern(pattern)])};
-      patternRedoStacks.value = {...patternRedoStacks.value, [pattern.id]: stack.slice(0, -1)};
-      applyPatternSnapshot(pattern, stack[stack.length - 1]);
+      if (!patternHistory.redo(song, pattern)) return;
       recalculateFitBaseWidth(song, pattern);
       handleChildChange();
       forceUpdate();
@@ -2268,33 +2179,18 @@ export default defineComponent({
       forceUpdate();
     };
 
-    // Song data (name/tempo/loop/patterns/sequence) as a standalone .vcsmus
-    // file, for sharing a song between projects or keeping an external
-    // backup - the song's  id isn't included (see handleImportSong,
-    // which keeps the IMPORTING song's id rather than the file's), since
-    // ids are only meaningful within a single project's  storage. Also
-    // bundles every Sound tab instrument any of this song's tracks
-    // actually points at (see soundEffectIdsUsedBySong/handleImportSong's
-    // importSoundEffects) - without this, a song exported and opened
-    // in a different project would still LOOK complete (every note has a
-    // soundEffectId), but every one of those ids would be pointing at
-    // either nothing or, worse, some unrelated instrument that just
-    // happens to already occupy that id in the target project.
-    const soundEffectIdsUsedBySong = (song) => {
-      const ids = new Set();
-      (song.patterns || []).forEach((pattern) => {
-        (pattern.tracks || []).forEach((track) => {
-          if (track.soundEffectId != null) ids.add(String(track.soundEffectId));
-        });
-      });
-      return ids;
+    // A song, a pattern or every song as a .vcsmus file (see utils/music-files.js): without its id (ids mean something only in the project),
+    // with every Sound tab instrument its rows play, so a song opened in another project plays its instruments, not whatever has the same
+    // numbers there.
+    const usedSoundEffects = (patterns) => {
+      const usedIds = soundEffectIdsUsedBy(patterns);
+      return soundEffects().filter(({id}) => usedIds.has(String(id)));
     };
     // The song as a standard MIDI file (see utils/midi-file.js).
     const handleExportSongMidi = (song) => {
       if (!song) return;
       const blob = new Blob([songToMidi(song, soundEffects())], {type: 'audio/midi'});
-      const filename = (song.name || `song-${song.id}`).replace(/[^A-Za-z0-9]+/g, '_');
-      saveAs(blob, `Song_${filename}-${getDateInfix()}.mid`);
+      saveAs(blob, `Song_${fileSafeName(song.name, `song-${song.id}`)}-${getDateInfix()}.mid`);
     };
 
     // A standard MIDI file read into a song (see parseMidi and midiSongParts in utils/midi-file.js): after the file is picked, a dialog sets whether
@@ -2381,14 +2277,9 @@ export default defineComponent({
       nextTick(() => handleFitZoom(song, song.patterns[0]));
     };
     const handleExportSong = (song) => {
-      const usedIds = soundEffectIdsUsedBySong(song);
-      const usedSoundEffects = soundEffects().filter(({id}) => usedIds.has(String(id)));
       // eslint-disable-next-line no-unused-vars
       const {id, ...songData} = song;
-      const exportData = {...appVersionField(), ...songData, soundEffects: usedSoundEffects};
-      const blob = new Blob([JSON.stringify(exportData, null, 2)], {type: 'application/json'});
-      const filename = (song.name || `song-${song.id}`).replace(/[^A-Za-z0-9]+/g, '_');
-      saveAs(blob, `Song_${filename}-${getDateInfix()}.vcsmus`);
+      saveMusicFile({...songData, soundEffects: usedSoundEffects(song.patterns)}, `Song_${fileSafeName(song.name, `song-${song.id}`)}`);
     };
 
     // Adds whichever of an imported song's  bundled instruments (see
@@ -2432,40 +2323,11 @@ export default defineComponent({
     // pointing at this card keeps working, exactly like handleImportCsv in
     // DataEditor.vue keeps a data table's  id on import.
     const handleImportSong = (song) => {
-      openFileDialog('.vcsmus,.json')
-          .then((file) => file.text())
-          .then((text) => {
-            const parsed = JSON.parse(text);
-            if (!parsed || !Array.isArray(parsed.patterns)) {
-              throw new Error('File does not contain valid song data');
-            }
-            // eslint-disable-next-line no-unused-vars
-            const {'app-version': appVersion, soundEffects: importedSoundEffects, ...songData} = parsed;
-            const idMap = importSoundEffects(importedSoundEffects);
-            // Always resolved through idMap, never left as the raw imported
-            // id - a track whose id has no idMap entry (the bundle didn't
-            // include it) would otherwise keep pointing at whatever
-            // UNRELATED instrument already happens to occupy that same
-            // numeric id in this project from before the import, silently
-            // showing the wrong (stale, pre-import) instrument rather than
-            // the one this track actually meant. Cleared to null instead -
-            // the Instrument select below has no "unset" option; null just
-            // reads as no selection made, which is honest about what's
-            // actually known here, rather than a guess that looks correct.
-            songData.patterns.forEach((pattern) => {
-              (pattern.tracks || []).forEach((track) => {
-                if (track.soundEffectId != null) {
-                  track.soundEffectId = idMap[track.soundEffectId] != null ? idMap[track.soundEffectId] : null;
-                }
-              });
-            });
-            // Normalized the same way a stored project's  sequence is
-            // (see processSongsStorageDefaults in blocks/music.js) - an
-            // OLDER exported song file (from before repeat groups
-            // existed) would otherwise still have its  sequence as a
-            // flat array of raw patternIds, bypassing that normalization
-            // entirely, since import overwrites this song's fields
-            // directly rather than going through the storage-load path.
+      readMusicFile((parsed) => Array.isArray(parsed.patterns), 'File does not contain valid song data')
+          .then(({soundEffects: importedSoundEffects, ...songData}) => {
+            remapTrackInstruments(songData.patterns, importSoundEffects(importedSoundEffects));
+            // (A file from before repeat groups has a flat list of pattern ids: normalized as a stored song's sequence is, see
+            // processSongsStorageDefaults in blocks/music.js.)
             songData.sequence = normalizeSequenceGroups(songData.sequence);
             Object.assign(song, songData, {id: song.id});
             if (activePatternId(song) && !song.patterns.some(({id: pid}) => pid === activePatternId(song))) {
@@ -2481,17 +2343,12 @@ export default defineComponent({
     // database-export button): each song as handleExportSong writes it, minus
     // its id, plus every Sound tab instrument any of them uses.
     const handleExportSongBank = () => {
-      const usedIds = new Set();
-      state.value.songs.forEach((song) => soundEffectIdsUsedBySong(song).forEach((id) => usedIds.add(id)));
-      const usedSoundEffects = soundEffects().filter(({id}) => usedIds.has(String(id)));
-      const exportData = {
-        ...appVersionField(),
+      const songs = state.value.songs;
+      saveMusicFile({
         // eslint-disable-next-line no-unused-vars
-        songs: state.value.songs.map(({id, ...songData}) => songData),
-        soundEffects: usedSoundEffects,
-      };
-      const blob = new Blob([JSON.stringify(exportData, null, 2)], {type: 'application/json'});
-      saveAs(blob, `Songs-${getDateInfix()}.vcsmus`);
+        songs: songs.map(({id, ...songData}) => songData),
+        soundEffects: usedSoundEffects(songs.flatMap((song) => song.patterns || [])),
+      }, 'Songs');
     };
 
     // Loads a song bank file (see handleExportSongBank). Like the Sound tab's
@@ -2501,13 +2358,8 @@ export default defineComponent({
     // one. Instruments are matched by name through importSoundEffects, the
     // same as importing one song.
     const handleImportSongBank = () => {
-      openFileDialog('.vcsmus,.json')
-          .then((file) => file.text())
-          .then((text) => {
-            const parsed = JSON.parse(text);
-            if (!parsed || !Array.isArray(parsed.songs)) {
-              throw new Error('File does not contain a song bank');
-            }
+      readMusicFile((parsed) => Array.isArray(parsed.songs), 'File does not contain a song bank')
+          .then((parsed) => {
             const idMap = importSoundEffects(parsed.soundEffects);
             const songs = state.value.songs;
             let maxId = max(songs.map((o) => o.id)) || 0;
@@ -2515,13 +2367,7 @@ export default defineComponent({
               if (!imported || !Array.isArray(imported.patterns)) return;
               // eslint-disable-next-line no-unused-vars
               const {id: importedId, soundEffects: bundled, ...songData} = imported;
-              songData.patterns.forEach((pattern) => {
-                (pattern.tracks || []).forEach((track) => {
-                  if (track.soundEffectId != null) {
-                    track.soundEffectId = idMap[track.soundEffectId] != null ? idMap[track.soundEffectId] : null;
-                  }
-                });
-              });
+              remapTrackInstruments(songData.patterns, idMap);
               songData.sequence = normalizeSequenceGroups(songData.sequence);
               const existing = songData.name && songs.find((o) => o.name === songData.name);
               if (existing) {
@@ -2542,59 +2388,18 @@ export default defineComponent({
           .catch((e) => console.error('Failed to import song bank', e));
     };
 
-    // Same bundled-instruments reasoning as soundEffectIdsUsedBySong above,
-    // just scoped to one pattern's  tracks instead of every pattern in
-    // a whole song.
-    const soundEffectIdsUsedByPattern = (pattern) => {
-      const ids = new Set();
-      (pattern.tracks || []).forEach((track) => {
-        if (track.soundEffectId != null) ids.add(String(track.soundEffectId));
-      });
-      return ids;
-    };
-
-    // Same shape/reasoning as handleExportSong above, one level down - a
-    // single pattern (with its  bundled instruments) as a standalone
-    // .vcsmus file, for reusing one pattern across songs/projects without
-    // dragging the whole song along with it.
+    // One pattern as a .vcsmus file, for using a pattern in other songs or projects without the whole song.
     const handleExportPattern = (pattern) => {
-      const usedIds = soundEffectIdsUsedByPattern(pattern);
-      const usedSoundEffects = soundEffects().filter(({id}) => usedIds.has(String(id)));
       // eslint-disable-next-line no-unused-vars
       const {id, ...patternData} = pattern;
-      const exportData = {...appVersionField(), ...patternData, soundEffects: usedSoundEffects};
-      const blob = new Blob([JSON.stringify(exportData, null, 2)], {type: 'application/json'});
-      const filename = (pattern.name || `pattern-${pattern.id}`).replace(/[^A-Za-z0-9]+/g, '_');
-      saveAs(blob, `${filename}-${getDateInfix()}.vcsmus`);
+      saveMusicFile({...patternData, soundEffects: usedSoundEffects([pattern])}, fileSafeName(pattern.name, `pattern-${pattern.id}`));
     };
 
-    // Overwrites this pattern's  data with a previously exported .vcsmus
-    // file's contents - keeps this pattern's  id (see
-    // handleExportPattern) untouched so the song's  Sequence list
-    // (which references patterns by id, not position - see
-    // handleAddSequenceStep) keeps pointing at the same slot. Reuses
-    // importSoundEffects (see handleImportSong above) for the same
-    // name-matched instrument reuse/creation.
+    // A pattern file read into this pattern: it keeps its id, so the song's sequence and clips (which name patterns by id) still play it.
     const handleImportPattern = (song, pattern) => {
-      openFileDialog('.vcsmus,.json')
-          .then((file) => file.text())
-          .then((text) => {
-            const parsed = JSON.parse(text);
-            if (!parsed || !Array.isArray(parsed.tracks)) {
-              throw new Error('File does not contain valid pattern data');
-            }
-            // eslint-disable-next-line no-unused-vars
-            const {'app-version': appVersion, soundEffects: importedSoundEffects, ...patternData} = parsed;
-            const idMap = importSoundEffects(importedSoundEffects);
-            // Same reasoning as handleImportSong above: always resolved
-            // through idMap, cleared to null rather than left pointing at
-            // an unrelated pre-existing instrument that happens to share
-            // the raw imported id.
-            (patternData.tracks || []).forEach((track) => {
-              if (track.soundEffectId != null) {
-                track.soundEffectId = idMap[track.soundEffectId] != null ? idMap[track.soundEffectId] : null;
-              }
-            });
+      readMusicFile((parsed) => Array.isArray(parsed.tracks), 'File does not contain valid pattern data')
+          .then(({soundEffects: importedSoundEffects, ...patternData}) => {
+            remapTrackInstruments([patternData], importSoundEffects(importedSoundEffects));
             Object.assign(pattern, patternData, {id: pattern.id});
             recalculateFitBaseWidth(song, pattern);
             handleChildChange();
@@ -2866,264 +2671,25 @@ export default defineComponent({
     // "1x long, 2x long, 3x long" whole-repeat-only requirement rather
     // than free-form pixel widths that wouldn't map onto a real repeat
     // count at all.
-    // The playlist (see MUSIC-SEQUENCER-PLAN.md): one lane per channel the kernel has (the choices of the Channel dropdown), the song's clips on
-    // them from their start step (steps of the song's tempo), as wide as they play (a pattern with a tempo of the pattern is wider or narrower). A
-    // song made before the playlist shows its sequence as clips on lane 0, one after the other; its first change here stores them as the
-    // song's clips (song.clips), which the ROM then plays (see resolveProjectMusic). A clip's ID is its place in the song's clips (1 = first),
-    // as the sequence chips' were, for the "When sequence chip ... has finished playing" blocks.
-    const PLAYLIST_STEP_PX = 10;
-    const MAX_CLIP_REPEATS = 16;
-    const playlistLanes = () => channelOptions().map(([text, value]) => ({text, value: Number(value)}));
-    const clipPatternSteps = (song, patternId) => patternSongSteps(song, (song.patterns || []).find(({id}) => `${id}` === `${patternId}`));
-    // A channel or lane the kernel does not have (2 or 3 stored under DPC+, then the project made PXE, which has channels 0 and 1) is shown as channel
-    // 0, where the build plays it; the stored value is kept (see storeClips, and a row's Channel select), so it is back under DPC+.
-    const shownLane = (lane) => (playlistLanes().some(({value}) => value === Number(lane)) ? Number(lane) : 0);
-    const playlistClips = (song) => songClips(song).map((clip, index) => ({...clip, lane: shownLane(clip.lane), storedLane: clip.lane, index}));
-    // A clip as it is being dragged (moved or made to repeat more or fewer times), shown where it would go.
-    const playlistDrag = ref(null);
-    const shownClip = (song, clip) => {
-      const drag = playlistDrag.value;
-      return drag && drag.songId === song.id && drag.index === clip.index ? {...clip, start: drag.start, lane: drag.lane, count: drag.count, length: drag.length} : clip;
-    };
-    const clipsOnLane = (song, lane) => playlistClips(song).map((clip) => shownClip(song, clip)).filter((clip) => clip.lane === lane);
-    // (How long a clip plays: its whole plays, or its length when it is cut short, see clipParts.)
-    const clipSteps = (song, clip) => {
-      const whole = clipPatternSteps(song, clip.patternId) * clip.count;
-      return clip.length > 0 ? Math.min(clip.length, whole) : whole;
-    };
-    const clipEnd = (song, clip) => clip.start + clipSteps(song, clip);
-    // The toolbar's zoom (25% to 1600% of 10px a step, a page setting kept as the piano roll's is), its snap (a dragged clip starts on a
-    // slice of a step, the slices per step beside it; off: anywhere, to the 1/32 step of a note's length) and Undo and Redo (the clips'
-    // changes are kept with the moves and deletes of songs, see storeClips).
-    const SEQUENCER_ZOOM_KEY = 'vcs-game-maker.sequencerZoom';
-    const sequencerZoomStored = ref(clampPianoRollZoom(parseFloat(localStorage.getItem(SEQUENCER_ZOOM_KEY))));
-    const sequencerZoom = computed({
-      get: () => sequencerZoomStored.value,
-      set: (value) => {
-        sequencerZoomStored.value = clampPianoRollZoom(value);
-        localStorage.setItem(SEQUENCER_ZOOM_KEY, `${sequencerZoomStored.value}`);
+    // The Sequencer, the playlist (see hooks/music-playlist.js). (placeSequencerPlayhead is used by the playback polling, further down,
+    // which can start while this is set up: made before it.)
+    const playlist = useMusicPlaylist({
+      clampZoom: clampPianoRollZoom,
+      playheadIndex: () => (playbackHead.value ? playbackHead.value.sequenceIndex : null),
+      playSong: (song, clipIndex) => handlePlaySong(song, clipIndex),
+      sequenceColor: (patternId) => patternSequenceColor(patternId),
+      // (A clip's pattern in the Pattern Editor's piano roll: the editor opened when it is collapsed, the zoom fitted once the roll is drawn.)
+      editPattern: (song, pattern) => {
+        if (isPatternCollapsed(song, pattern)) togglePatternCollapsed(song, pattern);
+        setActivePattern(song, pattern.id);
+        fitZoomWhenShown(song.id);
       },
-    });
-    const playlistStepPx = () => PLAYLIST_STEP_PX * sequencerZoom.value;
-    const stepSequencerZoom = (direction) => {
-      sequencerZoom.value = direction > 0 ? sequencerZoom.value * 1.25 : sequencerZoom.value / 1.25;
-    };
-    // (Fit: the song's clips, to the end of the last one, fill the width the lanes have beside their labels.)
-    const PLAYLIST_LABEL_PX = 84;
-    const handleFitSequencerZoom = (song) => {
-      const el = document.querySelector(`[data-song-id="${song.id}"] .playlist-scroll`);
-      const steps = Math.max(16, ...playlistClips(song).map((clip) => clipEnd(song, clip)));
-      if (!el) return;
-      sequencerZoom.value = Math.max(1, el.clientWidth - PLAYLIST_LABEL_PX - 8) / (steps * PLAYLIST_STEP_PX);
-    };
-    const sequencerSnapEnabled = ref(true);
-    const sequencerSubdivision = ref(1);
-    const snapClipStart = (start) => {
-      const slices = sequencerSnapEnabled.value ? Number(sequencerSubdivision.value) || 1 : LENGTH_UNITS_PER_STEP;
-      return Math.max(0, Math.round(start * slices) / slices);
-    };
-    // The Sequencer's playhead: a line across the ruler and the lanes where the song is (see getSongPlaybackStep), on the song playing,
-    // moved every frame by setting it on its elements (a Vue update would draw the whole grid again).
-    // (Used by the playback polling, further down, which can start while this is set up: declared before it.)
-    const placeSequencerPlayhead = (step) => {
-      document.querySelectorAll('.playlist-playhead').forEach((element) => {
-        const shown = step !== null && playingSongId.value != null && `${playingSongId.value}` === element.getAttribute('data-playhead-song');
-        element.style.display = shown ? 'block' : 'none';
-        if (shown) element.style.transform = `translateX(${step * playlistStepPx() - 1}px)`;
-      });
-    };
-    const handleSequencerUndo = () => tryUndoReorder();
-    const handleSequencerRedo = () => tryRedoReorder();
-    // How many steps the lanes show: the song and 64 steps past its last clip (room to drag clips along), at least 256; wider than the frame,
-    // so the lanes scroll sideways with a scrollbar as the piano roll does (its grid goes on to the longest pattern length).
-    const PLAYLIST_MIN_STEPS = 256;
-    const PLAYLIST_ROOM_STEPS = 64;
-    const playlistSteps = (song) => Math.max(PLAYLIST_MIN_STEPS,
-        Math.ceil((Math.max(0, ...playlistClips(song).map((clip) => clipEnd(song, clip))) + PLAYLIST_ROOM_STEPS) / 16) * 16);
-    // (At least as wide as the song; wider to fill the frame, see .playlist-lane.)
-    const playlistTrackStyle = (song) => ({minWidth: `${playlistSteps(song) * playlistStepPx()}px`});
-    // The grid, as the piano roll's: a column a step (a ruler mark's steps when the steps are closer than 6px), a line at each, every other
-    // column tinted. The ruler has a cell a column with its number centred (the piano roll's step header) when the cells are wide enough for
-    // it, else a number every 16 steps (64 zoomed out further). Its cells go on past the song, as far as a wide frame shows (the ruler hides
-    // what is past its end).
-    const playlistMarkSteps = () => [1, 4, 16, 64].find((steps) => steps * playlistStepPx() >= 8) || 64;
-    const playlistColumnSteps = () => (playlistStepPx() >= 6 ? 1 : playlistMarkSteps());
-    const playlistLabelSteps = () => (16 * playlistStepPx() >= 28 ? 16 : 64);
-    const PLAYLIST_RULER_MIN_PX = 4096;
-    const playlistRulerMarks = (song) => {
-      const every = playlistColumnSteps();
-      const cellPx = every * playlistStepPx();
-      const centred = cellPx >= 18;
-      const count = Math.ceil(Math.max(playlistSteps(song) * playlistStepPx(), PLAYLIST_RULER_MIN_PX) / cellPx);
-      return Array.from({length: count}, (_, i) => i * every).map((step) => ({
-        step, left: `${step * playlistStepPx()}px`, width: `${cellPx}px`, centred, label: centred || step % playlistLabelSteps() === 0,
-      }));
-    };
-    // The lanes' height: a row of the piano roll's (20px) collapsed. The drag handle under them sets every lane's (spread over the lanes, so
-    // the area grows by the drag) and clears the flips; a double-click on a lane's label flips that lane: collapsed when the others are tall,
-    // else tall (the last tall height the handle set, 64px before one). A lane 40px or taller shows its clips' notes. Page settings, kept as
-    // the zoom is.
-    const PLAYLIST_ROW_PX = 20;
-    const PLAYLIST_NOTES_MIN_PX = 40;
-    const PLAYLIST_LANE_MAX_PX = 200;
-    const PLAYLIST_LANE_HEIGHT_KEY = 'vcs-game-maker.sequencerLaneHeight';
-    const PLAYLIST_TALL_HEIGHT_KEY = 'vcs-game-maker.sequencerTallHeight';
-    const clampLaneHeight = (value) => (Number.isFinite(value) ? Math.round(Math.min(PLAYLIST_LANE_MAX_PX, Math.max(PLAYLIST_ROW_PX, value))) : null);
-    const playlistLaneHeight = ref(clampLaneHeight(parseFloat(localStorage.getItem(PLAYLIST_LANE_HEIGHT_KEY))) || PLAYLIST_ROW_PX);
-    const playlistTallHeight = ref(Math.max(PLAYLIST_NOTES_MIN_PX,
-        clampLaneHeight(parseFloat(localStorage.getItem(PLAYLIST_TALL_HEIGHT_KEY))) || 64));
-    const playlistFlippedLanes = ref([]);
-    const playlistLaneHeightOf = (lane) => {
-      if (!playlistFlippedLanes.value.includes(lane)) return playlistLaneHeight.value;
-      return playlistLaneHeight.value >= PLAYLIST_NOTES_MIN_PX ? PLAYLIST_ROW_PX : playlistTallHeight.value;
-    };
-    const playlistNotesShown = (lane) => playlistLaneHeightOf(lane) >= PLAYLIST_NOTES_MIN_PX;
-    const togglePlaylistLane = (lane) => {
-      const flipped = playlistFlippedLanes.value;
-      playlistFlippedLanes.value = flipped.includes(lane) ? flipped.filter((other) => other !== lane) : [...flipped, lane];
-    };
-    const startPlaylistResize = (event) => {
-      const startY = event.clientY;
-      const startHeight = playlistLaneHeight.value;
-      const lanes = Math.max(1, playlistLanes().length);
-      playlistFlippedLanes.value = [];
-      const handleMove = (moveEvent) => {
-        playlistLaneHeight.value = clampLaneHeight(startHeight + (moveEvent.clientY - startY) / lanes);
-        if (playlistLaneHeight.value >= PLAYLIST_NOTES_MIN_PX) playlistTallHeight.value = playlistLaneHeight.value;
-      };
-      const handleUp = () => {
-        window.removeEventListener('mousemove', handleMove);
-        window.removeEventListener('mouseup', handleUp);
-        localStorage.setItem(PLAYLIST_LANE_HEIGHT_KEY, `${playlistLaneHeight.value}`);
-        localStorage.setItem(PLAYLIST_TALL_HEIGHT_KEY, `${playlistTallHeight.value}`);
-      };
-      window.addEventListener('mousemove', handleMove);
-      window.addEventListener('mouseup', handleUp);
-    };
-    // A clip's notes, as FL Studio's playlist shows them: a bar for each note of each repeat (every instrument row of the pattern), across at
-    // its step and as long as it plays, up and down by its pitch between the pattern's lowest and highest, under the clip's name.
-    const PLAYLIST_NOTE_TOP_PX = 15;
-    const MAX_CLIP_NOTE_BARS = 1500;
-    const clipNoteBars = (song, clip) => {
-      const pattern = (song.patterns || []).find(({id}) => `${id}` === `${clip.patternId}`);
-      if (!pattern) return [];
-      const notes = (pattern.tracks || []).flatMap((track) => (track.notes || []).filter((note) => Number.isFinite(note.midi)));
-      if (!notes.length) return [];
-      const stepCount = pattern.stepCount || DEFAULT_PATTERN_STEPS;
-      const unitPx = (clipPatternSteps(song, clip.patternId) / stepCount) * playlistStepPx() / LENGTH_UNITS_PER_STEP;
-      const repeatUnits = stepCount * LENGTH_UNITS_PER_STEP;
-      const lowest = Math.min(...notes.map((note) => note.midi));
-      const highest = Math.max(...notes.map((note) => note.midi));
-      const pitches = highest - lowest + 1;
-      const area = Math.max(4, playlistLaneHeightOf(clip.lane) - PLAYLIST_NOTE_TOP_PX - 4);
-      const barHeight = Math.max(1, Math.min(4, area / pitches));
-      const rowPx = pitches > 1 ? (area - barHeight) / (pitches - 1) : 0;
-      const bars = [];
-      const endUnits = clipSteps(song, clip) / clipPatternSteps(song, clip.patternId) * repeatUnits;
-      for (let repeat = 0; repeat < clip.count && bars.length < MAX_CLIP_NOTE_BARS; repeat++) {
-        notes.filter((note) => repeat * repeatUnits + note.step < endUnits).forEach((note, i) => {
-          bars.push({key: `${repeat}:${i}`, style: {
-            left: `${(repeat * repeatUnits + note.step) * unitPx}px`,
-            width: `${Math.max(1, note.length * unitPx - 1)}px`,
-            top: `${PLAYLIST_NOTE_TOP_PX + (highest - note.midi) * rowPx}px`,
-            height: `${barHeight}px`,
-          }});
-        });
-      }
-      return bars.slice(0, MAX_CLIP_NOTE_BARS);
-    };
-    const clipOverlaps = (song, clips, clip) => clips.some((other) => other.index !== clip.index && other.lane === clip.lane &&
-      other.start < clipEnd(song, clip) && clip.start < clipEnd(song, other));
-    const clipBlocked = (song, clip) => clipOverlaps(song, playlistClips(song).map((other) => shownClip(song, other)), clip);
-    // The clip the song is playing (the one the playhead is in).
-    const clipPlaying = (song, clip) => playingSongId.value === song.id && !!playbackHead.value && playbackHead.value.sequenceIndex === clip.index;
-    const clipStyle = (song, clip) => ({
-      left: `${clip.start * playlistStepPx()}px`,
-      width: `${Math.max(0.25, clipSteps(song, clip)) * playlistStepPx()}px`,
-      background: patternSequenceColor(clip.patternId),
-    });
-    // The song's clips stored (and the change kept for Undo and Redo).
-    const storeClips = (song, clips) => {
-      const before = JSON.stringify(song.clips && song.clips.length ? song.clips : []);
-      const after = clips.map(({lane, storedLane, patternId, start, count, length}, i) => ({id: i + 1,
-        lane: storedLane !== undefined && shownLane(storedLane) === lane ? storedLane : lane, patternId, start, count, ...(length > 0 ? {length} : {})}));
-      const restore = (json) => {
-        Vue.set(song, 'clips', JSON.parse(json));
+      changed: () => {
         handleChildChange();
         forceUpdate();
-      };
-      restore(JSON.stringify(after));
-      const afterJson = JSON.stringify(after);
-      recordReorder({undo: () => restore(before), redo: () => restore(afterJson), isCurrent: () => JSON.stringify(song.clips) === afterJson});
-    };
-    // A clip dragged by its body moves along its lane (by steps) or to the lane under the pointer; by its right edge it repeats more or
-    // fewer times. It cannot go where it would overlap a clip of that lane. A press without a move edits the clip's pattern.
-    const handleClipPointerDown = (song, clip, event, mode = 'move') => {
-      event.preventDefault();
-      event.stopPropagation();
-      const startX = event.clientX;
-      const startY = event.clientY;
-      playlistDrag.value = {songId: song.id, index: clip.index, start: clip.start, lane: clip.lane, count: clip.count, length: clip.length, moved: false};
-      const laneUnder = (moveEvent) => {
-        const element = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY);
-        const laneElement = element && element.closest('[data-playlist-lane]');
-        return laneElement ? Number(laneElement.getAttribute('data-playlist-lane')) : null;
-      };
-      const handleMove = (moveEvent) => {
-        const dx = moveEvent.clientX - startX;
-        const moved = playlistDrag.value.moved || Math.abs(dx) > 3 || Math.abs(moveEvent.clientY - startY) > 3;
-        const steps = dx / playlistStepPx();
-        if (mode === 'move') {
-          const lane = laneUnder(moveEvent);
-          playlistDrag.value = {...playlistDrag.value, moved, start: snapClipStart(clip.start + steps), lane: lane === null ? playlistDrag.value.lane : lane};
-        } else {
-          // (The right edge: the clip's length on the snap, from one slice to MAX_CLIP_REPEATS plays; the plays it starts as its count, and
-          // a length only when it ends before its last play is over.)
-          const per = clipPatternSteps(song, clip.patternId);
-          const slice = 1 / (sequencerSnapEnabled.value ? Number(sequencerSubdivision.value) || 1 : LENGTH_UNITS_PER_STEP);
-          const length = Math.min(per * MAX_CLIP_REPEATS, Math.max(slice, snapClipStart(clipSteps(song, clip) + steps)));
-          const count = Math.max(1, Math.ceil(length / per - 1e-6));
-          playlistDrag.value = {...playlistDrag.value, moved, count, length: length < per * count - 1e-6 ? length : undefined};
-        }
-      };
-      const handleUp = () => {
-        window.removeEventListener('mousemove', handleMove);
-        window.removeEventListener('mouseup', handleUp);
-        const drag = playlistDrag.value;
-        playlistDrag.value = null;
-        if (!drag || !drag.moved) {
-          // (A click edits the clip's pattern; while the song plays, it plays on from the clip, as a sequence chip did.)
-          if (mode !== 'move') return;
-          if (playingSongId.value === song.id) handlePlaySong(song, clip.index);
-          // (The clip's pattern in the Pattern Editor's piano roll: the editor opened when it is collapsed, the pattern found by its id
-          // as a number or text, the zoom fitted once the roll is drawn.)
-          const pattern = (song.patterns || []).find(({id}) => `${id}` === `${clip.patternId}`);
-          if (!pattern) return;
-          if (isPatternCollapsed(song, pattern)) togglePatternCollapsed(song, pattern);
-          setActivePattern(song, pattern.id);
-          fitZoomWhenShown(song.id);
-          return;
-        }
-        const clips = playlistClips(song);
-        const changed = {...clips[clip.index], start: drag.start, lane: drag.lane, count: drag.count, length: drag.length};
-        if (clipOverlaps(song, clips, changed)) return;
-        storeClips(song, clips.map((other) => (other.index === clip.index ? changed : other)));
-      };
-      window.addEventListener('mousemove', handleMove);
-      window.addEventListener('mouseup', handleUp);
-    };
-    const handleRemoveClip = (song, clip) => {
-      storeClips(song, playlistClips(song).filter((other) => other.index !== clip.index));
-    };
-    // A pattern added from the menu goes at the end of the lane chosen beside it.
-    const playlistAddLane = ref(0);
-    const handleAddClip = (song, patternId) => {
-      if (patternId == null) return;
-      const lane = playlistLanes().some(({value}) => value === playlistAddLane.value) ? playlistAddLane.value : 0;
-      const clips = playlistClips(song);
-      const start = Math.max(0, ...clips.filter((clip) => clip.lane === lane).map((clip) => clipEnd(song, clip)));
-      storeClips(song, [...clips, {lane, patternId, start, count: 1, index: clips.length}]);
-    };
+      },
+    });
+    const {placeSequencerPlayhead} = playlist;
 
     const SEQUENCE_CHIP_UNIT_WIDTH = 64;
 
@@ -5325,8 +4891,8 @@ export default defineComponent({
         const song = activeSong();
         const pattern = song && activePattern(song);
         const can = history === 'undo' ?
-          reorderCanUndo.value || (pattern && canUndoPattern(pattern)) :
-          reorderCanRedo.value || (pattern && canRedoPattern(pattern));
+          reorderCanUndo.value || canUndoPattern(song, pattern) :
+          reorderCanRedo.value || canRedoPattern(song, pattern);
         if (can) {
           event.preventDefault();
           (history === 'undo' ? handleUndoPattern : handleRedoPattern)(song, pattern);
@@ -5416,9 +4982,7 @@ export default defineComponent({
       handleExportPattern, handleImportPattern,
       handleAddTrack, handleDeleteTrack, copiedTrackNotes, handleCopyTrack, handlePasteTrack,
       handleAddSequenceStep, handleRemoveSequenceGroup,
-      playlistLanes, clipsOnLane, clipStyle, clipBlocked, clipPlaying, playlistTrackStyle, playlistRulerMarks, handleClipPointerDown, handleRemoveClip,
-      playlistAddLane, handleAddClip, playlistLaneHeightOf, playlistNotesShown, togglePlaylistLane, startPlaylistResize, clipNoteBars, sequencerZoom, stepSequencerZoom, handleFitSequencerZoom, sequencerSnapEnabled,
-      sequencerSubdivision, handleSequencerUndo, handleSequencerRedo,
+      ...playlist,
       sequenceGroupPreviewCount, sequenceGroupChipStyle, sequenceGroupHandleStyle, handleSequenceResizeStart,
       sequenceChipListeners, isSequenceStepDragging, sequenceDragOverSide,
       handlePlayPattern, handlePlaySong, handleSequenceChipClick, handleStop,

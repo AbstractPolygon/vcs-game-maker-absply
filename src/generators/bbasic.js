@@ -3311,8 +3311,8 @@ Blockly.BBasic.init = function(workspace) {
 
   // What the sound registers of the chip's channels become under DPC+ (see generators/bbasic/dpcplus-audio.js).
   if (this.dpcAudioPlan) {
-    const labels = {dpcAudc: 'waveform (AUDC)', dpcAudv: 'volume (AUDV)', dpcAudKey: 'waveform and volume the sound routine last saw'};
-    dpcAudioVars(this.dpcAudioPlan.channels, !this.dpcAudKeysOff).forEach((name) =>
+    const labels = {dpcAudc: 'waveform (AUDC)', dpcAudv: 'volume (AUDV)'};
+    dpcAudioVars(this.dpcAudioPlan.channels).forEach((name) =>
       reserveDevVar(name, undefined, name === 'dpcAudMid' ? 'the middle volume of the chip voices, held when the picture is over' :
         `channel ${name.slice(-1)} ${labels[name.slice(0, -1)]}`));
   }
@@ -5538,7 +5538,7 @@ Blockly.BBasic.finish = function(code) {
   let generatedDpcPlusAudio = '';
   let dpcAudioNames = null;
   if (this.dpcAudioPlan) {
-    dpcAudioNames = Object.fromEntries(dpcAudioVars(this.dpcAudioPlan.channels, !this.dpcAudKeysOff).map((name) =>
+    dpcAudioNames = Object.fromEntries(dpcAudioVars(this.dpcAudioPlan.channels).map((name) =>
       [name, this.nameDB_.getName(name, Blockly.Names.DEVELOPER_VARIABLE_TYPE)]));
     this.subroutines[DPC_AUDIO_SUBROUTINE_NAME] = this.dpcAudioPlan.routine(dpcAudioNames);
     this.dpcAudioFiles = {'DPC_frequencies.h': this.dpcAudioPlan.frequencyFile()};
@@ -10751,7 +10751,6 @@ Blockly.BBasic.workspaceToCodeAllPasses = function(workspace) {
   // (The names found unfit in an earlier build of the same project, when the caller kept them, so they are not found out again.)
   this.displayRamExcluded = new Set(this.displayRamExcludedSeed || []);
   this.flagOverlayOff = false;
-  this.dpcAudKeysOff = false;
   this.musicSpreadOff = false;
   this.pfDrawRecordCut = 0;
   setEnvelopeFlatDisabled(false);
@@ -10821,12 +10820,6 @@ Blockly.BBasic.workspaceToCodeOnce = function(workspace) {
     this.gameplayOnlyHints = hints;
     code = this.generateOnce(workspace);
     if (this.pxeScratch) code = this.finishForPxe(code);
-  }
-  // (Before variables go to the display memory, the DPC+ sound routine gives up its key variables and keeps the keys in the display data: see
-  // dpcAudioVars.)
-  if (this.tooMany && this.dpcAudioPlan && !this.dpcAudKeysOff) {
-    this.dpcAudKeysOff = true;
-    return this.workspaceToCodeOnce(workspace);
   }
   // (Then the playfield drawing keeps one waiting Draw record fewer in variables, down to one, until the variables fit: a Draw block that finds the
   // records full has everything waiting drawn at once, a longer frame, see generators/bbasic/pf-draw.js. Not the records in the display memory.)

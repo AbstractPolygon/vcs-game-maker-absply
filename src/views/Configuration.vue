@@ -206,9 +206,10 @@
             class="option-switch"
           />
         </template>
+        <!-- (On unless turned off.) -->
         <v-checkbox
-          v-model="configurationState.musicSpreadPatternChanges"
-          @change="handleChangeConfiguration"
+          :input-value="configurationState.musicSpreadPatternChanges !== false"
+          @change="(on) => { configurationState.musicSpreadPatternChanges = !!on; handleChangeConfiguration(); }"
           label="Spread music pattern changes over frames"
           hint="When channels go to their next pattern in the same frame (about 600 cycles each), the later ones wait a frame, so no frame has more than one. Their next note is a frame shorter to keep time. Costs 8 cycles a frame, about 45 bytes for each channel after the first and a flag bit a channel; when the game needs every variable, only the channels the free music flag bits allow wait, or none."
           persistent-hint
