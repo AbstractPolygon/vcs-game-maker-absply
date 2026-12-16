@@ -5,7 +5,8 @@
   <div class="background-7800" @click="handleDeselectCards">
     <p class="v-messages theme--light v-messages__message background-intro-paragraph">
       Atari 7800: a background is a map of tiles. Draw the tiles in the Tiles section, click one, then paint the backgrounds below with it
-      (Alt+click or right click picks the tile under the pointer). Set one as the active background with a "Playfield" block (Actions tab).
+      (a right click, or Alt+click, picks the tile under the pointer, and a right drag a block of tiles to place all at once; the Eraser
+      removes tiles). Set one as the active background with a "Playfield" block (Actions tab).
       A background wider or taller than the screen can be scrolled; the yellow frame is what the screen shows at the start.
     </p>
 
@@ -16,6 +17,7 @@
       card-columns-what="backgrounds"
       :show-color-swatch="false"
       :show-eyedropper="true"
+      :tools-without-canvas="['pencil', 'eraser']"
     >
       <template v-slot:zoom>
         <editor-zoom v-model="zoom" />
@@ -51,7 +53,7 @@
       <div v-if="!isTilesCollapsed(tilesEntry)" class="option-section-content">
         <p class="v-messages theme--light v-messages__message">
           A tile is {{ bytes === 1 ? '1 byte' : '2 bytes' }} wide and as tall as a zone, in one of the palettes above (the Sprites tab's). The tile selected is the one the backgrounds are
-          painted with; the Empty tile erases. Sprites stop at the tiles marked Solid.
+          painted with; the Empty tile, or the toolbar's Eraser, erases. Sprites stop at the tiles marked Solid.
           <!-- (MARIA's time for a line runs out after 64 characters of a byte: see the Double-wide tiles hint on the Options tab.) -->
           <template v-if="screenColumns > 64">
             A row has {{ screenColumns }} tiles across in this format, but the 7800 has time to draw only 64 tiles on a line: a full row shows 64.
@@ -254,6 +256,15 @@
           >
             <v-icon>mdi-content-duplicate</v-icon>
           </v-btn>
+          <v-btn
+            icon
+            small
+            title="Clear this background (every cell to the Empty tile)"
+            class="player-icon-btn-size"
+            @click.stop="handleClearMap(background)"
+          >
+            <v-icon>mdi-broom</v-icon>
+          </v-btn>
           <!-- Import of a Tiled map (utils/tmx-7800.js): into this background, or a new one after it (as the Sprites tab's frame import). -->
           <v-menu
             top
@@ -349,7 +360,7 @@
             :tile-colors="tilePictures"
             :cell-width="tileBoxWidth"
             :cell-height="tileBoxHeight"
-            :paint-tile="paintTileId"
+            :brush="mapPaintBrush"
             :screen-width="screenColumns"
             :screen-height="screenRows"
             :show-grid="showPixelGrid"
@@ -381,6 +392,7 @@ import {useCardSelection} from '../hooks/card-selection';
 import {useCollapsedIds} from '../hooks/collapse';
 import {useDragReorder} from '../hooks/drag-reorder';
 import {useEditorZoom} from '../hooks/zoom';
+import {usePixelTool} from '../hooks/pixel-tool';
 import {insertCardAfter, removeCards} from '../utils/card-refs';
 import {options7800Of} from '../hooks/rom-7800';
 import GraphicBytes from './GraphicBytes.vue';
@@ -505,11 +517,24 @@ export default defineComponent({
     const selectedTileId = ref(null);
     const {selectedCardIds: selectedTileIds, selectCard: selectTile, deselectCard: deselectTile, idsToDelete: tileIdsToDelete} =
       useCardSelection(() => [0, ...tiles.value.map((tile) => tile.id)], selectedTileId);
+    // A block of tiles a right drag on a map picked ({width, height, cells: rows of tile ids}), painted instead of the tile selected; a
+    // tile selected (a card, or a right click on one cell) puts it away.
+    const mapBrush = ref(null);
     const handleSelectTile = (id, event) => {
+      mapBrush.value = null;
       selectTile(id, event);
       if (selectedTileId.value !== null) paintTileId.value = selectedTileId.value;
     };
-    const isTileSelected = (id) => paintTileId.value === id || selectedTileIds.value.includes(id);
+    // (With a block picked, its tiles are the ones marked.)
+    const isTileSelected = (id) => (mapBrush.value ? mapBrush.value.cells.some((row) => row.includes(id)) : paintTileId.value === id) ||
+      selectedTileIds.value.includes(id);
+    // What a click on a map puts there: the Empty tile with the toolbar's Eraser picked (it removes tiles), else the block picked or the
+    // tile selected.
+    const pixelTool = usePixelTool();
+    const mapPaintBrush = computed(() => {
+      if (pixelTool.value === 'eraser') return {width: 1, height: 1, cells: [[0]]};
+      return mapBrush.value || {width: 1, height: 1, cells: [[paintTileId.value]]};
+    });
     // The tiles a delete takes: the selected ones when this is one of them (never the Empty tile, and never every tile).
     const tilesToDelete = (tile) => {
       const doomed = tileIdsToDelete(tile.id).filter((id) => id !== 0);
@@ -638,6 +663,7 @@ export default defineComponent({
         });
       });
       if (doomed.includes(paintTileId.value)) paintTileId.value = (data.value.tiles7800[0] || {}).id || 0;
+      if (mapBrush.value && mapBrush.value.cells.some((row) => row.some((id) => doomed.includes(id)))) mapBrush.value = null;
       if (doomed.includes(activeTileId.value)) {
         activeTileId.value = null;
         activeEditor.value = null;
@@ -657,18 +683,35 @@ export default defineComponent({
     };
     const handleSetTileField = (tile, field, value) => change([{owner: tile, fields: [field]}], () => Vue.set(tile, field, value));
 
-    // Painting a map: one Undo step a stroke.
+    // Painting a map: the brush's top left corner on the cell (its cells past the map's edges left out). One Undo step a stroke.
     const strokeKey = ref(null);
     const handlePaint = (background, {x, y}) => {
-      const cells = background.map7800.cells;
-      if (cells[y][x] === paintTileId.value) return;
+      const {width, height, cells} = background.map7800;
+      const brush = mapPaintBrush.value;
+      const changes = [];
+      for (let by = 0; by < brush.height && y + by < height; by++) {
+        for (let bx = 0; bx < brush.width && x + bx < width; bx++) {
+          const id = brush.cells[by][bx];
+          if (cells[y + by][x + bx] !== id) changes.push({x: x + bx, y: y + by, id});
+        }
+      }
+      if (!changes.length) return;
       if (!strokeKey.value) strokeKey.value = {};
       change([{owner: background, fields: ['map7800']}], () => {
-        Vue.set(cells[y], x, paintTileId.value);
+        changes.forEach((cell) => Vue.set(cells[cell.y], cell.x, cell.id));
       }, strokeKey.value);
     };
-    const handlePick = (background, {x, y}) => {
-      handleSelectTile(background.map7800.cells[y][x] || 0);
+    // A right click picks the tile of the cell to draw with, a right drag the block of cells it covered; the Eraser gives way to the
+    // Pencil, so the next click paints with it.
+    const handlePick = (background, {x, y, width, height}) => {
+      const cells = background.map7800.cells;
+      if (pixelTool.value === 'eraser') pixelTool.value = 'pencil';
+      if (width === 1 && height === 1) {
+        handleSelectTile(cells[y][x] || 0);
+        return;
+      }
+      deselectTile();
+      mapBrush.value = {width, height, cells: cells.slice(y, y + height).map((row) => row.slice(x, x + width).map((id) => id || 0))};
     };
     // The size fields change the map at each step (the arrows, or each digit typed that makes a size it can have), from the map as it
     // was when the field was clicked: a smaller size on the way to a larger one (1 on the way to 12) loses no cells. One Undo step a field.
@@ -718,6 +761,14 @@ export default defineComponent({
       save();
     };
     // A copy of the background right after it (the ones after are numbered again), as the 2600 tab's.
+    // Clear: every cell of the map the Empty tile (its size kept). One Undo step.
+    const handleClearMap = (background) => {
+      const cells = background.map7800.cells;
+      if (cells.every((row) => row.every((id) => !id))) return;
+      change([{owner: background, fields: ['map7800']}], () => {
+        background.map7800.cells = cells.map((row) => row.map(() => 0));
+      });
+    };
     const handleDuplicateMap = (background) => {
       const copy = JSON.parse(JSON.stringify(background));
       copy.name = `${background.name || 'Background'} copy`;
@@ -782,12 +833,12 @@ export default defineComponent({
       bytes, tiles, backgrounds, format, formatItems, tileWidth, zoneHeight, paletteItems, tilePalette, zoom, tileAspect, tileBoxWidth, tileBoxHeight,
       mapCardWidth, cardColumns, tileZoom, tilesSheet, tileCardStyle, TILE_ZOOM_LEVELS, isTilesCollapsed, toggleTilesCollapsed, tilesEntry: {id: 'tiles'},
       showPixelGrid, drawValue, indexColors, drawColor, cellColors, normalizer, activeTileId, activeEditor, activeTile, handleActivate,
-      tilePictures, paintTileId, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
+      tilePictures, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
       tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners,
       selectedMapId, selectedMapIds, selectMap, mapDeleteQuestion, isMapCollapsed, toggleMapCollapsed,
       dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, handleDeselectCards, graphicToolbarHeight,
       strokeKey, save, handleSetFormat, handleAddTile, handleDuplicateTile, handleDeleteTile, handleSetTileField, copiedTilePixels,
-      handleCopyTile, handlePasteTile, handlePaint, handlePick, handleResize, sizeFieldsKey, handleSizeFocus, handleSizeInput, handleSizeBlur, handleSetBackgroundName, handleAddMap, handleDeleteMap,
+      handleCopyTile, handlePasteTile, handlePaint, handlePick, handleResize, sizeFieldsKey, handleSizeFocus, handleSizeInput, handleSizeBlur, handleSetBackgroundName, handleAddMap, handleDeleteMap, handleClearMap,
       handleDuplicateMap, importMenuOpenId, replaceMapOnImport, handleImportTmx,
       maxTiles: MAX_TILES_7800, maxMapWidth: MAX_MAP_WIDTH_7800, maxMapHeight: MAX_MAP_HEIGHT_7800,
       screenColumns,

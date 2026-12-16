@@ -116,7 +116,7 @@
             small
             title="Eraser (E)"
             value="eraser"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('eraser')"
             @click="toggleTool('eraser')"
           >
             <v-icon>mdi-eraser</v-icon>
@@ -126,7 +126,7 @@
             small
             title="Pencil (B)"
             value="pencil"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('pencil')"
             @click="toggleTool('pencil')"
           >
             <v-icon>mdi-pencil</v-icon>
@@ -295,7 +295,7 @@ import PixelGridToggle from './PixelGridToggle.vue';
 import {tryUndoQuickColorDeletion, usePendingQuickColorDeletion} from '../hooks/quick-color-undo';
 import {tryUndoCardDeletion, usePendingCardDeletion} from '../hooks/card-delete-undo';
 import {usePixelGridOverlayStorage, usePixelGridLabelsStorage} from '../hooks/project';
-import {useMirrorDraw, useDrawColor} from '../hooks/pixel-tool';
+import {useMirrorDraw, useDrawColor, usePixelTool} from '../hooks/pixel-tool';
 import {NTSC_COLORS, colorByteToCss} from '../utils/palette';
 import {REDO_TITLE, UNDO_TITLE, undoRedoKind} from '../utils/undo-hotkey';
 import {hoveredPixelEditor} from '../utils/pixel-clipboard';
@@ -359,6 +359,9 @@ export default {
     // local to each tab since "which card is selected" means something
     // different in each one).
     activeEditor: {type: Object, default: null},
+    // The tools that can be picked with no pixel canvas active (the second console's Playfield tab: the Pencil and the Eraser paint and
+    // erase the tiles of its maps). They set the shared tool (hooks/pixel-tool.js) the canvases take when one is clicked.
+    toolsWithoutCanvas: {type: Array, default: () => []},
     // How many pixels of ancestor padding this toolbar needs to bleed
     // through (via a negative margin) to reach its real scrolling
     // ancestor's true edge, so its scrolled-state divider spans the
@@ -403,7 +406,8 @@ export default {
     // correctly the instant setTool() below mutates it, with no local
     // ref/watcher of this component's needed to keep them in sync.
     activeTool() {
-      return this.activeEditor ? this.activeEditor.toggledTool : null;
+      if (this.activeEditor) return this.activeEditor.toggledTool;
+      return this.toolsWithoutCanvas.length ? usePixelTool().value : null;
     },
     // Which of the two mirror-draw buttons are on (see hooks/pixel-tool.js).
     mirrorModes() {
@@ -655,6 +659,10 @@ export default {
     },
     setTool(tool) {
       if (this.activeEditor) this.activeEditor.setTool(tool);
+      else if (tool === 'none' || this.toolsWithoutCanvas.includes(tool)) usePixelTool().value = tool;
+    },
+    toolDisabled(tool) {
+      return !this.activeEditor && !this.toolsWithoutCanvas.includes(tool);
     },
     // Whether a pixel canvas is one of this toolbar's tab (the toolbar's parent holds it).
     ownsEditor(editor) {
