@@ -1,4 +1,5 @@
-// Keeps the last 7800 build's symbols, program and list in window.__vcs7800 (and the program, built or not, in window.__vcs7800src) (src/hooks/rom-7800.js), for tests/browser/build7800.cjs;
+// Keeps the last 7800 build's symbols, program and list in window.__vcs7800 (and the program, built or not, in window.__vcs7800src, with
+// the PNGs it reads in window.__vcs7800files) (src/hooks/rom-7800.js), for tests/browser/build7800.cjs;
 // a preview's too, with its ROM (rom), for tests/browser/titlepreview7800.cjs.
 // node tests/hooks/unhook.cjs takes the line out again.
 const P = require('../lib/paths.cjs');
@@ -16,6 +17,10 @@ if (!s.includes('__vcs7800')) {
 const b = '  useGeneratedBasic().value = source;\n';
 if (!s.includes(b)) throw new Error('anchor 2');
 if (!s.includes('__vcs7800src')) s = s.replace(b, () => '  window.__vcs7800src = source; // TEMP-DEBUG remove\n' + b);
+// (And the PNGs it reads, for tests/browser/dump7800.cjs: the program built again outside the app, at each ROM size.)
+const d = '  let result;\n  const buildLines = [];\n';
+if (!s.includes(d)) throw new Error('anchor 4');
+if (!s.includes('__vcs7800files')) s = s.replace(d, () => '  window.__vcs7800files = graphicFiles(); // TEMP-DEBUG remove\n' + d);
 // (And a preview's, with its ROM in rom, for tests/browser/titlepreview7800.cjs: a preview does not keep its ROM.)
 const c = '  loadInEmulator(config, result.output, false);\n  appendCompileLog(\'Preview build succeeded.\', \'stage\');\n';
 if (!s.includes(c)) throw new Error('anchor 3');
