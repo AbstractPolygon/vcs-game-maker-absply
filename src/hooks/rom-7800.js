@@ -18,25 +18,42 @@ export {CONSOLE_7800, CONSOLE_CHOICE_ENABLED, is7800} from '../utils/console';
 // The 7800 options and what each can be (7800basic's set romsize, set zoneheight, set screenheight and displaymode).
 export const ROM_SIZES_7800 = ['16k', '32k', '32kRAM', '48k', '128k', '128kRAM', '128kBANKRAM', '144k', '256k', '256kRAM',
   '256kBANKRAM', '272k', '512k', '512kRAM', '512kBANKRAM', '528k'];
+// The bank that is always there in a bankswitched size (its last; sizes up to 48k have none): 16K banks, so the size in K over 16.
+export const lastBank7800 = (romSize) => {
+  const kilobytes = parseInt(romSize, 10);
+  return kilobytes > 48 ? kilobytes / 16 : null;
+};
 export const ZONE_HEIGHTS_7800 = [8, 16];
 export const SCREEN_HEIGHTS_7800 = [192, 208, 224];
 export const DISPLAY_MODES_7800 = ['160A', '320A', '320B'];
 // (scorePalette7800 and textPalette7800: the palettes the score's digits and the text are drawn in, see generators/b7800/score.js and
 // text.js; scoreColor7800 the color of its palette the score is drawn in: 7 and 3 is white, as the 2600's score starts. doubleWide7800:
-// 7800basic's set doublewide, characters (the tiles, the score's digits, the letters) 2 bytes wide, or 1 when it is off.)
+// 7800basic's set doublewide, characters (the tiles, the score's digits, the letters) 2 bytes wide, or 1 when it is off. pokeySound: the POKEY sound
+// option, POKEY's four channels from a chip on the cartridge, see utils/pokey.js. topBand7800 and bottomBand7800: the zones of the status
+// bands, 0 for none, see generators/b7800/bands.js.)
 export const DEFAULTS_7800 = {romSize7800: '32k', zoneHeight7800: 16, screenHeight7800: 192, displayMode7800: '160A',
   sprites7800: DEFAULT_SPRITE_COUNT_7800, scorePalette7800: 7, scoreColor7800: 3, textPalette7800: 0, doubleWide7800: true,
-  titlePalettes7800: 4};
+  titlePalettes7800: 4, pokeySound: false, topBand7800: 0, bottomBand7800: 0};
+
+// The most zones a status band takes (topBand7800, bottomBand7800: see generators/b7800/bands.js): a third of the screen, so the sprites'
+// area between them keeps the time 7800basic's work at its top and bottom needs.
+export const bandZoneLimit7800 = (zoneHeight, screenHeight) => Math.floor(screenHeight / zoneHeight / 3);
 
 export const options7800Of = (config) => {
   const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+  const zoneHeight = pick(Number(config.zoneHeight7800), ZONE_HEIGHTS_7800, DEFAULTS_7800.zoneHeight7800);
+  const screenHeight = pick(Number(config.screenHeight7800), SCREEN_HEIGHTS_7800, DEFAULTS_7800.screenHeight7800);
+  const band = (value) => Math.max(0, Math.min(bandZoneLimit7800(zoneHeight, screenHeight), Math.floor(Number(value) || 0)));
   return {
     romSize: pick(config.romSize7800, ROM_SIZES_7800, DEFAULTS_7800.romSize7800),
-    zoneHeight: pick(Number(config.zoneHeight7800), ZONE_HEIGHTS_7800, DEFAULTS_7800.zoneHeight7800),
-    screenHeight: pick(Number(config.screenHeight7800), SCREEN_HEIGHTS_7800, DEFAULTS_7800.screenHeight7800),
+    zoneHeight,
+    screenHeight,
     displayMode: pick(config.displayMode7800, DISPLAY_MODES_7800, DEFAULTS_7800.displayMode7800),
     // (The bytes a character is wide: 2 with doublewide on.)
     charBytes: config.doubleWide7800 === false ? 1 : 2,
+    // (The zones of the status bands, 0 for none.)
+    topBand: band(config.topBand7800),
+    bottomBand: band(config.bottomBand7800),
   };
 };
 
@@ -56,6 +73,18 @@ export const romSpaceOf7800 = (lines) => {
   const mains = space.map((line) => /^(-?\d+) bytes of ROM space left in the main area/.exec(line)).filter(Boolean);
   return mains.length ? {console7800: true, total: {freeBytes: mains.reduce((sum, m) => sum + Number(m[1]), 0), usableBytes: 0},
     lines7800: space} : null;
+};
+
+// What to do when a build ran out of room (7800basic's "-N bytes of ROM space left in ..." lines in its output), or null: the most
+// program a size takes in one piece is 16K (32k, and bank 1 of the bankswitched sizes; 16k has its graphics only), 32K at 48k.
+export const tooBigMessage7800 = (text, romSize) => {
+  const over = [...text.matchAll(/(-\d+) bytes of ROM space left in (?:the )?([^.\n]+)/g)];
+  if (!over.length) return null;
+  const where = over.map((m) => `${-Number(m[1])} bytes too many for the ${m[2]}`).join(', ');
+  const advice = romSize === '16k' ? 'Choose 32k or larger in the Atari 7800 Options.' : romSize === '48k' ?
+    'This is the size with the most room for the program: make the program or its graphics smaller.' :
+    'Choose 48k in the Atari 7800 Options: it has twice the room for the program.';
+  return `The project does not fit the ${romSize} ROM size: ${where}. ${advice}`;
 };
 
 // Runs a built ROM in the emulator (the AtariVox option plugs one in, as on the 2600: see tools/js7800/worker-entry.js).
@@ -113,9 +142,10 @@ export const build7800PreviewRom = async (name, generate, graphicFiles) => {
  * @param {function(): string} generate Makes the project's 7800basic program (see generators/b7800.js).
  * @param {function(): Object<string, Uint8Array>} graphicFiles The PNGs the program made last reads (incgraphic), by name.
  * @param {?function(!Object)=} measure Given the build's result (its symbols) when it built: records the bytes of the project's items.
+ * @param {function(): ?Object} variableUsage Where the program made last put its variables (B7800.variableUsage), for the ROM space panel.
  * @return {Promise<boolean>} Whether it built.
  */
-export const build7800Rom = async (generate, graphicFiles = () => ({}), measure = null) => {
+export const build7800Rom = async (generate, graphicFiles = () => ({}), measure = null, variableUsage = () => null) => {
   const config = useConfigurationStorage().value || {};
   const errorStorage = useErrorStorage();
   const options = options7800Of(config);
@@ -144,12 +174,15 @@ export const build7800Rom = async (generate, graphicFiles = () => ({}), measure 
     });
   } catch (e) {
     appendCompileLog('The 7800basic build failed.', 'error');
+    const tooBig = tooBigMessage7800(String(e && e.message), options.romSize);
+    if (tooBig) appendCompileLog(tooBig, 'error');
     showError(errorStorage, 'Error while building the 7800 ROM', source, e);
     return false;
   }
   loadInEmulator(config, result.output, !!config.enableAtariVox);
   setCompiledRomBytes(result);
-  setRomCapacity(romSpaceOf7800(buildLines));
+  const space = romSpaceOf7800(buildLines);
+  setRomCapacity(space && {...space, variableUsage: variableUsage()});
   if (measure) {
     try {
       measure(result);

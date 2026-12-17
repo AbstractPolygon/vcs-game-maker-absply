@@ -42,6 +42,8 @@ export default defineComponent({
     screenWidth: {type: Number, default: 0},
     screenHeight: {type: Number, default: 0},
     showGrid: {type: Boolean, default: true},
+    // Rows drawn with other pictures (the status bands' palettes): [{from, to (rows, both in), tileColors}].
+    rowColors: {type: Array, default: () => []},
   },
   // paint: the cell the brush's top left corner goes on; pick: {x, y, width, height}, the cells a right click or drag covered.
   emits: ['paint', 'pick', 'stroke-end'],
@@ -55,6 +57,8 @@ export default defineComponent({
     // The cell under the pointer, or null.
     let hover = null;
 
+    // The pictures the tiles of a row are drawn with.
+    const colorsOfRow = (y) => (props.rowColors.find((band) => y >= band.from && y <= band.to) || {tileColors: props.tileColors}).tileColors;
     const drawPicture = (ctx, picture, left, top) => {
       if (!picture) return;
       const columns = Math.max(1, ...picture.map((row) => row.length));
@@ -75,8 +79,9 @@ export default defineComponent({
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, el.width, el.height);
       for (let y = 0; y < height; y++) {
+        const colors = colorsOfRow(y);
         for (let x = 0; x < width; x++) {
-          drawPicture(ctx, props.tileColors[(cells[y] || [])[x]], x * props.cellWidth, y * props.cellHeight);
+          drawPicture(ctx, colors[(cells[y] || [])[x]], x * props.cellWidth, y * props.cellHeight);
         }
       }
       if (props.showGrid) {
@@ -149,7 +154,7 @@ export default defineComponent({
           const top = (at.y + by) * props.cellHeight;
           ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
           ctx.fillRect(left, top, props.cellWidth, props.cellHeight);
-          drawPicture(ctx, props.tileColors[(brush.cells[by] || [])[bx]], left, top);
+          drawPicture(ctx, colorsOfRow(at.y + by)[(brush.cells[by] || [])[bx]], left, top);
         }
       }
       drawBox(ctx, at.x * props.cellWidth, at.y * props.cellHeight, width * props.cellWidth, height * props.cellHeight);
@@ -220,10 +225,10 @@ export default defineComponent({
       draw();
     });
     onBeforeUnmount(() => window.removeEventListener('mouseup', handleUp));
-    watch(() => [props.map, props.tileColors, props.cellWidth, props.cellHeight, props.showGrid, props.screenWidth, props.screenHeight],
-        () => setTimeout(draw, 0), {deep: true});
+    watch(() => [props.map, props.tileColors, props.rowColors, props.cellWidth, props.cellHeight, props.showGrid, props.screenWidth,
+      props.screenHeight], () => setTimeout(draw, 0), {deep: true});
     // (A new brush, or new pictures or sizes: the cells under the pointer show it.)
-    watch(() => [props.brush, props.tileColors, props.cellWidth, props.cellHeight], () => setTimeout(drawHover, 0));
+    watch(() => [props.brush, props.tileColors, props.rowColors, props.cellWidth, props.cellHeight], () => setTimeout(drawHover, 0));
 
     return {canvas, overlay, handleDown, handleMove, handleUp, handleLeave, draw};
   },

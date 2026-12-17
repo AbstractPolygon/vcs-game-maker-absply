@@ -333,7 +333,7 @@
                       @change="(view) => setCardView(soundEffect, view)"
                     >
                       <v-btn value="standard" small title="The sound the TIA plays, which is channel 1 and any sound that uses the Standard sound types">TIA</v-btn>
-                      <v-btn v-if="dpcPlusSoundCards" value="dpcplus" small title="The sound the DPC+ chip plays, which the ARM mixes (channels 0, 2 and 3)">ARM</v-btn>
+                      <v-btn v-if="dpcPlusSoundCards" value="dpcplus" small :title="chipButtonTitle">{{ chipLabel }}</v-btn>
                       <v-btn value="vox" small title="A sound effect of the AtariVox's SpeakJet chip, played by the chip instead of the console (needs the AtariVox on the Options tab)">VOX</v-btn>
                     </v-btn-toggle>
                     <v-select
@@ -388,7 +388,7 @@
                   <div class="soundfx-fields">
                     <!-- With the chip's settings showing, the switch is at the left of the waveform's tools (see the slot below); otherwise it has the row to itself. -->
                     <v-btn-toggle
-                      v-if="dpcPlusSoundCards && !cardDpc(soundEffect)"
+                      v-if="dpcPlusSoundCards && (!cardDpc(soundEffect) || soundChip === 'pokey')"
                       :value="cardView(soundEffect)"
                       mandatory
                       dense
@@ -396,7 +396,7 @@
                       @change="(view) => setCardView(soundEffect, view)"
                     >
                       <v-btn value="standard" small title="The sound the TIA plays, which is channel 1 and any sound that uses the Standard sound types">TIA</v-btn>
-                      <v-btn value="dpcplus" small title="The sound the DPC+ chip plays, which the ARM mixes (channels 0, 2 and 3)">ARM</v-btn>
+                      <v-btn value="dpcplus" small :title="chipButtonTitle">{{ chipLabel }}</v-btn>
                       <v-btn v-if="avoxOn" value="vox" small title="A sound effect of the AtariVox's SpeakJet chip, played by the chip instead of the console (needs the AtariVox on the Options tab)">VOX</v-btn>
                     </v-btn-toggle>
                     <v-btn-toggle
@@ -419,8 +419,19 @@
                       @change="() => handleStandardChange(soundEffect, true)"
                       class="soundfx-audc"
                     />
+                    <!-- POKEY's waveform: one of its six, not a drawn one (see utils/pokey.js). -->
+                    <v-select
+                      v-if="cardDpc(soundEffect) && soundChip === 'pokey'"
+                      label="POKEY waveform"
+                      title="The waveform POKEY plays this sound with (a card that has none plays the one nearest its TIA sound type)."
+                      :value="pokeyWaveValue(soundEffect)"
+                      :items="pokeyWaveItems"
+                      hide-details
+                      @change="(value) => handlePokeyWaveChange(soundEffect, value)"
+                      class="soundfx-audc"
+                    />
                     <WaveformEditor
-                      v-if="cardDpc(soundEffect)"
+                      v-if="cardDpc(soundEffect) && soundChip !== 'pokey'"
                       :sound="soundEffect"
                       class="soundfx-waveform"
                       @change="(wave) => handleWaveformChange(soundEffect, wave)"
@@ -435,7 +446,7 @@
                             @change="(view) => setCardView(soundEffect, view)"
                           >
                             <v-btn value="standard" small title="The sound the TIA plays, which is channel 1 and any sound that uses the Standard sound types">TIA</v-btn>
-                            <v-btn value="dpcplus" small title="The sound the DPC+ chip plays, which the ARM mixes (channels 0, 2 and 3)">ARM</v-btn>
+                            <v-btn value="dpcplus" small :title="chipButtonTitle">{{ chipLabel }}</v-btn>
                             <v-btn v-if="avoxOn" value="vox" small title="A sound effect of the AtariVox's SpeakJet chip, played by the chip instead of the console (needs the AtariVox on the Options tab)">VOX</v-btn>
                           </v-btn-toggle>
                       </template>
@@ -977,6 +988,8 @@ import {processTextStringsStorageDefaults} from '../blocks/text-strings';
 import {frequencyForMidi, midiForPianoIndex, normalizeTiaShape, PIANO_KEY_COUNT} from '../utils/dpc-sound';
 import {tvAudioClockScale} from '../utils/tv-standard';
 import {armSettingsFrom, hasSeparateArm, settingsOfView} from '../utils/chip-settings';
+import {SOUND_CHIP_LABELS, soundChipOf} from '../utils/sound-chip';
+import {POKEY_WAVES, pokeyWaveOf} from '../utils/pokey';
 import {AUDC_OPTIONS} from '../blocks/sound';
 import {DEFAULT_SOUND_EFFECTS, processSoundEffectsStorageDefaults, ARPEGGIO_DIVISION_OPTIONS,
   DEFAULT_ARPEGGIO_DIVISION, DEFAULT_ARPEGGIO_INTERVAL, MIN_ARPEGGIO_INTERVAL,
@@ -1094,10 +1107,18 @@ export default defineComponent({
     };
     const configurationStorage = useConfigurationStorage();
     // Under DPC+ with its sound chip a sound is a waveform drawn on the card and a note, not a sound type (not on PXE: its build has no chip and plays every sound on the TIA).
-    const dpcPlusSoundCards = computed(() => {
-      const config = configurationStorage.value || {};
-      return config.kernel === 'dpcplus' && !config.pxe && config.enableDpcPlusAudio !== false;
-    });
+    // With the second console's POKEY sound option the chip is POKEY: a card has a POKEY waveform instead of a drawn one (see utils/sound-chip.js).
+    const soundChip = computed(() => soundChipOf(configurationStorage.value || {}));
+    const dpcPlusSoundCards = computed(() => !!soundChip.value);
+    const chipLabel = computed(() => SOUND_CHIP_LABELS[soundChip.value] || 'ARM');
+    const chipButtonTitle = computed(() => (soundChip.value === 'pokey' ? 'The sound POKEY plays (its channels POKEY 1 to 4)' :
+      'The sound the DPC+ chip plays, which the ARM mixes (channels 0, 2 and 3)'));
+    const pokeyWaveItems = POKEY_WAVES.map(({value, text}) => ({value, text}));
+    const pokeyWaveValue = (soundEffect) => pokeyWaveOf(soundEffect);
+    const handlePokeyWaveChange = (soundEffect, value) => {
+      Vue.set(soundEffect, 'pokeyWave', Number(value));
+      handleChildChange();
+    };
     // The developer and website from the project settings go into every exported file (not the title, version or email).
     const developerInfo = () => {
       const config = configurationStorage.value || {};
@@ -1907,7 +1928,8 @@ export default defineComponent({
       audcHasTunableNotes, frequencyItems, endFrequencyItems, handleAudcChange,
       dimSoundFx, dimSoundFxPercent,
       soundFxColumns, soundFilter, soundFilterItems, matchesSoundFilter, soundKinds, soundKindFor, handleSetSoundKind, avoxOn, avoxEffectItems, avoxPlaysItems, handleSetAvoxVoice, handlePlayAvoxEffect,
-      avoxVoiceFields, dpcPlusSoundCards, dpcPlusNoteValue, dpcPlusNoteItems,
+      avoxVoiceFields, dpcPlusSoundCards, dpcPlusNoteValue, dpcPlusNoteItems, soundChip, chipLabel, chipButtonTitle, pokeyWaveItems, pokeyWaveValue,
+      handlePokeyWaveChange,
       handleSweepSwitch, dpcFollows, setDpcFollows, pianoKeyItems, MAX_DPC_SWEEP_STEP, MAX_STAIRCASE_STEP,
       staircaseFrameOptionItems: STAIRCASE_FRAME_OPTIONS.map((value) => ({text: `${value} ${value === 1 ? 'frame' : 'frames'}`, value})),
       handleDpcPlusNoteChange, handleWaveformChange, handleTiaChange,

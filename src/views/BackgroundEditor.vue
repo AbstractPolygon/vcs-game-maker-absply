@@ -301,6 +301,7 @@
                 @click.stop="handleSelectTile(tile.id, $event)"
               >
                 <pixel-editor
+                  :ref="`tileEditor_${tile.id}`"
                   :key="`${tile.id}-${tileWidthPx}`"
                   :width="tileWidthPx"
                   :height="tileRows"
@@ -1153,14 +1154,23 @@ export default defineComponent({
         {sideBySide: true},
     );
     // The tile the Stamp tool places is the one selected last (the first tile until one is): selecting a background card with the Stamp on keeps it selected.
+    // (The toolbar then acts on the tile selected, not only on the tile drawn in last: see effectiveEditor.)
     const handleSelectTile = (id, event) => {
       deselectCard();
       selectTile(id, event);
       stampTileId.value = id;
+      Vue.nextTick(() => {
+        if (selectedTileId.value !== id || !selectedTileIds.value.includes(id)) return;
+        const refs = instance.proxy.$refs[`tileEditor_${id}`];
+        const editor = Array.isArray(refs) ? refs[0] : refs;
+        if (editor) setActiveEditor(editor, `tile-${id}`);
+      });
     };
+    // (A background card selected takes the toolbar back from a tile.)
     const handleSelectBackgroundCard = (id, event) => {
       if (!stampOn.value) deselectTile();
       selectCard(id, event);
+      if (String(activeBackgroundId.value).startsWith('tile-')) setActiveEditor(null, null);
     };
     const handleDeselectCards = () => {
       deselectCard();

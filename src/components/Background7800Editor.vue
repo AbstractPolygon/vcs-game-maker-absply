@@ -34,6 +34,8 @@
           :card-title="paletteCardTitle"
           :draw-colors="indexColors(activeTile)"
           :draw-value.sync="drawValue"
+          :background="selectedBackground"
+          :save-background="save"
           @select="handleSelectPalette"
         />
       </template>
@@ -354,10 +356,27 @@
             @blur="handleSizeBlur"
           />
         </div>
+        <!-- The status bands this background shows: the project's (Options tab), or the zones it sets, with their palettes in the toolbar while
+             the card is selected. -->
+        <div v-if="!isMapCollapsed(background)" class="background-name-row map-7800-bands">
+          <v-select
+            v-for="band in BANDS_7800"
+            :key="band"
+            class="background-name-field map-7800-band"
+            :value="bandValue(background, band)"
+            :items="bandItems[band]"
+            :label="band === 'top' ? 'Top status band' : 'Bottom status band'"
+            dense
+            hide-details
+            @change="(value) => handleSetBand(background, band, value)"
+            @click.native.stop
+          />
+        </div>
         <div v-if="!isMapCollapsed(background)" class="map-7800-canvas">
           <tile-map-canvas
             :map="background.map7800"
             :tile-colors="tilePictures"
+            :row-colors="mapRowColors[background.id]"
             :cell-width="tileBoxWidth"
             :cell-height="tileBoxHeight"
             :brush="mapPaintBrush"
@@ -394,7 +413,8 @@ import {useDragReorder} from '../hooks/drag-reorder';
 import {useEditorZoom} from '../hooks/zoom';
 import {usePixelTool} from '../hooks/pixel-tool';
 import {insertCardAfter, removeCards} from '../utils/card-refs';
-import {options7800Of} from '../hooks/rom-7800';
+import {bandZoneLimit7800, options7800Of} from '../hooks/rom-7800';
+import {BANDS_7800, backgroundBands7800, backgroundSetsBand7800} from '../utils/bands-7800';
 import GraphicBytes from './GraphicBytes.vue';
 import {useMeasuredGraphicBytes} from '../utils/graphic-bytes';
 import {BACKGROUND_BYTES_ESTIMATE_TITLE_7800, estimateBackgroundBytes7800} from '../utils/graphic-bytes-7800';
@@ -405,7 +425,7 @@ import {CLOCK_ASPECT} from '../utils/pixel-aspect';
 import {FORMATS_7800, FORMAT_DESCRIPTIONS_7800, cellColors7800Of, clampValue, formatsOfScreen, indexColors7800Of, palettes7800Of,
   palettesShownOf, palettesUsableOf, shownColor, shownCss} from '../utils/sprite-7800';
 import {MAX_MAP_HEIGHT_7800, MAX_MAP_WIDTH_7800, MAX_TILES_7800, emptyMap, ensureTiles7800, fitTilePixels,
-  mapRowsOf, resizeMap, scoreShown7800, screenTilesAcrossOf, solidBlockTile, tileClocksOf, tileFormatOf, tileWidthOf} from '../utils/tiles-7800';
+  mapRowsOf, newMapSize7800, resizeMap, scoreShown7800, screenTileRows, screenTilesAcrossOf, solidBlockTile, tileClocksOf, tileFormatOf, tileWidthOf} from '../utils/tiles-7800';
 
 // The Tiles section's zoom steps (the 2600 tab's): below 100% the tiles are a sheet.
 const TILE_ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
@@ -497,17 +517,53 @@ export default defineComponent({
       activeTileId.value = tile.id;
     };
 
-    // The tiles' pictures for the maps: what each pixel shows (utils/sprite-7800.js), null where it is see-through.
-    const tilePictures = computed(() => {
+    // The tiles' pictures for the maps: what each pixel shows (utils/sprite-7800.js) in the palettes given, null where it is see-through.
+    const picturesIn = (palettesShown) => {
       const pictures = {};
       tiles.value.forEach((tile) => {
         const palette = tilePalette(tile);
         pictures[tile.id] = (tile.pixels || []).map((row) => row.map((_, x) => {
           const shown = shownColor(format.value, palette, row, x);
-          return shown && shown.color ? shownCss(shown, palettes.value) : null;
+          return shown && shown.color ? shownCss(shown, palettesShown) : null;
         }));
       });
       return pictures;
+    };
+    const tilePictures = computed(() => picturesIn(palettes.value));
+    // The map rows in a status band of each background (the top band's zones, the bottom band's above the score line: utils/bands-7800.js),
+    // drawn in the band's palettes, as the screen shows them before the map is scrolled; by background id.
+    const mapRowColors = computed(() => {
+      const rows = mapRowsOf(options.value, scoreShown.value);
+      const byId = {};
+      backgrounds.value.forEach((background) => {
+        const {top, bottom} = backgroundBands7800(config.value, background);
+        const bands = [];
+        if (top.zones) bands.push({from: 0, to: Math.min(top.zones, rows) - 1, tileColors: picturesIn(top.palettes)});
+        const bottomFrom = screenTileRows(options.value) - bottom.zones;
+        if (bottom.zones && bottomFrom < rows) {
+          bands.push({from: Math.max(bottomFrom, top.zones), to: rows - 1, tileColors: picturesIn(bottom.palettes)});
+        }
+        byId[background.id] = bands.filter((band) => band.from <= band.to);
+      });
+      return byId;
+    });
+    // A card's band selects: the project's (Options tab), off, or 1 zone up to the most a band can have.
+    const bandZonesText = (zones) => (zones ? `${zones} zone${zones === 1 ? '' : 's'} (${zones * zoneHeight.value} lines)` : 'Off');
+    const bandItems = computed(() => {
+      const limit = bandZoneLimit7800(options.value.zoneHeight, options.value.screenHeight);
+      const items = {};
+      BANDS_7800.forEach((band) => {
+        const projectZones = band === 'top' ? options.value.topBand : options.value.bottomBand;
+        items[band] = [{value: 'project', text: `Project default: ${bandZonesText(projectZones)}`},
+          ...Array.from({length: limit + 1}, (_, zones) => ({value: zones, text: bandZonesText(zones)}))];
+      });
+      return items;
+    });
+    const bandValue = (background, band) => (backgroundSetsBand7800(background, band) ? Number(background.bands7800[band]) || 0 : 'project');
+    const handleSetBand = (background, band, value) => change([{owner: background, fields: ['bands7800']}], () => {
+      const bands = {...(background.bands7800 || {}), [band]: value === 'project' ? null : Number(value) || 0};
+      if (BANDS_7800.every((each) => bands[each] === null || bands[each] === undefined)) Vue.delete(background, 'bands7800');
+      else Vue.set(background, 'bands7800', bands);
     });
 
     // The tile the maps are painted with (0: Empty): the tile selected last. The tile cards are selected as the 2600 tab's (Shift for a
@@ -524,7 +580,18 @@ export default defineComponent({
       mapBrush.value = null;
       selectTile(id, event);
       if (selectedTileId.value !== null) paintTileId.value = selectedTileId.value;
+      activateSelectedTile();
     };
+    // The toolbar acts on the tile selected (a click on its frame, a copy just made, a tile picked on a map), not only on the tile
+    // drawn in last: its canvas once it is drawn (a new tile's after the next render).
+    const activateSelectedTile = () => Vue.nextTick(() => {
+      const id = selectedTileId.value;
+      if (!id || !selectedTileIds.value.includes(id)) return;
+      const refs = instance.proxy.$refs[`tileEditor_${id}`];
+      const editor = Array.isArray(refs) ? refs[0] : refs;
+      const tile = tiles.value.find((other) => other.id === id);
+      if (editor && tile) handleActivate(editor, tile);
+    });
     // (With a block picked, its tiles are the ones marked.)
     const isTileSelected = (id) => (mapBrush.value ? mapBrush.value.cells.some((row) => row.includes(id)) : paintTileId.value === id) ||
       selectedTileIds.value.includes(id);
@@ -561,6 +628,9 @@ export default defineComponent({
     const {selectedCardIds: selectedMapIds, selectCard: selectMap, deselectCard: deselectMap, idsToDelete: mapIdsToDelete,
       deleteQuestion: mapDeleteQuestion, getSelectedIndices: getSelectedMapIndices, remapIds: remapSelectedMapIds} =
       useCardSelection(() => backgrounds.value.map((background) => background.id), selectedMapId);
+    // (The toolbar's palettes show the band palettes of the background selected last.)
+    const selectedBackground = computed(() => (selectedMapIds.value.includes(selectedMapId.value) ?
+      backgrounds.value.find((background) => background.id === selectedMapId.value) || null : null));
     const {isCollapsed: isMapCollapsed, toggleCollapsed: toggleMapCollapsed, remapIds: remapCollapsedMapIds} =
       useCollapsedIds('background-7800');
     const renumbered = (idMap) => {
@@ -747,8 +817,8 @@ export default defineComponent({
     const handleAddMap = () => change([{owner: data.value, fields: ['backgrounds']}], () => {
       const id = Math.max(0, ...backgrounds.value.map((background) => background.id)) + 1;
       const template = processBackgroundStorageDefaults({value: null}).backgrounds[0];
-      data.value.backgrounds.push({...template, id, name: 'Background',
-        map7800: emptyMap(screenColumns.value, mapRowsOf(options.value, scoreShown.value), (tiles.value[0] || {}).id || 0)});
+      const size = newMapSize7800(screenColumns.value);
+      data.value.backgrounds.push({...template, id, name: 'Background', map7800: emptyMap(size.width, size.height, (tiles.value[0] || {}).id || 0)});
     });
     // Deletes the background, or all the selected ones when it is one of them (at least one is kept); the ones after are numbered again
     // (removeCards keeps the Undo step).
@@ -833,9 +903,9 @@ export default defineComponent({
       bytes, tiles, backgrounds, format, formatItems, tileWidth, zoneHeight, paletteItems, tilePalette, zoom, tileAspect, tileBoxWidth, tileBoxHeight,
       mapCardWidth, cardColumns, tileZoom, tilesSheet, tileCardStyle, TILE_ZOOM_LEVELS, isTilesCollapsed, toggleTilesCollapsed, tilesEntry: {id: 'tiles'},
       showPixelGrid, drawValue, indexColors, drawColor, cellColors, normalizer, activeTileId, activeEditor, activeTile, handleActivate,
-      tilePictures, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
+      tilePictures, mapRowColors, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
       tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners,
-      selectedMapId, selectedMapIds, selectMap, mapDeleteQuestion, isMapCollapsed, toggleMapCollapsed,
+      selectedMapId, selectedMapIds, selectedBackground, BANDS_7800, bandItems, bandValue, handleSetBand, selectMap, mapDeleteQuestion, isMapCollapsed, toggleMapCollapsed,
       dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, handleDeselectCards, graphicToolbarHeight,
       strokeKey, save, handleSetFormat, handleAddTile, handleDuplicateTile, handleDeleteTile, handleSetTileField, copiedTilePixels,
       handleCopyTile, handlePasteTile, handlePaint, handlePick, handleResize, sizeFieldsKey, handleSizeFocus, handleSizeInput, handleSizeBlur, handleSetBackgroundName, handleAddMap, handleDeleteMap, handleClearMap,
@@ -1100,6 +1170,15 @@ export default defineComponent({
 
 .map-7800-size {
   flex: 0 0 100px;
+}
+
+/* A card's status band selects, side by side under its name. */
+.map-7800-bands {
+  margin-top: 12px;
+}
+
+.map-7800-band {
+  flex: 1 1 160px;
 }
 
 .map-7800-canvas {

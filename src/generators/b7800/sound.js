@@ -30,9 +30,13 @@ import {isIdMode} from '../../blocks/name-or-id';
 import {flattenPatternEvents, musicChannelsUsedBySong, resolveNotePlayedInstruments, setMusicDpcPlusPlan, songChannelLists,
   songPlayedClips, songUnits} from '../bbasic/music';
 import {buildEnvelopeCurve} from '../../utils/envelope';
-import {ARPEGGIO_PHASE_SEQUENCES, buildPitchTable} from '../../utils/pitch-table';
+import {ARPEGGIO_PHASE_SEQUENCES, buildDpcPitchOffsets, buildPitchTable} from '../../utils/pitch-table';
 import {buildVolumeStaircase} from '../../utils/staircase';
 import {isVoiceInstrument} from '../../utils/note-speech';
+import {dpcSettings} from '../../utils/chip-settings';
+import {convertSoundToDpcPlus, frequencyForMidi, frequencyForTia, isDpcPlusSound} from '../../utils/dpc-sound';
+import {pokeyAudfFor, pokeyWaveOf, tiaForPokey} from '../../utils/pokey';
+import {soundChipOf} from '../../utils/sound-chip';
 
 // The most frames a run holds (the 7 low bits of its first byte; 127 would make the marker's 255 with bit 7).
 export const MAX_RUN_FRAMES = 126;
@@ -71,6 +75,17 @@ export const soundEffectFrames = (soundEffect) => {
   const audv = clamp(soundEffect.audv, 0, 15);
   const length = Math.max(1, duration);
   const pitch = buildPitchTable({...soundEffect, duration: length});
+  const volumes = volumeFrames(soundEffect, length);
+  return Array.from({length}, (_, i) => ({
+    audc,
+    audf: pitch ? pitch[Math.min(i, pitch.length - 1)] : audf,
+    audv: volumes ? volumes[Math.min(i, volumes.length - 1)] : audv,
+  }));
+};
+
+// The volume of each frame of a card (its staircase or envelope), or null for a card that keeps its volume.
+const volumeFrames = (soundEffect, length) => {
+  const audv = clamp(soundEffect.audv, 0, 15);
   const staircase = buildVolumeStaircase({...soundEffect, duration: length});
   let volumes = null;
   if (staircase) {
@@ -87,10 +102,114 @@ export const soundEffectFrames = (soundEffect) => {
     const end = Math.max(1, Math.min(length, stages));
     volumes = curve.map((v, i) => (i < end ? v : curve[end - 1]));
   }
+  return volumes;
+};
+
+// ---------------------------------------------------------------- POKEY (the POKEY sound option, utils/pokey.js)
+// POKEY's channels 1 to 4 are channels 2 to 5. Their streams are runs of 5 bytes: the frames (and bit 7 for the start of a music note),
+// POKEY's AUDF, its AUDC (the waveform in the high bits, the volume in the low four), and for a console without POKEY the TIA's AUDF and
+// AUDC nearest the sound (its volume the same; POKEY 1 and 2 play on the TIA's channels 0 and 1 then, POKEY 3 and 4 not at all).
+export const POKEY_FIRST_CHANNEL = 2;
+export const isPokeyChannel = (channel) => channel >= POKEY_FIRST_CHANNEL && channel <= 5;
+
+// A card as the chip plays it: its chip settings (utils/chip-settings.js) and its note (dpcFrequency, worked out from its TIA sound when it
+// has none).
+const chipCardOf = (card, config) => {
+  const settings = dpcSettings(card);
+  if (isDpcPlusSound(settings)) return settings;
+  const copy = {...settings};
+  convertSoundToDpcPlus(copy, config);
+  return copy;
+};
+
+// The frames of a Sound tab card on POKEY: {hz, wave, audv} each, its pitch changes (the sweep, the frequency envelope, the arpeggio) in
+// semitones from its note as the DPC+ chip plays them.
+export const pokeySoundEffectFrames = (card, config) => {
+  const sound = chipCardOf(card, config);
+  const length = Math.max(1, clamp(sound.duration, 0, MAX_SOUND_FRAMES));
+  const hz = Number(sound.dpcFrequency) || 0;
+  const offsets = buildDpcPitchOffsets({...sound, duration: length}, hz);
+  const volumes = volumeFrames(sound, length);
+  const audv = clamp(sound.audv, 0, 15);
+  const wave = pokeyWaveOf(card);
   return Array.from({length}, (_, i) => ({
-    audc,
-    audf: pitch ? pitch[Math.min(i, pitch.length - 1)] : audf,
+    wave,
+    hz: offsets ? hz * Math.pow(2, offsets[Math.min(i, offsets.length - 1)] / 12) : hz,
     audv: volumes ? volumes[Math.min(i, volumes.length - 1)] : audv,
+  }));
+};
+
+// A frame's registers: POKEY's AUDF and AUDC, and the TIA's AUDF and AUDC for a console without POKEY.
+const pokeyRegisters = ({wave, hz, audv}, config) => {
+  const volume = clamp(audv, 0, 15);
+  if (!volume || !(hz > 0)) return {paudf: 0, paudc: 0, taudf: 0, taudc: 0};
+  const tia = tiaForPokey(hz, wave, config);
+  return {paudf: pokeyAudfFor(hz, wave), paudc: (wave & 0xE0) | volume, taudf: tia.audf, taudc: tia.audc};
+};
+
+// POKEY frames as runs of the same registers, at most MAX_RUN_FRAMES each, as their bytes. start: the first run starts a note.
+export const pokeyRunsBytes = (frames, config, {start = false} = {}) => {
+  const runs = [];
+  frames.map((frame) => pokeyRegisters(frame, config)).forEach((regs, i) => {
+    const last = runs[runs.length - 1];
+    if (last && last.frames < MAX_RUN_FRAMES && ['paudf', 'paudc', 'taudf', 'taudc'].every((key) => last[key] === regs[key])) {
+      last.frames += 1;
+    } else {
+      runs.push({...regs, frames: 1, start: start && i === 0});
+    }
+  });
+  return runs.flatMap((run) => [run.frames | (run.start ? 128 : 0), run.paudf, run.paudc, run.taudf, run.taudc]);
+};
+
+// The plan of the music's POKEY channels for flattenPatternEvents (generators/bbasic/music.js), as the DPC+ chip's: a note's pitch is
+// an ID, a piano key (1 to 88) or a pitch between keys (100 and up, kept here), and its "sound type" is its POKEY waveform.
+const makePokeyPlan = (config) => {
+  const between = [];
+  const idOfHz = (hz) => {
+    if (!(hz > 0)) return 0;
+    const midi = 69 + 12 * Math.log2(hz / 440);
+    const key = Math.round(midi);
+    if (Math.abs(midi - key) < 0.01 && key >= 21 && key <= 108) return key - 20;
+    let index = between.findIndex((other) => Math.abs(other - hz) < 1e-6);
+    if (index === -1) {
+      between.push(hz);
+      index = between.length - 1;
+    }
+    return 100 + index;
+  };
+  const soundFrequency = (sound) => Number(chipCardOf(sound, config).dpcFrequency) || 0;
+  return {
+    isChannel: (channel) => isPokeyChannel(Number(channel)),
+    waveIdForSound: (sound) => pokeyWaveOf(sound),
+    pitchIdForSound: (sound) => idOfHz(soundFrequency(sound)),
+    pitchIdForTia: (audc, raw) => idOfHz(frequencyForTia(audc, raw, config)),
+    tiaFrequency: (audc, raw) => frequencyForTia(audc, raw, config),
+    soundFrequency,
+    useKey: () => {},
+    pitchIdsForOffsets: (hz, offsets) => offsets.map((offset) => idOfHz(hz * Math.pow(2, offset / 12))),
+    hzOfId: (id) => (id <= 0 ? 0 : id < 100 ? frequencyForMidi(id + 20) : between[id - 100] || 0),
+  };
+};
+
+// The frames of a music event on a POKEY channel: {hz, wave, audv}, its envelope over the whole note, its arpeggio in semitones.
+const pokeyEventFrames = (event, plan) => {
+  const frames = Math.max(0, Math.round(Number(event.frames) || 0));
+  const audv = clamp(event.audv, 0, 15);
+  const volumes = event.envelope && audv ? buildEnvelopeCurve({
+    attack: event.envelopeAttack, decay: event.envelopeDecay, decayEndPercent: event.envelopeDecayEnd, attackEndPercent: event.envelopeAttackEnd,
+    sustainLength: event.envelopeSustainLength, releaseStartPercent: event.envelopeReleaseStart, release: event.envelopeRelease,
+    peakVolume: audv, totalFrames: frames, loopSustain: true,
+  }) : null;
+  const hz = plan.hzOfId(Number(event.audf) || 0);
+  const speed = Number(event.arpeggioSpeed) || 0;
+  const sequence = ARPEGGIO_PHASE_SEQUENCES[event.arpeggioRange] || ARPEGGIO_PHASE_SEQUENCES[0];
+  const interval = Number(event.arpeggioInterval) || 0;
+  // (base, alt, upBase, upAlt, downBase, downAlt: the alt ones the interval higher, the up and down ones an octave.)
+  const shiftOf = (token) => (/alt$/i.test(token) ? interval : 0) + (token.startsWith('up') ? 12 : token.startsWith('down') ? -12 : 0);
+  return Array.from({length: frames}, (_, i) => ({
+    wave: Number(event.audc) & 0xE0,
+    hz: speed > 0 && audv ? hz * Math.pow(2, shiftOf(sequence[Math.floor(i / speed) % sequence.length]) / 12) : hz,
+    audv: volumes ? volumes[i] : audv,
   }));
 };
 
@@ -130,7 +249,13 @@ export default (Blockly, B) => {
   const value = (block, name) => B.valueToCode(block, name, B.ORDER_NONE);
   const config = () => (useConfigurationStorage() && useConfigurationStorage().value) || {};
   const muted = () => !!config().muteAllAudio;
-  const channelOf = (block) => (Number(block.getFieldValue('CHANNEL')) === 1 ? 1 : 0);
+  // Whether the sounds can play on POKEY (the POKEY sound option): its channels are 2 to 5.
+  const pokeyOn = () => soundChipOf(config()) === 'pokey';
+  const channelOf = (block) => {
+    const channel = Number(block.getFieldValue('CHANNEL'));
+    if (pokeyOn() && isPokeyChannel(channel)) return channel;
+    return channel === 1 ? 1 : 0;
+  };
   const asm = (lines) => ['asm', ...lines, 'end'].join('\n') + '\n';
   const v = (name) => B.devVar(name);
   const SFX_BLOCKS = ['soundfx_play', 'simple_sound_set', 'soundfx_stop', 'soundfx_max_volume'];
@@ -141,6 +266,7 @@ export default (Blockly, B) => {
     return this.sound.streams.get(key).label;
   };
   const runsStream = (key, frames) => B.soundStream(key, () => [...framesToRuns(frames()).flatMap(runBytes), 0]);
+  const pokeyStream = (key, frames) => B.soundStream(key, () => [...pokeyRunsBytes(frames(), config()), 0]);
 
   // ---------------------------------------------------------------- Sound effects
   // The lines that start a stream on a channel: where it is (and, when it loops, where it starts again), then its first run.
@@ -154,10 +280,13 @@ export default (Blockly, B) => {
     if (!soundEffect) return 'rem Sound effect not found\n';
     // (A card of the AtariVox kind is said by the AtariVox, not played by the console.)
     if (soundEffect.isAtariVox) return B.avoxSoundLines ? B.avoxSoundLines(soundEffect) : '';
-    const label = runsStream(`card${soundEffect.id}`, () => soundEffectFrames(soundEffect));
+    const channel = channelOf(block);
+    // (On a POKEY channel the card as POKEY plays it, its chip settings.)
+    const label = isPokeyChannel(channel) ? pokeyStream(`pcard${soundEffect.id}`, () => pokeySoundEffectFrames(soundEffect, config())) :
+      runsStream(`card${soundEffect.id}`, () => soundEffectFrames(soundEffect));
     // (A duration of 0 keeps the sound on, see simple_sound_set.)
-    const held = !clamp(soundEffect.duration, 0, MAX_SOUND_FRAMES);
-    const lines = startLines(channelOf(block), label, !held && block.getFieldValue('LOOP') === 'TRUE');
+    const held = !clamp((isPokeyChannel(channel) ? dpcSettings(soundEffect) : soundEffect).duration, 0, MAX_SOUND_FRAMES);
+    const lines = startLines(channel, label, !held && block.getFieldValue('LOOP') === 'TRUE');
     if (held) lines.push('lda #0', 'sta _sndc,x');
     return asm(lines);
   };
@@ -168,17 +297,23 @@ export default (Blockly, B) => {
     const frame = {audc: clamp(block.getFieldValue('AUDC'), 0, 15), audf: clamp(block.getFieldValue('AUDF'), 0, 31),
       audv: clamp(block.getFieldValue('AUDV'), 0, 15)};
     const duration = clamp(block.getFieldValue('DURATION'), 0, MAX_SOUND_FRAMES);
-    const label = runsStream(`set${frame.audc},${frame.audf},${frame.audv},${duration}`,
-        () => Array.from({length: Math.max(1, duration)}, () => frame));
+    const channel = channelOf(block);
+    // (On a POKEY channel: the waveform nearest the sound type, at the pitch the TIA plays.)
+    const pokeyFrame = () => ({wave: pokeyWaveOf(frame), hz: frequencyForTia(frame.audc, frame.audf, config()), audv: frame.audv});
+    const label = isPokeyChannel(channel) ?
+      pokeyStream(`pset${frame.audc},${frame.audf},${frame.audv},${duration}`, () => Array.from({length: Math.max(1, duration)}, pokeyFrame)) :
+      runsStream(`set${frame.audc},${frame.audf},${frame.audv},${duration}`, () => Array.from({length: Math.max(1, duration)}, () => frame));
     // (A duration of 0 keeps the sound on: its one frame is written and the channel is left with no run counting down.)
-    const lines = startLines(channelOf(block), label, duration > 0 && block.getFieldValue('LOOP') === 'TRUE');
+    const lines = startLines(channel, label, duration > 0 && block.getFieldValue('LOOP') === 'TRUE');
     if (!duration) lines.push('lda #0', 'sta _sndc,x');
     return asm(lines);
   };
 
   forBlock['soundfx_stop'] = function(block) {
     if (muted()) return 'rem Sound muted\n';
-    return asm([`ldx #${channelOf(block)}`, 'lda #0', 'sta _sndc,x', 'sta AUDV0,x', ...(B.sound.loops ? ['sta _sndlhi,x'] : [])]);
+    const channel = channelOf(block);
+    return asm([`ldx #${channel}`, 'lda #0', 'sta _sndc,x', ...(isPokeyChannel(channel) ? [] : ['sta AUDV0,x']),
+      ...(B.sound.loops ? ['sta _sndlhi,x'] : []), ...(isPokeyChannel(channel) ? ['jsr _pkmute'] : [])]);
   };
 
   forBlock['soundfx_max_volume'] = function(block) {
@@ -201,8 +336,10 @@ export default (Blockly, B) => {
     const refs = byId ? processSongsStorageDefaults(useSongsStorage()).songs.map(({id}) => `${id}`) : [...named];
     const found = refs.map((id) => ({id, song: findSongById(id)})).filter(({song}) => song && songClips(song).length);
     if (!found.length) return null;
-    // (The 2600's DPC+ chip does not play here: the songs' channels are the TIA's.)
-    setMusicDpcPlusPlan(null);
+    // (The 2600's DPC+ chip does not play here: the songs' channels are the TIA's, and with the POKEY sound option POKEY's four too, whose
+    // notes are read as the chip's are.)
+    const pokeyPlan = pokeyOn() ? makePokeyPlan(config()) : null;
+    setMusicDpcPlusPlan(pokeyPlan);
     const cards = processSoundEffectsStorageDefaults(useSoundEffectsStorage()).soundEffects;
     const watch = resolveNotePlayedInstruments(this.workspace);
     // The instruments a When a note is played block watches (their notes set a bit), and the AtariVox ones (their notes are phrases, see
@@ -217,7 +354,8 @@ export default (Blockly, B) => {
     });
     const cfg = config();
     const songs = found.map(({id, song}) => {
-      const channels = [...musicChannelsUsedBySong(song)].map(Number).filter((channel) => channel === 0 || channel === 1).sort();
+      const channels = [...musicChannelsUsedBySong(song)].map(Number)
+          .filter((channel) => channel === 0 || channel === 1 || (pokeyPlan && isPokeyChannel(channel))).sort();
       const allClips = songClips(song);
       const clips = songPlayedClips(song, allClips);
       const placed = Array.isArray(song.clips) && song.clips.length > 0;
@@ -254,8 +392,9 @@ export default (Blockly, B) => {
       const lists = {};
       channels.forEach((channel) => {
         lists[channel] = (entries[channel] || []).flatMap((entry, seqIndex) => {
-          const label = entry.rest !== undefined ? this.restStream(entry.rest) : this.patternStream(`${id}|${channel}|${entry.key}`,
-              (unitEvents[entry.key] || {})[channel] || [], avox);
+          const label = entry.rest !== undefined ? this.restStream(entry.rest, isPokeyChannel(channel)) :
+            this.patternStream(`${id}|${channel}|${entry.key}`, (unitEvents[entry.key] || {})[channel] || [], avox,
+                isPokeyChannel(channel) ? pokeyPlan : null);
           const clip = entry.clipIndex !== undefined ? clips[entry.clipIndex] : null;
           const chip = clip && clipPlaces[clip.sourceIndex] && clipPlaces[clip.sourceIndex].channel === channel &&
             clipPlaces[clip.sourceIndex].seqIndex === seqIndex ? clip.sourceIndex + 1 : 0;
@@ -266,21 +405,27 @@ export default (Blockly, B) => {
       return {id: Number(id), channels, lists, clipPlaces, voiceNotes};
     // (A song that lasts no time plays nothing.)
     }).filter((entry) => entry.channels.some((channel) => entry.lists[channel].length)).map((entry, index) => ({...entry, index}));
+    setMusicDpcPlusPlan(null);
     if (!songs.length) return null;
     this.musicMade = {songs, watch, ids: byId, bits: avox.bits};
+    if (songs.some((entry) => entry.channels.some(isPokeyChannel))) this.sound.pokey = true;
     return this.musicMade;
   };
 
   // A rest of a number of frames: a stream of silent runs.
-  B.restStream = function(frames) {
+  B.restStream = function(frames, pokey = false) {
+    if (pokey) return pokeyStream(`prest${frames}`, () => Array.from({length: frames}, () => ({wave: 0, hz: 0, audv: 0})));
     return runsStream(`rest${frames}`, () => Array.from({length: frames}, () => ({audc: 0, audf: 0, audv: 0})));
   };
   // A pattern's events on a channel: their runs, with markers before the first run of a note: "note played" (255, which of the two watch
   // bytes, the instrument's bit) for an instrument a block watches; for an AtariVox instrument its phrase (255, 2, the phrase number + 1),
   // and a voice instrument's frames (255, 3, the frames), which are worked out when the program is made (speechMarkers below).
-  B.patternStream = function(key, events, avox) {
+  // (pokeyPlan: the plan of a POKEY channel, see makePokeyPlan.)
+  B.patternStream = function(key, events, avox, pokeyPlan = null) {
     return this.soundStream(key, () => [...events.flatMap((event) => {
-      const runs = framesToRuns(eventFrames(event), {start: !!event.noteStart && !isRest(event)}).flatMap(runBytes);
+      const start = !!event.noteStart && !isRest(event);
+      const runs = pokeyPlan ? pokeyRunsBytes(pokeyEventFrames(event, pokeyPlan), config(), {start}) :
+        framesToRuns(eventFrames(event), {start}).flatMap(runBytes);
       const index = Number(event.notePlayedIndex) || 0;
       if (!index) return runs;
       const card = avox.cards.get(index);
@@ -417,17 +562,23 @@ export default (Blockly, B) => {
     const blocks = muted() ? [] : this.enabledBlocks;
     this.musicMade = undefined;
     this.sound = {streams: new Map(), sfx: blocks.some((block) => SFX_BLOCKS.includes(block.type)),
+      // (Whether POKEY plays anything: a sound block on one of its channels here, a song on one in musicData.)
+      pokey: blocks.some((block) => ['soundfx_play', 'simple_sound_set', 'soundfx_stop'].includes(block.type) && isPokeyChannel(channelOf(block))),
       maxUsed: blocks.some((block) => block.type === 'soundfx_max_volume'),
       loops: blocks.some((block) => ['soundfx_play', 'simple_sound_set'].includes(block.type) && block.getFieldValue('LOOP') === 'TRUE')};
   };
 
   // The lines of commongamelogic that play the sound: the music's runs, then the sound effects', each channel's counted down and the next
   // one started when it is over.
+  // The channels the sound's bytes are kept for (read with X): the TIA's two, and POKEY's four after them when it plays anything.
+  B.soundChannels = function() {
+    return this.sound.pokey ? 6 : 2;
+  };
   B.soundFrameLines = function() {
     const lines = [];
     if (this.musicData()) lines.push('asm', 'jsr _muframe', 'end');
     if (this.sound.sfx) {
-      lines.push('asm', 'ldx #1', '@_sndframe1', 'lda _sndc,x', 'beq _sndframe2', 'dec _sndc,x', 'bne _sndframe2', 'jsr _sndrun',
+      lines.push('asm', `ldx #${this.soundChannels() - 1}`, '@_sndframe1', 'lda _sndc,x', 'beq _sndframe2', 'dec _sndc,x', 'bne _sndframe2', 'jsr _sndrun',
           '@_sndframe2', 'dex', 'bpl _sndframe1', 'end');
     }
     return lines;
@@ -441,15 +592,39 @@ export default (Blockly, B) => {
     const loops = this.sound.loops;
     const max = this.sound.maxUsed ? v('_sndmax') : null;
     // (The channels' bytes side by side, read with X: in the RAM from $2200.)
-    const arrays = (names) => names.forEach((name) => this.devVar(name, 2));
+    const channelCount = this.soundChannels();
+    const pokey = channelCount > 2;
+    const arrays = (names) => names.forEach((name) => this.devVar(name, channelCount));
     // The volume in A written to channel X's AUDV, kept under the limit.
     const writeVolume = (label) => [...(max ? [`cmp ${max}`, `bcc ${label}`, `lda ${max}`, `@${label}`] : []), 'sta AUDV0,x'];
     const subroutines = [];
+    if (pokey) {
+      subroutines.push(
+          'asm',
+          // POKEY channel X's run at temp1 and temp2 read: POKEY's AUDF in temp3, its AUDC in temp4 (the volume kept under the limit), the
+          // TIA's AUDF and AUDC in temp5 and temp6.
+          '@_pkread', 'ldy #1', 'lda (temp1),y', 'sta temp3', 'iny', 'lda (temp1),y',
+          ...(max ? ['and #$0F', `cmp ${max}`, 'bcc _pkread1', `lda ${max}`, '@_pkread1', 'sta temp4', 'lda (temp1),y', 'and #$F0', 'ora temp4'] : []),
+          'sta temp4', 'iny', 'lda (temp1),y', 'sta temp5', 'iny', 'lda (temp1),y', 'sta temp6', 'rts',
+          // Writes them to POKEY's channel X - 1 (its AUDF and AUDC are at 2 (X - 2) and one after it from pokeybase); with no POKEY (7800basic's
+          // pokeydetected 0) channels 2 and 3 write the TIA's channels 0 and 1, and channels 4 and 5 nothing.
+          '@_pkwrite', 'lda pokeydetected', 'beq _pkwrite1', 'txa', 'asl', 'sec', 'sbc #4', 'tay', 'lda temp3', 'sta (pokeybase),y', 'iny',
+          'lda temp4', 'sta (pokeybase),y', 'rts',
+          '@_pkwrite1', 'cpx #4', 'bcs _pkwrite2', 'lda temp5', 'sta AUDF0-2,x', 'lda temp6', 'sta AUDC0-2,x', 'lda temp4', 'and #$0F',
+          'sta AUDV0-2,x',
+          '@_pkwrite2', 'rts',
+          // POKEY channel X silent.
+          '@_pkmute', 'lda #0', 'sta temp3', 'sta temp4', 'sta temp5', 'sta temp6', 'jmp _pkwrite',
+          // Any channel X silent.
+          '@_chmute', 'cpx #2', 'bcc _chmute1', 'jmp _pkmute', '@_chmute1', 'lda #0', 'sta AUDV0,x', 'rts',
+          'end');
+    }
     if (sfx) {
       arrays(['_sndplo', '_sndphi', '_sndc', ...(loops ? ['_sndllo', '_sndlhi'] : [])]);
       subroutines.push(
           // (The labels inside the asm block: they are called from assembly, which knows the labels of the program by other names.)
           'asm', '@_sndrun',
+          ...(pokey ? ['cpx #2', 'bcc _sndrun0', 'jmp _pkrun', '@_sndrun0'] : []),
           // Channel X's next run: its registers written, its frames counted from the next frame on.
           'lda _sndplo,x', 'sta temp1', 'lda _sndphi,x', 'sta temp2', 'ldy #0', 'lda (temp1),y', 'bne _sndrun1',
           ...(loops ? ['lda _sndlhi,x', 'beq _sndrun3', 'sta temp2', 'lda _sndllo,x', 'sta temp1', 'lda (temp1),y'] : ['beq _sndrun3']),
@@ -458,6 +633,12 @@ export default (Blockly, B) => {
           'lda temp1', 'clc', 'adc #3', 'sta _sndplo,x', 'lda temp2', 'adc #0', 'sta _sndphi,x', 'rts',
           // The end of a sound that does not loop: the channel is silent.
           '@_sndrun3', 'lda #0', 'sta _sndc,x', 'sta AUDV0,x', 'rts',
+          // The same for a POKEY channel, whose runs are 5 bytes.
+          ...(pokey ? ['@_pkrun', 'lda _sndplo,x', 'sta temp1', 'lda _sndphi,x', 'sta temp2', 'ldy #0', 'lda (temp1),y', 'bne _pkrun1',
+            ...(loops ? ['lda _sndlhi,x', 'beq _pkrun3', 'sta temp2', 'lda _sndllo,x', 'sta temp1', 'lda (temp1),y'] : ['beq _pkrun3']),
+            '@_pkrun1', 'and #$7F', 'sta _sndc,x', 'jsr _pkread', 'jsr _pkwrite',
+            'lda temp1', 'clc', 'adc #5', 'sta _sndplo,x', 'lda temp2', 'adc #0', 'sta _sndphi,x', 'rts',
+            '@_pkrun3', 'lda #0', 'sta _sndc,x', 'jmp _pkmute'] : []),
           'end');
     }
     if (music) {
@@ -471,14 +652,16 @@ export default (Blockly, B) => {
       const [fin, fins] = chips ? [v('_mufin'), v('_mufins')] : [];
       const [note0, note1] = watched ? [v('_munote0'), v('_munote1')] : [];
       // (Silences channel X unless a sound effect plays on it.)
-      const silence = (label) => [...(sfx ? ['lda _sndc,x', `bne ${label}`] : []), 'lda #0', 'sta AUDV0,x', ...(sfx ? [`@${label}`] : [])];
+      const silence = (label) => [...(sfx ? ['lda _sndc,x', `bne ${label}`] : []), ...(pokey ? ['jsr _chmute'] : ['lda #0', 'sta AUDV0,x']),
+        ...(sfx ? [`@${label}`] : [])];
       subroutines.push(
           'asm',
           // Each frame: nothing while no song plays or it is paused; each channel's run counted down, the next one read when it is over;
           // the song over when no channel plays any more.
-          '@_muframe', `lda ${song}`, 'beq _muframe3', `lda ${pause}`, 'bne _muframe3', 'ldx #1',
+          '@_muframe', `lda ${song}`, 'beq _muframe3', `lda ${pause}`, 'bne _muframe3', `ldx #${channelCount - 1}`,
           '@_muframe1', 'lda _muc,x', 'beq _muframe2', 'dec _muc,x', 'bne _muframe2', 'jsr _munext',
-          '@_muframe2', 'dex', 'bpl _muframe1', 'lda _muc', 'ora _muc+1', 'bne _muframe3', `lda ${song}`, `sta ${just}`, 'lda #0', `sta ${song}`,
+          '@_muframe2', 'dex', 'bpl _muframe1', 'lda _muc', ...Array.from({length: channelCount - 1}, (_, c) => `ora _muc+${c + 1}`),
+          'bne _muframe3', `lda ${song}`, `sta ${just}`, 'lda #0', `sta ${song}`,
           '@_muframe3', 'rts',
           // Channel X's next run (a marker before it sets its instrument's bit; at the end of a stream the list's next entry).
           '@_munext', 'lda _muplo,x', 'sta temp1', 'lda _muphi,x', 'sta temp2',
@@ -499,9 +682,13 @@ export default (Blockly, B) => {
           '@_munext2', 'sta temp3', 'and #$7F', 'sta _muc,x',
           ...(sfx ? ['lda _sndc,x', 'beq _munext8', 'lda #1', 'sta _muq,x', 'jmp _munext4', '@_munext8'] : []),
           'lda _muq,x', 'beq _munext3', 'lda temp3', 'bpl _munext4', 'lda #0', 'sta _muq,x',
-          '@_munext3', 'iny', 'lda (temp1),y', 'sta AUDF0,x', 'iny', 'lda (temp1),y', 'lsr', 'lsr', 'lsr', 'lsr', 'sta AUDC0,x', 'lda (temp1),y',
+          '@_munext3',
+          // (A POKEY channel: its 5 bytes.)
+          ...(pokey ? ['cpx #2', 'bcc _munext12', 'jsr _pkread', 'jsr _pkwrite', 'jmp _munext4', '@_munext12'] : []),
+          'iny', 'lda (temp1),y', 'sta AUDF0,x', 'iny', 'lda (temp1),y', 'lsr', 'lsr', 'lsr', 'lsr', 'sta AUDC0,x', 'lda (temp1),y',
           'and #$0F', ...writeVolume('_munext9'),
-          '@_munext4', 'lda temp1', 'clc', 'adc #3', 'sta _muplo,x', 'lda temp2', 'adc #0', 'sta _muphi,x', 'rts',
+          '@_munext4', ...(pokey ? ['cpx #2', 'bcc _munext13', 'lda temp1', 'clc', 'adc #5', 'jmp _munext14', '@_munext13'] : []),
+          'lda temp1', 'clc', 'adc #3', ...(pokey ? ['@_munext14'] : []), 'sta _muplo,x', 'lda temp2', 'adc #0', 'sta _muphi,x', 'rts',
           // Channel X's list's next entry (its stream in temp1 and temp2, carry clear), or carry set when the list is over and the song
           // does not loop (back to the start when it does). The entry that ends tells its clip has finished.
           '@_mulist',
@@ -516,7 +703,7 @@ export default (Blockly, B) => {
           '@_mubegin', 'lda _mustlo,x', 'sta _mullo,x', 'lda _musthi,x', 'sta _mulhi,x', 'lda #0', 'sta _muq,x',
           ...(chips ? ['sta _mutag,x'] : []), 'lda #<_muzero', 'sta _muplo,x', 'lda #>_muzero', 'sta _muphi,x', 'jmp _munext',
           // Stop music: every channel silent (but for a sound effect), no song.
-          '@_mustop', 'lda #0', `sta ${song}`, `sta ${pause}`, 'ldx #1', '@_mustop1', 'lda #0', 'sta _muc,x', ...silence('_mustop2'), 'dex',
+          '@_mustop', 'lda #0', `sta ${song}`, `sta ${pause}`, `ldx #${channelCount - 1}`, '@_mustop1', 'lda #0', 'sta _muc,x', ...silence('_mustop2'), 'dex',
           'bpl _mustop1', 'rts',
           // Each song: its ID, then each channel's list started (a channel it does not play is silenced).
           ...music.songs.flatMap((entry) => [`@_muplay${entry.index}`, 'jsr _mustop', `lda #${entry.id}`, `sta ${song}`, 'lda #0', `sta ${just}`,
@@ -541,7 +728,7 @@ export default (Blockly, B) => {
     const streamBytes = new Map([...this.sound.streams.values()].map(({label, bytes}) =>
       [label, bytes.flatMap((byte) => (typeof byte === 'object' ? speechMarkers(byte) : [byte])).length]));
     this.sound.streams.forEach(({label}, key) => {
-      const card = /^card(.+)$/.exec(key);
+      const card = /^p?card(.+)$/.exec(key);
       if (card) this.addRomBytes('sounds', card[1], streamBytes.get(label));
     });
     if (music) {
@@ -556,6 +743,8 @@ export default (Blockly, B) => {
       }));
     }
     const setup = [...(max ? [`${max} = 15`] : []), 'AUDV0 = 0', 'AUDV1 = 0'];
-    return {subroutines: subroutines.join('\n'), asmTables: ['asm', ...tables, 'end'].join('\n'), setup};
+    // (POKEY: 7800basic finds it when the game starts, at $450 or $4000, and points pokeybase at it.)
+    return {subroutines: subroutines.join('\n'), asmTables: ['asm', ...tables, 'end'].join('\n'), setup,
+      options: pokey ? ['set pokeysupport on'] : []};
   };
 };

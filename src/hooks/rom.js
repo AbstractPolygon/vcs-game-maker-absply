@@ -1900,7 +1900,8 @@ export const buildRom = async () => {
         dataTables: (useDataTablesStorage().value || {}).dataTables || [], textStrings: (useTextStringsStorage().value || {}).textStrings || [],
         soundEffects: processSoundEffectsStorageDefaults(useSoundEffectsStorage()).soundEffects || [], songs: (useSongsStorage().value || {}).songs || [],
         titleScreens: (useTitleScreenStorage().value || {}).screens || []});
-      return await build7800Rom(withGeneratorWarnings7800(generate7800Code), () => B7800.graphicFiles || {}, measure);
+      return await build7800Rom(withGeneratorWarnings7800(generate7800Code), () => B7800.graphicFiles || {}, measure,
+          () => B7800.variableUsage);
     } finally {
       buildInProgress.value = false;
       setEmulatorPaused(false);

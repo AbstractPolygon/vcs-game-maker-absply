@@ -354,7 +354,7 @@ export default (BlocklyArg, B) => {
     const addTo = (lo, hi, what, label) => ['clc', `lda ${lo}`, `adc ${what}`, `sta ${lo}`, `bcc ${label}`, `inc ${hi}`, `@${label}`];
     const subroutines = [];
     // Choosing a background (_bgnew its id): its size and cells (copied into RAM when the blocks change tiles), the view at the top
-    // left. An id that is no background's shows none.
+    // left, and its status bands (b7800/bands.js). An id that is no background's shows none.
     subroutines.push('@_bgselect', ...asm([
       `ldx ${nw}`, `cpx #${maxId + 1}`, 'bcc _bgselect1', 'ldx #0', '@_bgselect1', 'lda _bgwid,x', 'bne _bgselect2', 'ldx #0',
       '@_bgselect2', `stx ${cur}`, 'lda _bgwid,x', `sta ${w}`, 'lda _bghgt,x', `sta ${h}`, 'lda _bgptrlo,x', `sta ${bl}`,
@@ -364,7 +364,7 @@ export default (BlocklyArg, B) => {
         `lda #>${ram}`, 'sta temp9', `sta ${bh}`, `ldx ${h}`, '@_bgcopyrow', 'ldy #0', '@_bgcopycell', 'lda (temp6),y', 'sta (temp8),y',
         'iny', `cpy ${w}`, 'bne _bgcopycell', ...addTo('temp6', 'temp7', w, '_bgcopy1'), ...addTo('temp8', 'temp9', w, '_bgcopy2'), 'dex',
         'bne _bgcopyrow', '@_bgselectdone'] : []),
-    ]), 'return');
+    ]), ...this.bandSelectLines(), 'return');
     // The cell at _bgcc, _bgcr (see cellLines).
     if (this.bg.cell) {
       subroutines.push(...asm([

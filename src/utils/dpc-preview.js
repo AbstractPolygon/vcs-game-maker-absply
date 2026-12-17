@@ -16,6 +16,8 @@ import {rawFrequencyOf} from './music-notes';
 import {buildDpcPitchOffsets} from './pitch-table';
 import {buildVolumeStaircase} from './staircase';
 import {getAudioContext, registerSoundEffectPreview, isSoundEffectPreviewActive} from './sound-preview';
+import {channelIsTia, soundChipOf} from './sound-chip';
+import {pokeyWaveOf, renderPokeySamples} from './pokey';
 
 const CHIP_CLOCK = 20000;
 // 262 lines a frame at 15720 reads a second on NTSC, 312 lines at 15625 on PAL (50 frames a second).
@@ -73,9 +75,10 @@ export const renderDpcPlusSamples = ({wave, frequencyForFrame, volumeForFrame, s
 };
 
 // The project's settings when its sounds are played by the DPC+ sound chip (not on PXE: its build has no chip and plays every sound on the TIA), otherwise null.
+// With the second console's POKEY sound option the chip is POKEY (utils/pokey.js): playDpcPlusSound plays its sounds as POKEY does.
 export const dpcPlusPreviewActive = () => {
   const config = configurationValue() || {};
-  return config.kernel === 'dpcplus' && !config.pxe && config.enableDpcPlusAudio !== false ? config : null;
+  return soundChipOf(config) ? config : null;
 };
 
 // A sound as a DPC+ one, whichever kernel it was last saved under.
@@ -99,6 +102,10 @@ const arpeggioShift = (token, interval) =>
 // part of it). Returns the source.
 export const playDpcPlusSound = (context, {sound, frequency, volume, seconds, startTime, destination, loopSustain = false,
   dimMultiplier = 1, arpeggioSpeed = 0, arpeggioInterval = 0, arpeggioRange = 0, pitchOffsets = null, volumeCurve = null}) => {
+  if (soundChipOf(configurationValue() || {}) === 'pokey') {
+    return playPokeySound(context, {sound, frequency, volume, seconds, startTime, destination, loopSustain, dimMultiplier, arpeggioSpeed,
+      arpeggioInterval, arpeggioRange, pitchOffsets, volumeCurve});
+  }
   const wave = dpcWaveOf(sound);
   const totalFrames = Math.max(1, Math.round(seconds * framesPerSecond()));
   const curve = volumeCurve || (sound.envelope ? buildEnvelopeCurve({
@@ -180,5 +187,49 @@ export const dpcPlusFor = (card, midi) => {
   return {sound, frequency: pitched ? frequencyForMidi(midi) : Number(sound.dpcFrequency) || 0};
 };
 
-// Under DPC+ the chip plays channel 0 and the TIA plays channel 1.
-export const channelUsesTia = (channel) => !!dpcPlusPreviewActive() && Number(channel) === 1;
+// Under DPC+ the chip plays channel 0 and the TIA plays channel 1; with POKEY, POKEY plays channels 2 to 5 and the TIA 0 and 1.
+export const channelUsesTia = (channel) => {
+  const config = dpcPlusPreviewActive();
+  return !!config && channelIsTia(config, channel);
+};
+
+// A sound as POKEY plays it (see playDpcPlusSound): its waveform (the card's POKEY one), each frame's pitch as an AUDF of the chip.
+const playPokeySound = (context, {sound, frequency, volume, seconds, startTime, destination, loopSustain = false, dimMultiplier = 1,
+  arpeggioSpeed = 0, arpeggioInterval = 0, arpeggioRange = 0, pitchOffsets = null, volumeCurve = null}) => {
+  const totalFrames = Math.max(1, Math.round(seconds * framesPerSecond()));
+  const curve = volumeCurve || (sound.envelope ? buildEnvelopeCurve({
+    attack: sound.envelopeAttack, decay: sound.envelopeDecay, decayEndPercent: sound.envelopeDecayEnd,
+    attackEndPercent: sound.envelopeAttackEnd,
+    releaseStartPercent: sound.envelopeReleaseStart, sustainLength: sound.envelopeSustainLength,
+    release: sound.envelopeRelease, peakVolume: volume, totalFrames, loopSustain,
+  }) : null);
+  const sequence = ARPEGGIO_SEQUENCES[arpeggioRange] || ARPEGGIO_SEQUENCES[0];
+  const samples = renderPokeySamples({
+    wave: pokeyWaveOf(sound), seconds, sampleRate: context.sampleRate, framesPerSecond: framesPerSecond(),
+    volumeForFrame: (frame) => (curve ? (curve[Math.min(frame, curve.length - 1)] || 0) : volume),
+    frequencyForFrame: (frame) => {
+      if (pitchOffsets && pitchOffsets.length) {
+        return frequency * Math.pow(2, pitchOffsets[Math.min(frame, pitchOffsets.length - 1)] / 12);
+      }
+      if (!arpeggioSpeed) return frequency;
+      const token = sequence[Math.floor(frame / arpeggioSpeed) % sequence.length];
+      return frequency * Math.pow(2, arpeggioShift(token, arpeggioInterval) / 12);
+    },
+  });
+  const buffer = context.createBuffer(1, samples.length, context.sampleRate);
+  buffer.copyToChannel(samples, 0);
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  const gain = context.createGain();
+  gain.gain.value = 0.6 * dimMultiplier;
+  gain.gain.setValueAtTime(0.6 * dimMultiplier, startTime);
+  // (The last few milliseconds fade out, only to stop a click where the buffer ends.)
+  gain.gain.setValueAtTime(0.6 * dimMultiplier, startTime + Math.max(0, seconds - FADE_SECONDS));
+  gain.gain.linearRampToValueAtTime(0, startTime + seconds);
+  source.connect(gain);
+  gain.connect(destination || context.destination);
+  source.start(startTime);
+  source.stop(startTime + seconds);
+  source.onended = () => gain.disconnect();
+  return {source, gain};
+};

@@ -1167,6 +1167,7 @@ import {autoInstrumentColor, instrumentColorFor, isLightColor,
 import {REDO_TITLE, UNDO_TITLE, undoRedoKind} from '../utils/undo-hotkey';
 import {fileSafeName, readMusicFile, remapTrackInstruments, saveMusicFile, soundEffectIdsUsedBy} from '../utils/music-files';
 import {dpcSettings} from '../utils/chip-settings';
+import {channelIsTia, soundChipOf} from '../utils/sound-chip';
 
 // The piano roll's  zoom range (25%-1600%) goes well past the shared
 // hooks/zoom.js's  discrete ZOOM_LEVELS (used by the sprite/background/
@@ -3194,15 +3195,16 @@ export default defineComponent({
     // light enough to need it.
     const instrumentTextColor = (track) => isLightColor(instrumentColor(track)) ? '#000' : '#fff';
 
-    // Under DPC+ the chip plays channel 0 and the TIA plays channel 1, so a channel 1 track has the notes of the TIA.
+    // Under DPC+ the chip plays channel 0 and the TIA plays channel 1, so a channel 1 track has the notes of the TIA; with the second
+    // console's POKEY, channels 0 and 1 are the TIA's (see utils/sound-chip.js).
     const trackUsesTia = (track) => {
       const config = (configurationStorage && configurationStorage.value) || {};
-      return config.kernel === 'dpcplus' && !config.pxe && config.enableDpcPlusAudio !== false && Number(track.channel) === 1;
+      return !!soundChipOf(config) && channelIsTia(config, track.channel);
     };
-    // The instrument as the chip that plays the track has it (a track of the DPC+ chip plays the settings the chip has of the instrument).
+    // The instrument as the chip that plays the track has it (a track of the chip plays the settings the chip has of the instrument).
     const playedSound = (track, soundEffect) => {
       const config = (configurationStorage && configurationStorage.value) || {};
-      return config.kernel === 'dpcplus' && !config.pxe && config.enableDpcPlusAudio !== false && Number(track.channel) !== 1 ? dpcSettings(soundEffect) : soundEffect;
+      return soundChipOf(config) && !channelIsTia(config, track.channel) ? dpcSettings(soundEffect) : soundEffect;
     };
     const rowIsAvailable = (track, row) => {
       const soundEffect = trackSoundEffect(track);

@@ -34,6 +34,10 @@ export const screenTilesAcrossOf = (format, bytes = TILE_BYTES_7800) => 160 / ti
 // The tile rows a screen shows (the zones), and those a map has at first: one fewer with the score line at the bottom.
 export const screenTileRows = (options) => Math.floor(options.screenHeight / options.zoneHeight);
 export const mapRowsOf = (options, scoreShown) => screenTileRows(options) - (scoreShown ? 1 : 0);
+// A new map's size: 20 tiles across and 12 down (asked 2026-12-16), at least as wide as the screen (a narrower map is made as wide: see
+// normalizeMap).
+export const NEW_MAP_SIZE_7800 = {width: 20, height: 12};
+export const newMapSize7800 = (screenAcross) => ({width: Math.max(NEW_MAP_SIZE_7800.width, screenAcross), height: NEW_MAP_SIZE_7800.height});
 
 // A tile's pixels of the right size: rows of the tile's width, as many as a zone has (cut or filled with see-through pixels).
 export const fitTilePixels = (pixels, width, height) => Array.from({length: height}, (_, y) =>
@@ -129,10 +133,11 @@ export const ensureTiles7800 = (data, options, scoreShown) => {
   const ids = data.tiles7800.map((tile) => tile.id);
   const rows = mapRowsOf(options, scoreShown);
   const across = screenTilesAcrossOf(format, bytes);
+  const size = newMapSize7800(across);
   (data.backgrounds || []).forEach((background) => {
     background.map7800 = background.map7800 ?
       normalizeMap(background.map7800, ids, across, rows) :
-      emptyMap(across, rows, ids[0]);
+      emptyMap(size.width, size.height, ids[0]);
   });
   return data;
 };

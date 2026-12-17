@@ -1212,7 +1212,7 @@ export default {
     romCapacityText() {
       const capacity = this.romCapacity;
       if (!capacity) return '';
-      return `${capacity.total.freeBytes.toLocaleString()} bytes free${capacity.console7800 ? ' in the main area' : ''}`;
+      return `${capacity.total.freeBytes.toLocaleString()} bytes free`;
     },
     romSpaceLines7800() {
       return (this.romCapacity && this.romCapacity.lines7800) || [];
@@ -1253,6 +1253,11 @@ export default {
       const usage = this.romCapacity && this.romCapacity.variableUsage;
       if (!usage) return '';
       const parts = [`${usage.letters.used} of ${usage.letters.available} letters`];
+      // A 7800 build (see B7800.variableDims): the letters, then var0-var99, then the RAM from $2200.
+      if (usage.varSlots) parts.push(`${usage.varSlots.used} of ${usage.varSlots.available} var slots`);
+      if (usage.extraRam && usage.extraRam.used) {
+        parts.push(`${usage.extraRam.used.toLocaleString()} of ${usage.extraRam.available.toLocaleString()} bytes of extra RAM`);
+      }
       if (usage.superchip.available) parts.push(`${usage.superchip.used} of ${usage.superchip.available} Superchip RAM`);
       // Superchip's  separate r/w pool (see computeVariableUsage's
       // comment in hooks/rom.js) - a completely different resource from the
@@ -1385,6 +1390,10 @@ export default {
     'configurationStorage.pxe'() {
       this.syncSounds();
     },
+    // (The second console's POKEY sound option: its sounds get the chip's settings, see syncSoundsToKernel.)
+    'configurationStorage.pokeySound'() {
+      this.syncSounds();
+    },
     'soundEffectsStorage': {
       deep: true,
       handler() {
@@ -1477,6 +1486,9 @@ export default {
       const matches = (assignment) => !!assignment.isUserVariable === isUserVariable;
       return [
         ...sortByAssignmentSlot((usage.letterAssignments || []).filter(matches)),
+        // (A 7800 build's var0-var99, then its RAM from $2200, already in address order.)
+        ...sortByAssignmentSlot((usage.varSlotAssignments || []).filter(matches)),
+        ...(usage.extraRamAssignments || []).filter(matches),
         ...sortByAssignmentSlot((usage.superchipAssignments || []).filter(matches)),
         ...sortByAssignmentSlot((usage.dpcPlusAssignments || []).filter(matches)),
         ...sortByAssignmentSlot((usage.displayRamAssignments || []).filter(matches)),

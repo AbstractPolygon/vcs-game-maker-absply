@@ -16,7 +16,7 @@
 // block or a data table at column 0, and every other line gets a space in front (normalize).
 import Blockly from 'blockly/core';
 import {useConfigurationStorage} from '../hooks/project';
-import {options7800Of} from '../hooks/rom-7800';
+import {lastBank7800, options7800Of} from '../hooks/rom-7800';
 import {RESERVED_NAMES_7800} from './b7800/reserved-names';
 import {palettes7800Of} from '../utils/sprite-7800';
 import installBlocks, {KEYPAD_KEYS} from './b7800/blocks';
@@ -32,6 +32,7 @@ import installTriggers from './b7800/triggers';
 import installSpriteEffects from './b7800/sprite-effects';
 import installPfDraw, {PF_DRAW_TYPES_7800} from './b7800/pf-draw';
 import installTitle from './b7800/titlescreen';
+import installBands from './b7800/bands';
 
 const B7800 = new Blockly.Generator('B7800');
 B7800.addReservedWords(RESERVED_NAMES_7800.join(','));
@@ -61,6 +62,13 @@ Object.assign(B7800, {
 
 // The bytes the variables go in, in order: a to z, var0 to var99 (7800basic gives a game these 126), then the RAM from $2200 to $27FF.
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
+// The graphics lines in their blocks (a newblock line starts the next one), the blocks without a graphic left out (a newblock at the
+// start of a bank would leave one empty: a whole block of the bank lost).
+const graphicBlocks = (lines) => {
+  const blocks = [[]];
+  lines.join('\n').split('\n').forEach((line) => (line.trim() === 'newblock' ? blocks.push([]) : blocks[blocks.length - 1].push(line)));
+  return blocks.filter((block) => block.some((line) => /\bincgraphic\b/.test(line)));
+};
 const VAR_SLOTS = Array.from({length: 100}, (_, i) => `var${i}`);
 const EXTRA_RAM_START = 0x2200;
 const EXTRA_RAM_END = 0x27FF;
@@ -151,6 +159,8 @@ B7800.init = function(workspace) {
   // The background parts the blocks use (see b7800/background.js).
   this.bg = {};
   this.bgDataMade = null;
+  this.variableUsage = null;
+  this.bandConfigsMade = null;
   // The characters' graphic (the tiles and the score's digits), and what the score blocks use (see b7800/score.js).
   this.charGraphicsMade = undefined;
   this.scoreDataMade = null;
@@ -453,18 +463,38 @@ B7800.variableDims = function(userNames) {
   const dims = [];
   const slots = [...LETTERS, ...VAR_SLOTS];
   let extra = EXTRA_RAM_START;
+  // (Where each variable went, for the variable lists of the ROM space panel: see variableUsage below.)
+  const users = new Set(userNames);
+  const placed = {letter: [], varSlot: [], extraRam: []};
+  const place = (list, slot, name, bytes = 1) => {
+    dims.push(`dim ${name} = ${slot}`);
+    placed[list].push({slot, name: bytes > 1 ? `${name} (${bytes} bytes)` : name, isUserVariable: users.has(name)});
+  };
   singles.forEach(({name}) => {
     if (slots.length) {
-      dims.push(`dim ${name} = ${slots.shift()}`);
+      const slot = slots.shift();
+      place(LETTERS.includes(slot) ? 'letter' : 'varSlot', slot, name);
       return;
     }
-    dims.push(`dim ${name} = ${hex4(extra)}`);
+    place('extraRam', hex4(extra), name);
     extra += 1;
   });
   runs.forEach(({name, bytes}) => {
-    dims.push(`dim ${name} = ${hex4(extra)}`);
+    place('extraRam', hex4(extra), name, bytes);
     extra += bytes;
   });
+  this.variableUsage = {
+    console7800: true,
+    letters: {used: placed.letter.length, available: LETTERS.length},
+    varSlots: {used: placed.varSlot.length, available: VAR_SLOTS.length},
+    extraRam: {used: extra - EXTRA_RAM_START, available: EXTRA_RAM_END + 1 - EXTRA_RAM_START},
+    superchip: {used: 0, available: 0},
+    superchipRw: {used: 0, available: 0},
+    dpcPlus: {used: 0, available: 0},
+    letterAssignments: placed.letter,
+    varSlotAssignments: placed.varSlot,
+    extraRamAssignments: placed.extraRam,
+  };
   if (extra - 1 > EXTRA_RAM_END) {
     throw new Error(`Too many variables for the Atari 7800: ${extra - EXTRA_RAM_START} bytes past var99, and the RAM from $2200 has 1536.`);
   }
@@ -502,6 +532,7 @@ B7800.finish = function(code) {
   const speech = this.speechProgram();
   const common = [this.commonGameLogic(), ...(sprites ? sprites.common : []), ...this.soundFrameLines(), ...this.speechFrameLines()].join('\n');
   const title = this.titleProgram();
+  const bands = this.bandsProgram();
   this.graphicFiles = {...(chars ? chars.files : {}), ...(sprites ? sprites.files : {}), ...(title ? title.files : {})};
   const subroutines = [...this.subroutines.entries()].map(([name, lines]) => [`@${name}`, lines, 'return'].join('\n'));
   this.drawFrames.forEach((game) => subroutines.push([`@${game ? '_drawframe' : '_drawframetitle'}`, ...this.frameLines(game), 'return'].join('\n')));
@@ -511,6 +542,7 @@ B7800.finish = function(code) {
   if (sound) subroutines.push(sound.subroutines);
   if (speech) subroutines.push(speech.subroutines);
   if (title) subroutines.push(title.subroutines);
+  if (bands) subroutines.push(bands.subroutines);
   const triggers = this.triggerProgram();
   if (triggers) subroutines.push(triggers);
   if (sprites) subroutines.push(sprites.subroutines.join('\n'));
@@ -531,14 +563,28 @@ B7800.finish = function(code) {
   if (sound) tables.push(sound.asmTables);
   if (speech && speech.asmTables) tables.push(speech.asmTables);
   if (title && title.tables) tables.push(title.tables);
+  if (bands) tables.push(bands.tables);
   const options = this.options;
   const keypadSetup = [...this.keypadsUsed].sort().map((port) => `changecontrol ${port} keypad`);
+  // (The characters first: they start a graphics block, see b7800/background.js.)
+  const graphics = [...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : []), ...(title ? title.graphics : [])];
+  // A bankswitched size: the graphics go in the last bank, which is always there (MARIA reads them while any bank is in), and the
+  // program fills bank 1, which is never switched out: the layout of 32k, its code at $8000 and its graphics from $C000. In bank 1 the
+  // graphics took the whole bank (two blocks of 8K with 16-line zones) and left no room for the program. The blocks the last bank has no
+  // room for (16K: a block is 512 bytes a line of a zone, the graphics and the DMA hole after them) go in bank 1 after the program. Without
+  // banks the blocks are all in place, before the program.
+  const lastBank = lastBank7800(options.romSize);
+  const blocks = graphicBlocks(graphics);
+  const blocksInLastBank = lastBank ? Math.max(1, Math.floor(16384 / (options.zoneHeight * 512))) : blocks.length;
+  const lastBankGraphics = blocks.slice(0, blocksInLastBank).flatMap((block, i) => [...(i ? ['newblock'] : []), ...block]);
+  const bank1Graphics = blocks.slice(blocksInLastBank).flatMap((block) => ['newblock', ...block]);
   const program = [
     'rem Generated by VCS Game Maker for the Atari 7800 (7800basic).',
     `set romsize ${options.romSize}`,
     `set zoneheight ${options.zoneHeight}`,
     `set screenheight ${options.screenHeight}`,
     ...(speech ? speech.options : []),
+    ...(sound && sound.options ? sound.options : []),
     // (The tiles and the score's digits are characters 2 bytes wide, unless Double-wide tiles is off: before displaymode, which reads it.)
     ...(chars && this.options.charBytes === 2 ? ['set doublewide on'] : []),
     `displaymode ${options.displayMode}`,
@@ -546,10 +592,7 @@ B7800.finish = function(code) {
     ...dims,
     ...(background ? background.dims : []),
     '',
-    // (The characters first: they start a graphics block, see b7800/background.js.)
-    ...(chars ? chars.lines : []),
-    ...(sprites ? sprites.graphics : []),
-    ...(title ? title.graphics : []),
+    ...(lastBank ? [] : lastBankGraphics),
     '',
     ...keypadSetup,
     `BACKGRND = $${this.emptyProject ? 'C4' : '00'}`,
@@ -564,6 +607,7 @@ B7800.finish = function(code) {
     ...(text ? text.setup : []),
     ...(sound ? sound.setup : []),
     ...(title ? title.setup : []),
+    ...(bands ? bands.setup : []),
     ...gameNumberInit,
     '',
     'rem Event: system_start.',
@@ -607,6 +651,7 @@ B7800.finish = function(code) {
     '',
     ...tables,
     '',
+    ...(lastBank ? [...bank1Graphics, '', `bank ${lastBank}`, ...lastBankGraphics, ''] : []),
   ].join('\n');
   return normalize(this.resolveObjectSlots(program)) + '\n';
 };
@@ -646,6 +691,7 @@ installTriggers(Blockly, B7800);
 installSpriteEffects(Blockly, B7800);
 installPfDraw(Blockly, B7800);
 installTitle(Blockly, B7800);
+installBands(Blockly, B7800);
 
 // Whether a 7800 project has the block (it has code here): the toolbox of a 7800 project shows only these (see filterToolboxFor7800).
 export const supports7800 = (type) => typeof B7800.forBlock[type] === 'function';

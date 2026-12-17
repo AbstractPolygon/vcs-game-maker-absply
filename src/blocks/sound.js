@@ -3,6 +3,7 @@ import * as Blockly from 'blockly/core';
 import {SOUND_ICON} from './icon';
 import {useConfigurationStorage} from '../hooks/project';
 import {is7800} from '../utils/console';
+import {soundChipOf} from '../utils/sound-chip';
 
 /*
 0 No sound (silent).
@@ -67,7 +68,21 @@ export const dpcPlusChipOn = () => {
 };
 
 // The channel choices of a sound block or a Music tab track.
-export const channelOptions = () => (dpcPlusChipOn() ? DPC_PLUS_CHANNEL_OPTIONS : CHANNEL_OPTIONS);
+// On the second console with the POKEY sound option: the TIA's two channels and POKEY's four (channels 2 to 5, see utils/pokey.js; a
+// block on one of them plays on the TIA's channel 0 or 1, or not at all, when the console has no POKEY).
+export const POKEY_CHANNEL_OPTIONS = [
+  ['Ch0 (TIA)', '0'],
+  ['Ch1 (TIA)', '1'],
+  ['POKEY 1', '2'],
+  ['POKEY 2', '3'],
+  ['POKEY 3', '4'],
+  ['POKEY 4', '5'],
+];
+
+// Whether the second console's sounds can play on POKEY.
+export const pokeyOn = () => soundChipOf((useConfigurationStorage() && useConfigurationStorage().value) || {}) === 'pokey';
+
+export const channelOptions = () => (pokeyOn() ? POKEY_CHANNEL_OPTIONS : dpcPlusChipOn() ? DPC_PLUS_CHANNEL_OPTIONS : CHANNEL_OPTIONS);
 
 Blockly.Blocks['simple_sound_set'] = {
   init: function() {

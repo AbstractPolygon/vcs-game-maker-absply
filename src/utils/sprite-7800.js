@@ -132,6 +132,19 @@ export const palettes7800Of = (config) => DEFAULT_PALETTES_7800.map((colors, p) 
   return Number.isInteger(value) && value >= 0 && value <= 255 ? value : color;
 }));
 
+// The status bands (Options tab, Atari 7800 Options: topBand7800 and bottomBand7800, the zones at the top and the bottom of the screen
+// drawn in palettes of their choosing, see generators/b7800/bands.js): the field of each band's palettes, and its 8 palettes, each
+// color the band's when one is set, else the project's.
+export const BAND_PALETTE_FIELDS_7800 = {top: 'topBandPalettes7800', bottom: 'bottomBandPalettes7800'};
+export const bandPalettes7800Of = (config, band) => {
+  const stored = config && config[BAND_PALETTE_FIELDS_7800[band]];
+  return palettes7800Of(config).map((colors, p) => colors.map((color, c) => {
+    const value = Number(stored && stored[p] && stored[p][c]);
+    return stored && stored[p] && stored[p][c] !== undefined && stored[p][c] !== null && Number.isInteger(value) && value >= 0 &&
+      value <= 255 ? value : color;
+  }));
+};
+
 // A 7800 color byte as "#rrggbb".
 export const color7800ToCss = (byte) => `#${NTSC_7800_COLORS[byte & 255]}`;
 

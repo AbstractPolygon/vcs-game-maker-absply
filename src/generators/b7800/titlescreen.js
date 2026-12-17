@@ -1127,8 +1127,9 @@ export default (Blockly, B) => {
     });
     const game320 = this.options.displayMode.startsWith('320');
     const pagePick = t.multiPage ? graphics.pages.map(({page}, p) => `if ${pageVar()} = ${page.id} then gosub _ttp${p}`) : ['gosub _ttp0'];
-    routines.unshift('@_ttdraw', ...(game320 ? ['displaymode 160A'] : []), `${flag('pal')} = 1`, 'clearscreen', ...pagePick, 'drawscreen',
-        'return');
+    // (The status bands off while it is drawn, and on again in _ttrest: see b7800/bands.js.)
+    routines.unshift('@_ttdraw', ...(game320 ? ['displaymode 160A'] : []), `${flag('pal')} = 1`, ...this.bandSwitchLines(false), 'clearscreen',
+        ...pagePick, 'drawscreen', 'return');
     // The game's colors back: the four palettes the title took (the colors of the sprite color blocks' _palcol when it is there, else the
     // project's), the score's and the text's colors when a block keeps them, and the background's (_ttgbk, or _palcol's 25th byte).
     // (And the score's zone back at the bottom, after a Score card.)
@@ -1138,7 +1139,7 @@ export default (Blockly, B) => {
     rest.push(palcol && this.pfFades.has('bk') ? `lda ${palcol}+24` : `lda ${this.devVar('_ttgbk')}`, 'sta BACKGRND',
         ...(this.titleScoreCard ? [`lda #${this.scoreData().zone}`, `sta ${v('_scorez')}`] : []));
     routines.push('@_ttrest', `${flag('pal')} = 0`, ...(game320 ? [`displaymode ${this.options.displayMode}`] : []), 'asm', ...rest, 'end',
-        'return');
+        ...this.bandSwitchLines(true), 'return');
     if (this.titleFadeUsed) {
       // A fade's step: x the first of its colors in _ttcol, temp2 how many, temp1 the color they go to; temp3 not 0 when one is not there.
       const col = this.devVar('_ttcol', t.varKeys.size);

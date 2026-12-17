@@ -69,6 +69,24 @@
             hint="The sprites the blocks can use (Player 0 and up). Each takes 7 bytes of RAM and some time every frame."
             persistent-hint
           />
+          <!-- The status bands: zones at the top and the bottom drawn in palettes of their choosing (a row of palette cards each on the
+               Sprites and Playfield tabs); see generators/b7800/bands.js. -->
+          <v-select
+            :value="Number(configurationState.topBand7800) || 0"
+            @change="(zones) => { configurationState.topBand7800 = zones; handleChangeConfiguration(); }"
+            :items="bandZoneItems7800"
+            label="Top status band"
+            hint="Zones at the top of the screen with 8 palettes of colors chosen for them, set on the palette cards of the Sprites and Playfield tabs: for a score, text or a status bar. This is the default: a background card on the Playfield tab can pick other bands. Sprites are not updated there and glitch if they move into it."
+            persistent-hint
+          />
+          <v-select
+            :value="Number(configurationState.bottomBand7800) || 0"
+            @change="(zones) => { configurationState.bottomBand7800 = zones; handleChangeConfiguration(); }"
+            :items="bandZoneItems7800"
+            label="Bottom status band"
+            hint="The same at the bottom of the screen (the score shown at the bottom is in its last zone)."
+            persistent-hint
+          />
         </div>
         <!-- The second console's ROM Options (asked 2026-12-15): what the ROM is and holds, as the first console's ROM Options section;
              the display settings stay above. -->
@@ -101,6 +119,14 @@
             @change="handleChangeConfiguration"
             label="AtariVox in the Player 2 port"
             hint="Builds in the AtariVox blocks and instruments (speech, sound, memory chip on the Player 2 port) and plugs one into the emulator. The Player 2 joystick can't be used."
+            persistent-hint
+            class="option-switch"
+          />
+          <v-checkbox
+            :input-value="!!configurationState.pokeySound"
+            @change="(on) => { configurationState.pokeySound = !!on; handleChangeConfiguration(); }"
+            label="POKEY sound"
+            hint="Four more sound channels, POKEY 1 to 4, from a POKEY chip on the cartridge (the game finds it at $450 or $4000 when it starts). Sound blocks and Music tab tracks can use them, and Sound tab cards get POKEY settings. Without a POKEY, POKEY 1 and 2 play on the TIA's channels 0 and 1, and POKEY 3 and 4 are silent."
             persistent-hint
             class="option-switch"
           />
@@ -640,7 +666,7 @@ import {useEmulatorSettings} from '../hooks/emulator-settings';
 import {optionToReveal} from '../hooks/option-reveal';
 import {BANK_COUNT_BY_ROMSIZE, countUsedVariables, usesPlayer0RainbowColors} from '../hooks/rom';
 import {CONSOLE_7800, CONSOLE_CHOICE_ENABLED, DEFAULTS_7800, DISPLAY_MODES_7800, ROM_SIZES_7800, SCREEN_HEIGHTS_7800, ZONE_HEIGHTS_7800,
-  applyEmulatorConsole, is7800} from '../hooks/rom-7800';
+  applyEmulatorConsole, bandZoneLimit7800, is7800, options7800Of} from '../hooks/rom-7800';
 import {clearEmulatorRom} from '../hooks/emulator';
 import {SPRITE_COUNTS_7800} from '../utils/console';
 
@@ -1152,6 +1178,12 @@ export default defineComponent({
     // The Console select. The ROM built before is of the other console, so it is forgotten (and the emulator emptied), and the
     // emulator page runs the other console's emulator.
     const consoleIs7800 = computed(() => is7800(configurationState.value));
+    // The zones a status band can take (Off, then 1 to a third of the screen), with the lines they are.
+    const bandZoneItems7800 = computed(() => {
+      const {zoneHeight, screenHeight} = options7800Of(configurationState.value || {});
+      return [{text: 'Off', value: 0}, ...Array.from({length: bandZoneLimit7800(zoneHeight, screenHeight)}, (_, i) =>
+        ({text: `${i + 1} zone${i ? 's' : ''} (${(i + 1) * zoneHeight} lines)`, value: i + 1}))];
+    });
     const consoleChoice = computed({
       get: () => (consoleIs7800.value ? CONSOLE_7800 : '2600'),
       set: (choice) => {
@@ -1214,7 +1246,7 @@ export default defineComponent({
       kernelOptions: KERNEL_OPTIONS, kernelChoice,
       consoleOptions: CONSOLE_OPTIONS, consoleChoice, consoleIs7800, consoleChoiceEnabled: CONSOLE_CHOICE_ENABLED,
       romSizes7800: ROM_SIZES_7800, zoneHeights7800: ZONE_HEIGHTS_7800, screenHeights7800: SCREEN_HEIGHTS_7800,
-      displayModes7800: DISPLAY_MODES_7800, spriteCounts7800: SPRITE_COUNTS_7800,
+      displayModes7800: DISPLAY_MODES_7800, spriteCounts7800: SPRITE_COUNTS_7800, bandZoneItems7800,
       enableMissile0BlankLines,
       loadLastProject, showStartupTips, checkForUpdates, undoLimit, MIN_UNDO_LIMIT, MAX_UNDO_LIMIT,
       muteBlocklySounds, adaptiveFrameSkip, emulatorSettings, previewShowNames, hideSidebar, hideTopToolbar, darkMode, desaturateBlocklyColors, colorblindMode,

@@ -3,6 +3,7 @@
 import {configurationValue} from '../hooks/configuration-value';
 import {tvAudioClockScale} from './tv-standard';
 import {midiForPianoIndex, PIANO_KEY_COUNT} from './dpc-sound';
+import {soundChipOf} from './sound-chip';
 
 // Maps TIA AUDC/AUDF combinations to musical notes, for the Music tab's
 // pattern editor. AUDC 4/5/12/13 ("pure tone") produce a clean,
@@ -146,16 +147,17 @@ const nearestNote = (frequencyHz) => {
  * @param {string|number} audc The AUDC value to look up.
  * @return {Array<{value: number, label: string, midi: number}>} In-tune notes.
  */
-// The project's settings when its sounds are played by the DPC+ music chip (see generators/bbasic/dpcplus-audio.js),
-// otherwise null (not on PXE: its build has no chip and plays every sound on the TIA). The chip plays any waveform at any pitch, so the notes an instrument has come from that.
+// The project's settings when its sounds can be played by a sound chip (the DPC+ music chip, see generators/bbasic/dpcplus-audio.js, or
+// the second console's POKEY, see utils/pokey.js), otherwise null (not on PXE: its build has no chip and plays every sound on the TIA).
+// The chip plays any key of the piano, so the notes an instrument has come from that.
 const dpcPlusSoundConfig = () => {
   const config = configurationValue() || {};
-  return config.kernel === 'dpcplus' && !config.pxe && config.enableDpcPlusAudio !== false ? config : null;
+  return soundChipOf(config) ? config : null;
 };
 // What the note lists below depend on, so a cached list is only reused while it is still right.
 const noteSetKey = () => {
   const config = dpcPlusSoundConfig();
-  return config ? `dpcplus:${tvAudioClockScale(config)}` : `standard:${tvAudioClockScale(configurationValue())}`;
+  return config ? `${soundChipOf(config)}:${tvAudioClockScale(config)}` : `standard:${tvAudioClockScale(configurationValue())}`;
 };
 
 // A DPC+ instrument has a waveform and no sound type, and the chip can play it at any key of the piano: every

@@ -2,6 +2,7 @@ import {reactive} from '@vue/composition-api';
 
 import {convertSoundsToKernel, KERNEL_NAMES} from '../utils/dpc-sound';
 import {isPxe} from '../utils/pxe';
+import {soundChipOf} from '../utils/sound-chip';
 
 // What the popup in App.vue says after sounds could not be converted to the project's kernel.
 export const soundKernelNotice = reactive({open: false, title: '', lines: []});
@@ -16,7 +17,8 @@ let reported = new Set();
 export const syncSoundsToKernel = (soundEffectsStorage, config) => {
   const stored = soundEffectsStorage.value;
   if (!stored || !Array.isArray(stored.soundEffects)) return;
-  const kernel = isPxe(config) ? 'standard' : (config && config.kernel) || 'standard';
+  // (The second console's POKEY sound option: its sounds have chip settings and a chip note, as DPC+ ones, see utils/sound-chip.js.)
+  const kernel = soundChipOf(config) === 'pokey' ? 'dpcplus' : isPxe(config) ? 'standard' : (config && config.kernel) || 'standard';
   const soundEffects = JSON.parse(JSON.stringify(stored.soundEffects));
   const failed = convertSoundsToKernel(soundEffects, kernel, config);
   // Only a change is written back (a sound that cannot be converted stays as it is, and writing it again would only
