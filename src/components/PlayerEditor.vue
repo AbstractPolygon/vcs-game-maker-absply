@@ -4,9 +4,9 @@
       <v-card-title>{{ title }}</v-card-title>
       <v-card-text class="tab-intro-section">
         <p v-if="is7800Project" class="v-messages theme--light v-messages__message player-intro-paragraph">
-          Draw sprite animations here, shared by all Player sprites - assign one to a Player with a "Player animation" block. Atari 7800:
+          Draw sprite animations here, shared by all the sprites - assign one to a sprite with a "Sprite animation" block. Atari 7800:
           each animation picks one of the two graphics formats the display mode shows (Options tab), one of the 8 palettes below (3 colors
-          each) and its width; its frames can be as tall as you like. Clicking a palette card gives the selected frames that palette
+          each) and its size (Set size in the toolbar: the width in steps of the format's bytes, any height). Clicking a palette card gives the selected frames that palette
           instead; clicking a color of a card changes the color. The outlined cards are the ones the frame's colors come from: 160B uses a
           group of four, and 320B only palette 0 or 4 (the dimmed cards are ones the format cannot use).
         </p>
@@ -61,13 +61,13 @@
                     text
                     small
                     class="unified-toolbar-height-btn"
-                    title="Set height (H)"
+                    :title="is7800Project ? 'Set size (H)' : 'Set height (H)'"
                     :disabled="!selectedAnimation"
                     v-bind="attrs"
                     v-on="on"
                     @click="openHeightMenu"
                   >
-                    <v-icon>mdi-human-male-height-variant</v-icon>
+                    <v-icon>{{ is7800Project ? 'mdi-resize' : 'mdi-human-male-height-variant' }}</v-icon>
                   </v-btn>
                 </template>
 
@@ -75,7 +75,7 @@
                   <v-list>
                     <v-list-item>
                       <v-list-item-content>
-                        <v-list-item-title>Set height for every frame on this card</v-list-item-title>
+                        <v-list-item-title>{{ is7800Project ? 'Set size' : 'Set height' }} for every frame on this card</v-list-item-title>
                       </v-list-item-content>
                     </v-list-item>
                   </v-list>
@@ -83,6 +83,30 @@
                   <v-divider></v-divider>
 
                   <v-list>
+                    <!-- Atari 7800: the width too, in steps of the pixels a byte of the animation's format holds. -->
+                    <v-list-item v-if="is7800Project && selectedAnimation">
+                      <v-list-item-action>
+                        <v-slider
+                          v-model="widthMenuValue"
+                          :min="widthStep7800(selectedAnimation)"
+                          :max="MAX_WIDTH_7800"
+                          :step="widthStep7800(selectedAnimation)"
+                          label="Width"
+                          class="align-center"
+                          style="width: 400px"
+                        >
+                          <template v-slot:append>
+                            <v-text-field
+                              v-model="widthMenuValue"
+                              class="mt-0 pt-0"
+                              type="number"
+                              :step="widthStep7800(selectedAnimation)"
+                              style="width: 60px"
+                            ></v-text-field>
+                          </template>
+                        </v-slider>
+                      </v-list-item-action>
+                    </v-list-item>
                     <v-list-item>
                       <v-list-item-action>
 
@@ -131,7 +155,7 @@
                       text
                       @click="handleUnifiedSetHeight()"
                     >
-                      Set height
+                      {{ is7800Project ? 'Set size' : 'Set height' }}
                     </v-btn>
                   </v-card-actions>
                 </v-card>
@@ -320,15 +344,6 @@
                       hide-details
                       @change="(palette) => handleSetPalette7800(animation, palette)"
                     />
-                    <div class="animation-7800-width" title="The width of the animation's frames">
-                      <v-btn icon x-small title="Narrower" :disabled="widthOf(animation) <= widthStep7800(animation)" @click.stop="() => handleSetWidth7800(animation, -1)">
-                        <v-icon small>mdi-minus</v-icon>
-                      </v-btn>
-                      <span>{{ widthOf(animation) }} px</span>
-                      <v-btn icon x-small title="Wider" :disabled="widthOf(animation) >= MAX_WIDTH_7800" @click.stop="() => handleSetWidth7800(animation, 1)">
-                        <v-icon small>mdi-plus</v-icon>
-                      </v-btn>
-                    </div>
                   </div>
 
                   <div class="animation-corner-toolbar">
@@ -403,7 +418,7 @@
                     <v-btn
                       :title="testingId === animation.id ? 'Building...' :
                         buildInProgress ? 'Another build is already running - try again once it finishes' :
-                        'Test this animation (played by Player 0) in the emulator'"
+                        `Test this animation (played by ${is7800Project ? 'Sprite' : 'Player'} 0) in the emulator`"
                       icon
                       small
                       :disabled="buildInProgress && testingId !== animation.id"
@@ -620,7 +635,7 @@ import {tvFramesPerSecond} from '../utils/tv-standard';
 import {escapeHtml} from '../utils/build-error';
 import {clampFrameDuration} from '../utils/duration';
 import {REMOVED, removeCards} from '../utils/card-refs';
-import {parseSpriteFile, resizeRowsToWidth, setAnimationWide, widthOfAnimation} from '../utils/wide-sprite';
+import {parseSpriteFile, resizeRowsToWidth, scaleRowsToWidth, setAnimationWide, widthOfAnimation} from '../utils/wide-sprite';
 import {CLOCK_ASPECT_PER_LINE_PAIR} from '../utils/pixel-aspect';
 import {isSingleHeight} from '../utils/sprite-lines';
 import {is7800} from '../utils/console';
@@ -847,15 +862,6 @@ export default defineComponent({
       Vue.set(animation, 'palette7800', palette);
       animation.frames.forEach((frame) => Vue.delete(frame, 'palette7800'));
     }, ['palette7800']);
-    // Wider or narrower by a byte of the format: every frame's rows get see-through pixels on their right, or lose them.
-    const handleSetWidth7800 = (animation, direction) => changeAnimation7800(animation, [], () => {
-      const step = widthStep7800(animation);
-      const width = widthOf(animation);
-      const wanted = Math.max(step, Math.min(MAX_WIDTH_7800, direction > 0 ? (Math.floor(width / step) + 1) * step : (Math.ceil(width / step) - 1) * step));
-      animation.frames.forEach((frame) => {
-        frame.pixels = resizeRowsToWidth(frame.pixels || [[0]], wanted);
-      });
-    });
     // The ROM bytes beside each animation's ID (see utils/graphic-bytes.js): one player's copy worked out from the pictures, or what the last build measured.
     const measuredGraphicBytes = useMeasuredGraphicBytes();
     const animationBytesEstimate = (animation) => (is7800(configurationStorage.value) ? estimateAnimationBytes7800(animation, configurationStorage.value) :
@@ -986,9 +992,12 @@ export default defineComponent({
     const heightMenuVisible = ref(false);
     const heightMenuValue = ref(0);
     const heightMenuScaleContents = ref(false);
+    // (Atari 7800: Set size, the width as well.)
+    const widthMenuValue = ref(0);
     const openHeightMenu = () => {
       if (!selectedAnimation.value) return;
       heightMenuValue.value = selectedAnimation.value.frames[0].pixels.length;
+      if (is7800Project.value) widthMenuValue.value = widthOf(selectedAnimation.value);
       heightMenuScaleContents.value = false;
     };
     // The "H" hotkey (see GraphicEditorToolbar.vue's handleToolHotkey) -
@@ -1019,13 +1028,21 @@ export default defineComponent({
       const animation = selectedAnimation.value;
       if (!animation) return;
       heightMenuValue.value = Math.max(1, Math.min(128, heightMenuValue.value || 0));
+      // (Atari 7800: a whole number of the format's bytes wide, MAX_WIDTH_7800 at most; the rows get see-through pixels on their right,
+      // or lose them, or are scaled across.)
+      const step = widthStep7800(animation);
+      const width = is7800Project.value ?
+        Math.max(step, Math.min(MAX_WIDTH_7800, Math.round((Number(widthMenuValue.value) || step) / step) * step)) : widthOf(animation);
       const before = heightSnapshot(animation);
       animation.frames.forEach((frame) => {
+        if (is7800Project.value) {
+          frame.pixels = heightMenuScaleContents.value ? scaleRowsToWidth(frame.pixels || [[0]], width) : resizeRowsToWidth(frame.pixels || [[0]], width);
+        }
         // Scaling the contents scales each row's color along with its pixels.
         if (heightMenuScaleContents.value && frame.rowColors) {
           frame.rowColors = scaleRowColors(frame.rowColors, frame.pixels.length, heightMenuValue.value);
         }
-        frame.pixels = resizePixelMatrixHeight(frame.pixels, heightMenuValue.value, widthOf(animation), heightMenuScaleContents.value);
+        frame.pixels = resizePixelMatrixHeight(frame.pixels, heightMenuValue.value, width, heightMenuScaleContents.value);
       });
       const after = heightSnapshot(animation);
       const animationId = animation.id;
@@ -1755,10 +1772,10 @@ export default defineComponent({
       heightMenuVisible, heightMenuValue, heightMenuScaleContents,
       openHeightMenu, handleUnifiedSetHeight, handleSetHeightHotkey,
       measuredGraphicBytes, animationBytesEstimate, ANIMATION_BYTES_ESTIMATE_TITLE_7800,
-      is7800Project, formats7800, palettes7800, format7800, palette7800, widthStep7800, pixelWidth7800, MAX_WIDTH_7800, widthOf, rowAspectOf,
+      is7800Project, formats7800, palettes7800, format7800, palette7800, widthStep7800, pixelWidth7800, MAX_WIDTH_7800, widthMenuValue, widthOf, rowAspectOf,
       workedFrame7800, paletteCardsSelected7800, paletteCardsUsable7800, paletteCardTitle7800, handleSelectPalette7800,
       indexColors7800, drawValue7800, drawColor7800, cellColors7800, normalizer7800, workedAnimation7800, formatDescriptions7800, paletteItems7800,
-      handleSetFormat7800, handleSetPalette7800, handleSetWidth7800,
+      handleSetFormat7800, handleSetPalette7800,
       props};
   },
 });
@@ -2057,13 +2074,6 @@ export default defineComponent({
 
 .animation-7800-palette {
   flex: 0 0 96px;
-  font-size: 13px;
-}
-
-.animation-7800-width {
-  display: flex;
-  align-items: center;
-  gap: 2px;
   font-size: 13px;
 }
 

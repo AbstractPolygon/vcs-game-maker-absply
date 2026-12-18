@@ -789,7 +789,7 @@ export default defineComponent({
     const console7800 = computed(() => is7800(config()));
     const setup7800 = computed(() => (console7800.value ? scene7800Setup(config(), backgroundsStorage) : null));
     const sceneLines = () => (setup7800.value ? setup7800.value.lines : SCENE_SCREEN_LINES);
-    const paletteItems7800 = [{text: 'The animation\'s', value: -1}, ...PALETTE_ITEMS_7800];
+    const paletteItems7800 = [{text: 'Default', value: -1}, ...PALETTE_ITEMS_7800];
     const loadTables = () => processDataTablesStorageDefaults(dataStorage).dataTables.slice();
     const tables = ref(loadTables());
     const selected = ref(null);
@@ -1649,7 +1649,7 @@ export default defineComponent({
         context.globalAlpha = hasFlag(sprite, SCENE_FLAG_HIDDEN) ? 0.35 : 1;
         const rects = spriteRects(sprite);
         if (s7800) {
-          drawSprite7800(context, sprite, s7800, animations(), scene.objects);
+          drawSprite7800(context, sprite, s7800, animations(), scene.objects, scene.background);
         } else if (isScenePlayer(sprite.object)) {
           const frame = frameOf(sprite);
           const size = hasFlag(sprite, SCENE_FLAG_SIZE) ? Math.min(7, sprite.size) : 0;

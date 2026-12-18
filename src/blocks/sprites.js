@@ -7,8 +7,8 @@ registerExtension('object_gravity_defaults', numberDefaultsExtension({PULL: 3, M
 
 import {processPlayerAnimationsStorageDefaults} from '../generators/bbasic/sprites';
 import {usePlayerAnimationsStorage, useConfigurationStorage} from '../hooks/project';
-import {playerCount, EXTRA_PLAYER_NUMBER, EXTRA_PLAYER_NAME} from '../utils/pxe';
-import {is7800} from '../utils/console';
+import {playerCount, EXTRA_PLAYER_NUMBER, EXTRA_PLAYER_NAME, PLAYER_NUMBER} from '../utils/pxe';
+import {is7800, projectIs7800, projectSpriteWord} from '../utils/console';
 import {SPRITE_POOL_COLOUR} from './sprite-pool';
 import {rainbowRangeArgs} from './rainbow-colors';
 import {PLAYER_ICON, MISSILE_ICON, BALL_ICON, COLOR_ICON, HEIGHT_ICON, ANIMATION_ICON, VISIBILITY_ICON, HORIZONTAL_ICON, VERTICAL_ICON, MIRROR_ICON, FRAME_ICON, PLAY_ICON, PAUSE_ICON, PRIORITY_ICON, DATA_ICON, SEEK_ICON, LOCK_ICON, INERTIA_ICON, STOP_ICON} from './icon';
@@ -341,7 +341,7 @@ const PLAYER_DROPDOWN_OPTIONS = function() {
 
 const playerNameFromField = (block) => {
   const value = block && block.getFieldValue('PLAYER');
-  return /^pool(all)?$/.test(value) ? `player${value}` : `player${/^([0-9]|[12][0-9]|3[01])$/.test(value) ? value : '0'}`;
+  return /^pool(all)?$/.test(value) ? `player${value}` : `player${PLAYER_NUMBER.test(value) ? value : '0'}`;
 };
 
 // Same reasoning as PLAYER_OPTIONS above, for Missile 0/1 - genuinely
@@ -368,7 +368,7 @@ const FIRE_OBJECT_OPTIONS = [['Missile 0', '0'], ['Missile 1', '1'], ['Ball', 'b
 // Fire also launches the players (all ten on DPC+, two otherwise), as a Fire object like the missiles.
 const FIRE_OBJECT_DROPDOWN_OPTIONS = function() {
   const config = ((useConfigurationStorage() || {}).value || {});
-  const players = Array.from({length: playerCount(config)}, (_, i) => ['Player ' + i, 'player' + i]);
+  const players = Array.from({length: playerCount(config)}, (_, i) => [`${projectSpriteWord()} ${i}`, 'player' + i]);
   return [...FIRE_OBJECT_OPTIONS, ...players, ...(players.length > 2 ? [['pool sprite', 'playerpool'], ['all pool sprites', 'playerpoolall']] : [])];
 };
 // Players 2 to 9 (DPC+ virtual sprites) each get a different color on the blocks that pick one, Player 0 is red and Player 1 blue.
@@ -485,11 +485,24 @@ const buildMissileVarOptionsFn = (extraOptionsFor) => function() {
 // Exported - blocks/input.js's combined Joystick 0/1 blocks reuse this
 // directly (same "dropdown drives colour + optional VAR-prefix translate"
 // shape) rather than duplicating it.
-export const registerDropdownFieldSyncExtension = (extensionName, dropdownFieldName, namePrefixFor) => {
+// On an Atari 7800 project the sprites are Sprite 0 and up, not players (utils/console.js spriteWordOf): a block's "Player" labels say
+// "Sprite" there, put in as the block is made (the Blocks tab and its flyouts make their blocks again each time they open).
+export const relabelSpriteWord = (block) => {
+  if (!projectIs7800()) return;
+  block.inputList.forEach((input) => input.fieldRow.forEach((field) => {
+    if (!(field instanceof Blockly.FieldLabel)) return;
+    const text = String(field.getValue() || '');
+    if (/\bPlayer\b/.test(text)) field.setValue(text.replace(/\bPlayer\b/g, 'Sprite'));
+  }));
+};
+
+// (relabel: the block's labels name a sprite, see relabelSpriteWord.)
+export const registerDropdownFieldSyncExtension = (extensionName, dropdownFieldName, namePrefixFor, relabel = false) => {
   const colourFor = (value) => (/^pool(all)?$/.test(value) ? SPRITE_POOL_COLOUR : value === '1' ? 'blue' : EXTRA_PLAYER_NUMBER.test(value) ? extraPlayerColour(value) : 'red');
   registerExtension(extensionName, function() {
     // eslint-disable-next-line no-invalid-this
     const block = this;
+    if (relabel) relabelSpriteWord(block);
     const dropdownField = block.getField(dropdownFieldName);
     if (!dropdownField) return;
     block.setColour(colourFor(dropdownField.getValue()));
@@ -560,7 +573,7 @@ export const registerDropdownFieldSyncExtension = (extensionName, dropdownFieldN
 };
 
 registerDropdownFieldSyncExtension('sprite_player_field_sync', 'PLAYER',
-    (value) => (/^pool(all)?$/.test(value) ? `player${value}` : `player${/^([0-9]|[12][0-9]|3[01])$/.test(value) ? value : '0'}`));
+    (value) => (/^pool(all)?$/.test(value) ? `player${value}` : `player${PLAYER_NUMBER.test(value) ? value : '0'}`), true);
 registerDropdownFieldSyncExtension('sprite_missile_field_sync', 'MISSILE',
     (value) => `missile${value === '1' ? '1' : '0'}`);
 

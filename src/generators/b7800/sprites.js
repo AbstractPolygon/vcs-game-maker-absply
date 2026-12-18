@@ -554,6 +554,10 @@ export default (Blockly, B) => {
       `if !${flags}{0} then goto _sprnext`,
       `${px} = ${arr('_sprx', index)}`,
       `${py} = ${arr('_spry', index)}`,
+      // (In the area that scrolls a line at a time, as many lines lower as the view is into its top row, so it stays where it is on the
+      // screen: see b7800/background.js.)
+      ...(this.fineScrollUsed() ? ['asm', `lda ${v('_bgfys')}`, 'beq _sprfy', `lda ${py}`, `cmp ${v('_bgfyt')}`, 'bcc _sprfy', `cmp ${v('_bgfyb')}`,
+        'bcs _sprfy', 'clc', `adc ${v('_bgfys')}`, `sta ${py}`, '@_sprfy', 'end'] : []),
       `${frame} = ${arr('_sprf', index)}`,
       `${timer} = ${arr('_sprp', index)}`,
       plot,

@@ -124,8 +124,10 @@ import {usePixelTool, useMirrorDraw, useDrawColor} from '../hooks/pixel-tool';
 import {colorByteToCss} from '../utils/palette';
 import {isReplaying, recordReorder, recordedJustNow} from '../hooks/reorder-history';
 import {limitPixelHistory} from '../hooks/undo-limit';
-import {resizePixelMatrixHeight} from '../utils/pixels';
+import {TITLE_PIXEL_PALETTE_BASE, resizePixelMatrixHeight} from '../utils/pixels';
 
+// A pixel drawn in a palette color (see the ownColors prop).
+const OWN_PIXEL_COLOR = /^#[0-9a-f]{6}ff$/i;
 const copyMatrix = (matrix) => (matrix || []).map((row) => (row || []).slice());
 
 export default {
@@ -217,6 +219,12 @@ export default {
     // utils/sprite-7800.js): the color each number is drawn in, all different (a number is read back from its color). Null for a picture
     // of pixels on or off (1 or 0).
     indexColors: {type: Array, default: null},
+    // A picture whose pixels can be in a palette color (a second console title graphic, asked 2026-12-17): 1 is a pixel in its row's color,
+    // 2 + n one in color n of this list (#rrggbb, all different: utils/pixels.js titlePixelPaletteOf). Such a pixel is drawn as #rrggbbff,
+    // the same color, so it is told apart from a pixel in its row's color, which the row color changes go over. ownDrawValue: the value
+    // the drawing tools paint (2 or more), null for the row's color.
+    ownColors: {type: Array, default: null},
+    ownDrawValue: {type: Number, default: null},
   },
   data() {
     return {
@@ -286,6 +294,10 @@ export default {
     };
   },
   computed: {
+    // The color the drawing tools paint with: the pixel color picked (see pixelDrawColor), else fgColor.
+    toolColor() {
+      return this.ownColors && Number(this.ownDrawValue) >= TITLE_PIXEL_PALETTE_BASE ? this.ownColorDrawn(this.ownDrawValue) : this.fgColor;
+    },
     // The tool the cursor over the picture shows: none with a stamp (it places the tile) or with no drawing (a click selects the card).
     cursorTool() {
       return this.stamp || this.noDrawing ? null : this.toggledTool;
@@ -422,15 +434,20 @@ export default {
     // A new drawing color (a single color title graphic whose color was picked): the drawing tools are made again with it, and the pixels that
     // are on are drawn in it (without a step in the undo history, as for the row colors below). The tools only took the color they were made with.
     fgColor() {
-      this.pencil = new Pencil(this.fgColor);
-      this.fill = new Bucket(this.fgColor);
-      this.line = new Line(this.fgColor);
-      this.rectangle = new Rectangle(this.fgColor);
-      this.oval = new Oval(this.fgColor);
-      if (this.editor) {
-        this.editor.tool = (this.stamp || this.noDrawing) ? this.noTool : this.toolFor(this.toggledTool);
-        this.setPixels(this.getPixels(), false);
-      }
+      this.makeDrawingTools();
+      if (this.editor) this.setPixels(this.getPixels(), false);
+    },
+    // New palette colors: the pixels in them drawn again (not a step in the undo history).
+    ownColors(colors) {
+      if (!this.editor || JSON.stringify(colors) === JSON.stringify(this.drawnOwnColors)) return;
+      this.setPixels(this.getPixels(), false);
+    },
+    // (A palette color to draw with picked, or the row's color again: the drawing tools are made again with it.)
+    toolColor: {
+      handler() {
+        this.makeDrawingTools();
+      },
+      immediate: true,
     },
     // Recolor the existing pixels when the row colors change (e.g. the user
     // picks a new color in the strip) without disturbing the drawn shape.
@@ -1458,6 +1475,14 @@ export default {
         if (value) this.$emit('pick-value', value);
         return;
       }
+      // (A pixel in a palette color: its value, for the tab to draw with.)
+      if (this.ownColors) {
+        const value = (this.getPixels()[cell.y] || [])[cell.x];
+        if (Number(value) >= TITLE_PIXEL_PALETTE_BASE) {
+          this.$emit('pick-value', value);
+          return;
+        }
+      }
       const backdrop = this.columnBackdrop || this.rowBackdrop ? this.$refs.backdropOverlay : null;
       const canvas = backdrop || this.$refs.editor;
       if (!canvas || !canvas.width || !canvas.height) return;
@@ -1675,24 +1700,46 @@ export default {
       const wrong = [];
       this.editor.pixels.forEach((px) => {
         if (!px.color || px.color === this.bgColor || (wanted && !wanted.has(px.y))) return;
+        // (A pixel in a palette color keeps it.)
+        if (this.ownColors && OWN_PIXEL_COLOR.test(String(px.color))) return;
         const color = this.onColorForRow(px.y);
         if (px.color !== color) wrong.push({x: px.x, y: px.y, color});
       });
       if (wrong.length) this.editor.set(wrong, false);
     },
 
+    makeDrawingTools() {
+      this.pencil = new Pencil(this.toolColor);
+      this.fill = new Bucket(this.toolColor);
+      this.line = new Line(this.toolColor);
+      this.rectangle = new Rectangle(this.toolColor);
+      this.oval = new Oval(this.toolColor);
+      if (this.editor) this.editor.tool = (this.stamp || this.noDrawing) ? this.noTool : this.toolFor(this.toggledTool);
+    },
+    // A pixel's palette color as drawn (see ownColors).
+    ownColorDrawn(value) {
+      const colors = this.ownColors || [];
+      return `${String(colors[Number(value) - TITLE_PIXEL_PALETTE_BASE] || colors[0] || '#ffffff').toLowerCase()}ff`;
+    },
     // The color used for an "on" pixel on the given row.
     onColorForRow(y) {
       return (this.rowColors && this.rowColors[y]) || this.fgColor;
     },
     // The color a pixel's number is drawn in (indexColors), or the row's for a pixel that is on.
     colorOfValue(value, y) {
+      if (this.ownColors && Number(value) >= TITLE_PIXEL_PALETTE_BASE) return this.ownColorDrawn(value);
       if (!this.indexColors) return this.onColorForRow(y);
       return this.indexColors[Math.round(Number(value)) - 1] || this.indexColors[0];
     },
     // A pixel's number from the color it is drawn in: by the colors the canvas was last drawn with (the list can change before the canvas
     // is drawn again), 1 for any other color.
     valueOfColor(color) {
+      if (this.ownColors) {
+        // (By the colors the canvas was drawn with: the list can change before it is drawn again.)
+        const drawn = (this.drawnOwnColors || this.ownColors).map((css) => String(css).toLowerCase());
+        const n = OWN_PIXEL_COLOR.test(String(color)) ? drawn.indexOf(String(color).slice(0, 7).toLowerCase()) : -1;
+        return n < 0 ? 1 : TITLE_PIXEL_PALETTE_BASE + n;
+      }
       const colors = this.drawnIndexColors || this.indexColors;
       return (colors && colors.indexOf(color) + 1) || 1;
     },
@@ -1910,6 +1957,7 @@ export default {
       }));
       this.editor.set(editorPixels, logToHistory);
       this.drawnIndexColors = this.indexColors;
+      this.drawnOwnColors = this.ownColors;
     },
 
     // Ctrl+C: keeps the selected cells (lit or not) for a paste in any canvas (utils/pixel-clipboard.js), so a paste puts back exactly

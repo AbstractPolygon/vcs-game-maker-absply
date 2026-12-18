@@ -33,12 +33,15 @@
           :selected="paletteCardsSelected"
           :usable="paletteCardsUsable"
           :card-title="paletteCardTitle"
+          :band-selected="paletteBandCardsSelected"
+          :band-card-title="paletteBandCardTitle"
           :draw-colors="indexColors(activeTile)"
           :draw-value.sync="drawValue"
           :background="selectedBackground"
           :save-background="save"
           show-screen-color
           @select="handleSelectPalette"
+          @select-band="handleSelectBandPalette"
         />
       </template>
     </graphic-editor-toolbar>
@@ -435,7 +438,8 @@ import {CLOCK_ASPECT} from '../utils/pixel-aspect';
 import {FORMATS_7800, FORMAT_DESCRIPTIONS_7800, backgroundPalettes7800Of, cellColors7800Of, clampValue, formatsOfScreen, indexColors7800Of,
   palettes7800Of, palettesShownOf, palettesUsableOf, shownColor, shownCss, shownScreenColor7800Of, color7800ToCss} from '../utils/sprite-7800';
 import {MAX_MAP_HEIGHT_7800, MAX_MAP_WIDTH_7800, MAX_TILES_7800, emptyMap, ensureTiles7800, fitTilePixels,
-  mapRowsOf, newMapSize7800, resizeMap, scoreShown7800, screenTileRows, screenTilesAcrossOf, solidBlockTile, tileClocksOf, tileFormatOf, tileWidthOf} from '../utils/tiles-7800';
+  mapRowsOf, newMapSize7800, resizeMap, scoreShown7800, screenTileRows, screenTilesAcrossOf, solidBlockTile, tileClocksOf, tileFormatOf, tileWidthOf,
+  TILE_BAND_PALETTE_FIELDS_7800, tileBandPalette7800} from '../utils/tiles-7800';
 
 // The Tiles section's zoom steps (the 2600 tab's): below 100% the tiles are a sheet.
 const TILE_ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
@@ -487,10 +491,7 @@ export default defineComponent({
     const step = computed(() => FORMATS_7800[format.value].paletteStep);
     const paletteItems = computed(() => Array.from({length: 8 / step.value}, (_, i) => i * step.value)
         .map((palette) => ({value: palette, text: step.value > 1 ? `${palette} to ${palette + step.value - 1}` : String(palette)})));
-    const tilePalette = (tile) => {
-      const palette = Math.max(0, Math.min(7, Number(tile && tile.palette7800) || 0));
-      return palette - (palette % step.value);
-    };
+    const tilePalette = (tile) => tileBandPalette7800(tile, null, step.value);
 
     // On screen a tile is 8 color clocks wide, 4 in the formats of fewer pixels a byte (a clock is 1.82 times as wide as a line is tall:
     // utils/pixel-aspect.js) and a zone of lines tall; in the backgrounds a line is a CSS pixel at the zoom 1 (the toolbar's zoom,
@@ -518,7 +519,7 @@ export default defineComponent({
 
     // Drawing in the tiles: the number to draw with, its color in each tile; the tile being drawn in (for the toolbar).
     const drawValue = ref(1);
-    // (The tiles show the selected background's palettes, the colors its card sets over the project's: see shownPalettes.)
+    // (The tiles show a background's palettes, the colors its card sets over the project's: see shownPalettes.)
     const indexColors = (tile) => (tile ? indexColors7800Of(format.value, tilePalette(tile), shownPalettes.value) : []);
     const drawColor = (tile) => {
       const colors = indexColors(tile);
@@ -535,10 +536,11 @@ export default defineComponent({
     };
 
     // The tiles' pictures for the maps: what each pixel shows (utils/sprite-7800.js) in the palettes given, null where it is see-through.
-    const picturesIn = (palettesShown) => {
+    // (band: 'top' or 'bottom' for a status band's rows, the palette a tile has there.)
+    const picturesIn = (palettesShown, band = null) => {
       const pictures = {};
       tiles.value.forEach((tile) => {
-        const palette = tilePalette(tile);
+        const palette = tileBandPalette7800(tile, band, step.value);
         pictures[tile.id] = (tile.pixels || []).map((row) => row.map((_, x) => {
           const shown = shownColor(format.value, palette, row, x);
           return shown && shown.color ? shownCss(shown, palettesShown) : null;
@@ -562,10 +564,10 @@ export default defineComponent({
       backgrounds.value.forEach((background) => {
         const {top, bottom} = backgroundBands7800(config.value, background);
         const bands = [];
-        if (top.zones) bands.push({from: 0, to: Math.min(top.zones, rows) - 1, tileColors: picturesIn(top.palettes)});
+        if (top.zones) bands.push({from: 0, to: Math.min(top.zones, rows) - 1, tileColors: picturesIn(top.palettes, 'top')});
         const bottomFrom = screenTileRows(options.value) - bottom.zones;
         if (bottom.zones && bottomFrom < rows) {
-          bands.push({from: Math.max(bottomFrom, top.zones), to: rows - 1, tileColors: picturesIn(bottom.palettes)});
+          bands.push({from: Math.max(bottomFrom, top.zones), to: rows - 1, tileColors: picturesIn(bottom.palettes, 'bottom')});
         }
         byId[background.id] = bands.filter((band) => band.from <= band.to);
       });
@@ -668,7 +670,16 @@ export default defineComponent({
     // (The toolbar's palettes show the band palettes of the background selected last.)
     const selectedBackground = computed(() => (selectedMapIds.value.includes(selectedMapId.value) ?
       backgrounds.value.find((background) => background.id === selectedMapId.value) || null : null));
-    const shownPalettes = computed(() => backgroundPalettes7800Of(config.value, selectedBackground.value));
+    // The tiles are drawn in the colors of the background selected, else the one selected last, else the first: what its map and the
+    // game show them in. (Before, with no background selected, a tile clicked for one, they showed the project's colors, which a
+    // background that sets colors of the palettes does not: reported 2026-12-17.)
+    const lastBackgroundId = ref(null);
+    watch(selectedBackground, (background) => {
+      if (background) lastBackgroundId.value = background.id;
+    }, {immediate: true});
+    const tilesBackground = computed(() => selectedBackground.value ||
+      backgrounds.value.find((background) => background.id === lastBackgroundId.value) || backgrounds.value[0] || null);
+    const shownPalettes = computed(() => backgroundPalettes7800Of(config.value, tilesBackground.value));
     const {isCollapsed: isMapCollapsed, toggleCollapsed: toggleMapCollapsed, remapIds: remapCollapsedMapIds} =
       useCollapsedIds('background-7800');
     const renumbered = (idMap) => {
@@ -723,6 +734,24 @@ export default defineComponent({
     const paletteCardTitle = (palette) => (paletteCardsUsable.value.includes(palette) ?
       `Palette ${palette}: click to use it for the selected tiles` :
       `Palette ${palette}: a ${format.value} tile takes its colors from palette ${paletteCardsUsable.value.join(', ').replace(/, (\d)$/, ' or $1')} only`);
+    // The band rows' cards (a status band on): the palettes the tiles take in each band (utils/tiles-7800.js, their palette where they
+    // set none); a click gives the selected tiles that palette in the band, as a click above gives their palette.
+    const paletteBandCardsSelected = computed(() => {
+      const tile = paletteTiles()[0];
+      const selected = {};
+      BANDS_7800.forEach((band) => selected[band] = tile ? palettesShownOf(format.value, tileBandPalette7800(tile, band, step.value)) : []);
+      return selected;
+    });
+    const paletteBandCardTitle = (label, palette) => (paletteCardsUsable.value.includes(palette) ?
+      `${label}, palette ${palette}: click to use it for the selected tiles in this band (the band's colors of the palette)` :
+      `${label}, palette ${palette}: a ${format.value} tile takes its colors from palette ${paletteCardsUsable.value.join(', ').replace(/, (\d)$/, ' or $1')} only`);
+    const handleSelectBandPalette = (band, palette) => {
+      const targets = paletteTiles();
+      if (!targets.length) return;
+      const field = TILE_BAND_PALETTE_FIELDS_7800[band];
+      const value = palette - (palette % step.value);
+      change(targets.map((tile) => ({owner: tile, fields: [field]})), () => targets.forEach((tile) => Vue.set(tile, field, value)));
+    };
     const handleSelectPalette = (palette) => {
       const targets = paletteTiles();
       if (!targets.length) return;
@@ -945,7 +974,8 @@ export default defineComponent({
     return {
       measuredGraphicBytes, estimateBackgroundBytes7800, BACKGROUND_BYTES_ESTIMATE_TITLE_7800,
       paletteCardsSelected, paletteCardsUsable, paletteCardTitle, handleSelectPalette, testingId, buildInProgress, handleTestBackground,
-      bytes, tiles, backgrounds, format, formatItems, tileWidth, zoneHeight, paletteItems, tilePalette, zoom, tileAspect, tileBoxWidth, tileBoxHeight,
+      bytes, tiles, backgrounds, format, formatItems, tileWidth, zoneHeight, paletteItems, tilePalette, zoom,
+      paletteBandCardsSelected, paletteBandCardTitle, handleSelectBandPalette, tileAspect, tileBoxWidth, tileBoxHeight,
       mapCardWidth, cardColumns, tileZoom, tilesSheet, tileCardStyle, TILE_ZOOM_LEVELS, isTilesCollapsed, toggleTilesInPlace, tilesEntry: {id: 'tiles'},
       showPixelGrid, drawValue, indexColors, drawColor, cellColors, normalizer, activeTileId, activeEditor, activeTile, handleActivate,
       tilePictures, mapTilePictures, mapRowColors, screenCssOf, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,

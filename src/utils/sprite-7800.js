@@ -167,6 +167,14 @@ export const backgroundPalettes7800Of = (config, background) => palettes7800Of(c
   const set = backgroundPaletteColor7800(background, p, c);
   return set === null ? color : set;
 }));
+// The title screen's palettes (asked 2026-12-17: apart from the project's): it keeps all 24 colors (title.palettes7800), copied from the
+// project's when it has none or a color is taken away, so a later change on the Sprites or Playfield tab does not reach the title. The
+// colors to store, or null when the title has them all (App.vue fills them in on the second console).
+export const titlePalettes7800ToFill = (config, title) => {
+  if (!title || typeof title !== 'object') return null;
+  const complete = DEFAULT_PALETTES_7800.every((colors, p) => colors.every((_, c) => backgroundPaletteColor7800(title, p, c) !== null));
+  return complete ? null : backgroundPalettes7800Of(config, title);
+};
 
 // A background's screen color, set on the Playfield tab with its card selected (background.screenColor7800), or null when it shows the
 // project's (above). The build puts it in when a Playfield block chooses the background (generators/b7800/background.js).

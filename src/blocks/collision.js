@@ -3,22 +3,24 @@ import * as Blockly from 'blockly/core';
 import {PLAYER_ICON, MISSILE_ICON, BALL_ICON, PLAYFIELD_ICON} from './icon';
 import {useConfigurationStorage} from '../hooks/project';
 import {playerCount} from '../utils/pxe';
+import {projectSpriteWord} from '../utils/console';
 
-const options = [
-  [PLAYER_ICON + ' Player 0', 'player0'],
-  [PLAYER_ICON + ' Player 1', 'player1'],
+// (Player 0 and 1: Sprite 0 and 1 on a 7800 project, utils/console.js spriteWordOf.)
+const spriteOption = (n, value) => [`${PLAYER_ICON} ${projectSpriteWord()} ${n}`, value];
+const objectOptions = [
   [MISSILE_ICON + ' Missile 0', 'missile0'],
   [MISSILE_ICON + ' Missile 1', 'missile1'],
   [BALL_ICON + ' Ball', 'ball'],
   [PLAYFIELD_ICON + ' Playfield', 'playfield'],
 ];
+const options = () => [spriteOption(0, 'player0'), spriteOption(1, 'player1'), ...objectOptions];
 
 // The DPC+ kernel's extra sprites (Player 2 to 9, and 10 to 16 on PXE) are offered too.
 const collisionOptions = function() {
   const count = playerCount(((useConfigurationStorage() || {}).value || {}));
-  if (count <= 2) return options;
-  const extra = Array.from({length: count - 2}, (_, i) => [PLAYER_ICON + ' Player ' + (i + 2), 'player' + (i + 2)]);
-  return [...options.slice(0, 2), ...extra, [PLAYER_ICON + ' Pool sprite', 'playerpool'], [PLAYER_ICON + ' Any pool sprite', 'playerpoolany'], [PLAYER_ICON + ' All pool sprites', 'playerpoolall'], ...options.slice(2)];
+  if (count <= 2) return options();
+  const extra = Array.from({length: count - 2}, (_, i) => spriteOption(i + 2, 'player' + (i + 2)));
+  return [...options().slice(0, 2), ...extra, [PLAYER_ICON + ' Pool sprite', 'playerpool'], [PLAYER_ICON + ' Any pool sprite', 'playerpoolany'], [PLAYER_ICON + ' All pool sprites', 'playerpoolall'], ...objectOptions];
 };
 
 // The part of a sprite the playfield box test looks at: all of it, or only its bottom 8 lines (as wide as the sprite, double and quad wide included).
@@ -41,7 +43,7 @@ Blockly.defineBlocksWithJsonArray([
       {
         'type': 'field_dropdown',
         'name': 'VAR0',
-        'options': () => [anySpriteOption, playerSpritesOption, ...collisionOptions()],
+        'options': () => [anySpriteOption, playerSpritesOption(), ...collisionOptions()],
       },
       {
         'type': 'field_dropdown',
@@ -65,14 +67,14 @@ Blockly.defineBlocksWithJsonArray([
 const collisionWhenOptions = () => collisionOptions().filter((option) => !/pool/.test(option[1]));
 // The first object of the Collided and When ... collide blocks can be any sprite (see generators/bbasic/collision-names.js).
 const anySpriteOption = [PLAYER_ICON + ' Any sprite', 'any'];
-// And only the players (not the missiles or the ball).
-const playerSpritesOption = [PLAYER_ICON + ' Player sprites', 'anyplayer'];
+// And only the players (not the missiles or the ball): on a 7800 project the numbered sprites.
+const playerSpritesOption = () => [PLAYER_ICON + (projectSpriteWord() === 'Sprite' ? ' Numbered sprites' : ' Player sprites'), 'anyplayer'];
 Blockly.defineBlocksWithJsonArray([
   {
     'type': 'collision_when',
     'message0': 'When %1 and %2 collide %3 use box %4',
     'args0': [
-      {'type': 'field_dropdown', 'name': 'VAR0', 'options': () => [anySpriteOption, playerSpritesOption, ...collisionWhenOptions()]},
+      {'type': 'field_dropdown', 'name': 'VAR0', 'options': () => [anySpriteOption, playerSpritesOption(), ...collisionWhenOptions()]},
       {'type': 'field_dropdown', 'name': 'VAR1', 'options': () => collisionWhenOptions().slice(1).concat(collisionWhenOptions().slice(0, 1))},
       {'type': 'field_checkbox', 'name': 'BOX', 'checked': false},
       {'type': 'field_dropdown', 'name': 'BOXMODE', 'options': BOX_MODE_OPTIONS},
@@ -94,7 +96,7 @@ const jumpSpriteOptions = function() {
 
 const playerOptions = function() {
   const count = playerCount(((useConfigurationStorage() || {}).value || {}));
-  return [...Array.from({length: count}, (_, i) => [PLAYER_ICON + ' Player ' + i, String(i)]), ...(count > 2 ? [[PLAYER_ICON + ' Pool sprite', 'pool'], [PLAYER_ICON + ' All pool sprites', 'poolall']] : [])];
+  return [...Array.from({length: count}, (_, i) => spriteOption(i, String(i))), ...(count > 2 ? [[PLAYER_ICON + ' Pool sprite', 'pool'], [PLAYER_ICON + ' All pool sprites', 'poolall']] : [])];
 };
 
 // Undo last move: place it ahead of the blocks that move the player in an event. It saves where the player is; once the blocks have run

@@ -189,7 +189,8 @@ export default (Blockly, B) => {
     }), (done) => titleSkip(done));
     // (_bandzones: the bottom interrupt's zone of _bandk, or the whole screen's end while the bands are off; adjustvisible when it differs
     // from the one in. The top one stays on zone 0.)
-    const zones = ['@_bandzones', 'asm', `lda ${off.byte}`, `and #${off.mask}`, 'beq _bandzones1', `ldy #${end}`, 'jmp _bandzones2',
+    // (7800basic's DLL on the screen first, the one adjustvisible changes: see the smooth scrolling in b7800/background.js.)
+    const zones = ['@_bandzones', 'asm', ...this.fineScrollOffAsm(), `lda ${off.byte}`, `and #${off.mask}`, 'beq _bandzones1', `ldy #${end}`, 'jmp _bandzones2',
       '@_bandzones1', `ldx ${v('_bandk')}`, 'ldy _bandbz,x', '@_bandzones2', `cpy ${v('_bandvb')}`, 'beq _bandzones3', `sty ${v('_bandvb')}`,
       'sty temp2', 'lda #0', 'sta temp1', 'jsr adjustvisible', '@_bandzones3', 'rts', '@USED_ADJUSTVISIBLE = 1', 'end'];
     const maxId = Math.max(0, ...byId.keys());

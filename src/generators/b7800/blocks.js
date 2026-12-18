@@ -621,11 +621,13 @@ export default (Blockly, B) => {
     B.direction8.add(joy);
     return [B.devVar(`_${joy}dir8`), B.ORDER_ATOMIC];
   };
+  // (BUTTON 2: Fire 2, the second button, joy0fire0; the patterns of each button are kept apart, under joy0 and joy0b2.)
   forBlock['input_joystick_fire_pattern'] = function(block) {
-    const joy = joystickOf(block);
+    const second = block.getFieldValue('BUTTON') === '2';
+    const joy = `${joystickOf(block)}${second ? 'b2' : ''}`;
     const mode = block.getFieldValue('MODE');
     const frames = Math.max(1, Math.min(255, Math.round(Number(block.getFieldValue('FRAMES')) || 20)));
-    B.firePatterns.set(joy, true);
+    B.firePatterns.set(joy, `${joystickOf(block)}${second ? 'fire0' : 'fire'}`);
     const held = B.devVar(`_${joy}held`);
     if (mode === 'RELEASED') return [B.flagBit('fire', `${joy}_released`), B.ORDER_ATOMIC];
     if (mode === 'HOLD') return [`${held} >= ${frames}`, B.ORDER_RELATIONAL];

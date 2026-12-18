@@ -28,6 +28,15 @@
             persistent-hint
             class="title-palettes-7800-field"
           />
+          <!-- (Asked 2026-12-17: a pixel can be in a color of the graphic's palettes, 12 a graphic.) -->
+          <v-select
+            v-model="pixelDrawOwn7800"
+            :items="PIXEL_DRAW_ITEMS_7800"
+            label="Draw pixels in"
+            hint="Their row's color, or the color picked in the Draw row of the Palettes above (the Eyedropper picks a pixel's). A graphic takes 12 colors of four palettes; a page 24 when its graphics take both groups."
+            persistent-hint
+            class="title-palettes-7800-field"
+          />
         </div>
         <graphic-editor-toolbar class="tight-under-intro" :active-editor="effectiveFrameEditor" :card-columns.sync="cardColumns" card-columns-what="title pages" @height-hotkey="handleSetHeightHotkey">
           <template v-slot:zoom>
@@ -187,7 +196,23 @@
             </v-btn>
           </template>
           <template v-slot:below-tools>
-            <quick-color-palette v-model="selectedQuickColor" :active-editor="effectiveFrameEditor" />
+            <quick-color-palette v-if="!console7800" v-model="selectedQuickColor" :active-editor="effectiveFrameEditor" />
+            <!-- (The second console: the title screen's palettes, the colors its graphics are drawn in, asked 2026-12-17; a click on a card
+                 gives the selected graphic that group of four.) -->
+            <palettes-7800
+              v-else
+              collapse-name="title-7800-palettes"
+              :selected="titlePaletteCardsSelected"
+              :card-title="titlePaletteCardTitle"
+              :draw-colors="titleDrawColors"
+              :draw-value.sync="titleDrawValue"
+              :color-owner="state"
+              color-owner-name="the title screen"
+              :save-background="handleChildChange"
+              :show-bands="false"
+              @select="handleSelectTitlePalette"
+              @update:drawValue="() => { pixelDrawOwn7800 = true; }"
+            />
           </template>
         </graphic-editor-toolbar>
 
@@ -664,6 +689,16 @@
                                 Plays back automatically (each frame's Duration is in real frame ticks,
                                 same as a Player sprite animation) - no trigger block needed.
                               </p>
+                              <v-select
+                                v-if="console7800"
+                                :value="card.paletteGroup7800 === 0 || card.paletteGroup7800 === 4 ? card.paletteGroup7800 : null"
+                                :items="CARD_PALETTE_ITEMS_7800"
+                                label="Palettes"
+                                title="The four palettes this graphic's colors go in: its 12 colors. Two graphics of a page in different groups give it 24."
+                                hide-details
+                                class="title-palettes-7800-field titlescreen-card-palettes-7800"
+                                @change="(value) => handleSetCardPaletteGroup(card, value)"
+                              />
                               <v-checkbox
                                 v-if="card.type === '48x2'"
                                 v-model="card.twoTone"
@@ -729,6 +764,9 @@
                                       :cellColors="card.twoTone && !ballModeOn(screen, card) ? twoToneCellColors(card, frame) : ballCellColors(screen, card, frame)"
                                       :cellColorsCover="ballModeOn(screen, card) || !!card.twoTone"
                                       :normalizePixels="ballModeOn(screen, card) ? drawnBallOf(frame) : null"
+                                      :ownColors="console7800 && !ballModeOn(screen, card) ? ownColorsOf(card) : null"
+                                      :ownDrawValue="console7800 && pixelDrawOwn7800 && !ballModeOn(screen, card) ? titleDrawValue + 1 : null"
+                                      @pick-value="handlePickTitleValue"
                                       :showClearButton="true"
                                       :showGrid="showPixelGrid"
                                       :windowRows="windowPreviewShown(screen, card) ? (Number(card.scrollWindow) || 0) : 0"
@@ -977,6 +1015,8 @@ import PixelEditor from '../components/PixelEditor.vue';
 import PixelGridToggle from '../components/PixelGridToggle.vue';
 import PlayfieldColorStrip from '../components/PlayfieldColorStrip.vue';
 import QuickColorPalette from '../components/QuickColorPalette.vue';
+import Palettes7800 from '../components/Palettes7800.vue';
+import {backgroundPalettes7800Of, indexColors7800Of, palettesShownOf} from '../utils/sprite-7800';
 import {useCollapsedIds} from '../hooks/collapse';
 import {recordCardDeletion} from '../hooks/card-delete-undo';
 import {useDragReorder} from '../hooks/drag-reorder';
@@ -1030,7 +1070,7 @@ const copiedFrameRowColors = ref(null);
 export default defineComponent({
   name: 'TitleScreenEditor',
   components: {ColorSwatchPicker, ConfirmDeleteMenu, EditorZoom, FrameSelectMark, GraphicBytes, GraphicEditorToolbar, PixelEditor,
-    PixelGridToggle, PlayfieldColorStrip, QuickColorPalette},
+    Palettes7800, PixelGridToggle, PlayfieldColorStrip, QuickColorPalette},
   setup() {
     const instance = getCurrentInstance();
     const titleScreenStorage = useTitleScreenStorage();
@@ -1039,6 +1079,34 @@ export default defineComponent({
     const console7800 = computed(() => is7800(titleConfigStorage.value));
     const titlePalettes7800 = configSetting(titleConfigStorage, 'titlePalettes7800', DEFAULTS_7800.titlePalettes7800);
     const TITLE_PALETTE_ITEMS_7800 = [{value: 0, text: 'Palettes 0 to 3'}, {value: 4, text: 'Palettes 4 to 7'}];
+    // A pixel drawn in its row's color or in a color of its graphic's palettes (utils/pixels.js titlePixelPaletteOf: the Draw row's,
+    // titleDrawValue 1 to 12), and a graphic's palette group (paletteGroup7800: none for the Title palettes setting); the title screen's
+    // palette colors (its palettes7800, each null for the project's): generators/b7800/titlescreen.js.
+    const pixelDrawOwn7800 = ref(false);
+    const PIXEL_DRAW_ITEMS_7800 = [{value: false, text: 'Their row\'s color'}, {value: true, text: 'The Draw color of the Palettes'}];
+    const titleDrawValue = ref(1);
+    const titleGroupOf = (card) => (card && (card.paletteGroup7800 === 0 || card.paletteGroup7800 === 4) ? card.paletteGroup7800 :
+      (Number(titlePalettes7800.value) === 0 ? 0 : 4));
+    const titlePalettesShown = computed(() => backgroundPalettes7800Of(titleConfigStorage.value, titleScreenStorage.value));
+    const ownColorsOf = (card) => indexColors7800Of('160B', titleGroupOf(card), titlePalettesShown.value);
+    const titleDrawColors = computed(() => ownColorsOf(selectedGraphicCard.value));
+    const titlePaletteCardsSelected = computed(() => palettesShownOf('160B', titleGroupOf(selectedGraphicCard.value)));
+    const titlePaletteCardTitle = (palette) => `Palette ${palette}: click to give the selected graphic palettes ${palette < 4 ? '0 to 3' : '4 to 7'}`;
+    const handleSelectTitlePalette = (palette) => {
+      if (selectedGraphicCard.value) handleSetCardPaletteGroup(selectedGraphicCard.value, palette < 4 ? 0 : 4);
+    };
+    const handlePickTitleValue = (value) => {
+      titleDrawValue.value = Number(value) - 1;
+      pixelDrawOwn7800.value = true;
+    };
+    const CARD_PALETTE_ITEMS_7800 = [{value: null, text: 'Title palettes (above)'}, ...TITLE_PALETTE_ITEMS_7800];
+    const handleSetCardPaletteGroup = (card, value) => {
+      recordFieldsChange([{owner: card, fields: ['paletteGroup7800']}], () => {
+        if (value === 0 || value === 4) instance.proxy.$set(card, 'paletteGroup7800', value);
+        else instance.proxy.$delete(card, 'paletteGroup7800');
+      }, {afterChange: handleChildChange});
+      handleChildChange();
+    };
     // The ROM bytes beside each graphic's ID (see utils/graphic-bytes.js): its data as the build keeps it, the cards counted in build order, so
     // what a graphic shares with an earlier one (a picture, a row color list, a ball loop) is counted with that one, as the build measures it. A
     // card the build leaves out (hidden) is counted alone.
@@ -2615,7 +2683,9 @@ export default defineComponent({
     };
 
     return {
-      console7800, titlePalettes7800, TITLE_PALETTE_ITEMS_7800,
+      console7800, titlePalettes7800, TITLE_PALETTE_ITEMS_7800, pixelDrawOwn7800, PIXEL_DRAW_ITEMS_7800, CARD_PALETTE_ITEMS_7800,
+      handleSetCardPaletteGroup, titleDrawValue, ownColorsOf, titleDrawColors, titlePaletteCardsSelected, titlePaletteCardTitle,
+      handleSelectTitlePalette, handlePickTitleValue,
       measuredGraphicBytes, titleCardBytesEstimate, titleTotalLabel,
       state, cardColumns, handleChildChange, handleFrameDurationChange,
       quickColorPalette, selectedQuickColor,

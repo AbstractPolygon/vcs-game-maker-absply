@@ -16,7 +16,7 @@
 // block or a data table at column 0, and every other line gets a space in front (normalize).
 import Blockly from 'blockly/core';
 import {useConfigurationStorage} from '../hooks/project';
-import {lastBank7800, options7800Of} from '../hooks/rom-7800';
+import {CART_RAM_END_7800, CART_RAM_START_7800, hasCartRam7800, lastBank7800, lastBankBlocks7800, options7800Of} from '../hooks/rom-7800';
 import {RESERVED_NAMES_7800} from './b7800/reserved-names';
 import {SCREEN_COLOR_EMPTY_PROJECT_7800, palettes7800Of, screenColor7800Of} from '../utils/sprite-7800';
 import installBlocks, {KEYPAD_KEYS} from './b7800/blocks';
@@ -60,7 +60,8 @@ Object.assign(B7800, {
   ORDER_NONE: 99,
 });
 
-// The bytes the variables go in, in order: a to z, var0 to var99 (7800basic gives a game these 126), then the RAM from $2200 to $27FF.
+// The bytes the variables go in, in order: a to z, var0 to var99 (7800basic gives a game these 126), then the RAM from $2200 to $27FF,
+// then, with a ROM size that has RAM on the cartridge, $4000 to $7FFF.
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
 // The graphics lines in their blocks (a newblock line starts the next one), the blocks without a graphic left out (a newblock at the
 // start of a bank would leave one empty: a whole block of the bank lost).
@@ -133,6 +134,9 @@ B7800.init = function(workspace) {
   this.keypadIds = new Set();
   this.keypadsUsed = new Set();
   this.lists = new Map();
+  // The bytes at the start of the cartridge's RAM ($4000) a part of the program dimmed itself (the map kept in RAM: b7800/background.js);
+  // the variables that go to the cartridge's RAM come after them (see variableDims).
+  this.cartRamReserved = 0;
   this.repeatDepth = 0;
   this.repeatDepthMax = 0;
   // The sprites the blocks name (Player 0 and up), the animation tables they read, and the graphics (see b7800/sprites.js).
@@ -409,13 +413,14 @@ B7800.commonGameLogic = function() {
     const skip = this.newLabel('edge');
     lines.push(`${just} = 0`, `if !${name} then ${last} = 0 : goto ${skip}`, `if !${last} then ${just} = 1`, `${last} = 1`, `@${skip}`);
   });
-  // The Fire button's patterns, a joystick at a time: the frames it has been held (up to 255), and released this frame.
-  this.firePatterns.forEach((uses, joy) => {
+  // The Fire button's patterns, a joystick's button at a time (test: joy0fire, or joy0fire0 for Fire 2): the frames it has been held (up
+  // to 255), and released this frame.
+  this.firePatterns.forEach((test, joy) => {
     const held = this.devVar(`_${joy}held`);
     const released = this.flagBit('fire', `${joy}_released`);
     const down = this.newLabel('fire');
     const done = this.newLabel('fire');
-    lines.push(`${released} = 0`, `if ${joy}fire then goto ${down}`, `if ${held} then ${released} = 1`, `${held} = 0`, `goto ${done}`,
+    lines.push(`${released} = 0`, `if ${test} then goto ${down}`, `if ${held} then ${released} = 1`, `${held} = 0`, `goto ${done}`,
         `@${down}`, `if ${held} < 255 then ${held} = ${held} + 1`, `@${done}`);
   });
   // Double-tapped: each block's window counts down from its frames after a release; a release while it is open is the double tap.
@@ -457,7 +462,8 @@ B7800.eventCode = function(eventName) {
   return (this.gameEvents[eventName] || []).filter((code) => code.trim()).join('\n');
 };
 
-// The dim lines: every variable a byte (or its run of bytes), a to z first, then var0 to var99, then the RAM from $2200. Throws when
+// The dim lines: every variable a byte (or its run of bytes), a to z first, then var0 to var99, then the RAM from $2200, then (a ROM
+// size with RAM on the cartridge) the cartridge's RAM from $4000: what fits in the console's RAM stays there, as without it. Throws when
 // they do not fit.
 B7800.variableDims = function(userNames) {
   const singles = [];
@@ -467,12 +473,25 @@ B7800.variableDims = function(userNames) {
   const dims = [];
   const slots = [...LETTERS, ...VAR_SLOTS];
   let extra = EXTRA_RAM_START;
+  const cartRam = hasCartRam7800(this.options && this.options.romSize);
+  let cart = CART_RAM_START_7800 + (cartRam ? this.cartRamReserved : 0);
   // (Where each variable went, for the variable lists of the ROM space panel: see variableUsage below.)
   const users = new Set(userNames);
-  const placed = {letter: [], varSlot: [], extraRam: []};
+  const placed = {letter: [], varSlot: [], extraRam: [], cartRam: []};
   const place = (list, slot, name, bytes = 1) => {
     dims.push(`dim ${name} = ${slot}`);
     placed[list].push({slot, name: bytes > 1 ? `${name} (${bytes} bytes)` : name, isUserVariable: users.has(name)});
+  };
+  // (A byte or a run in the console's RAM from $2200 while it fits, else in the cartridge's when it has some; past both, counted on
+  // in the console's, for the error below.)
+  const placeRun = (name, bytes) => {
+    if (cartRam && extra + bytes - 1 > EXTRA_RAM_END && cart + bytes - 1 <= CART_RAM_END_7800) {
+      place('cartRam', hex4(cart), name, bytes);
+      cart += bytes;
+      return;
+    }
+    place('extraRam', hex4(extra), name, bytes);
+    extra += bytes;
   };
   singles.forEach(({name}) => {
     if (slots.length) {
@@ -480,27 +499,26 @@ B7800.variableDims = function(userNames) {
       place(LETTERS.includes(slot) ? 'letter' : 'varSlot', slot, name);
       return;
     }
-    place('extraRam', hex4(extra), name);
-    extra += 1;
+    placeRun(name, 1);
   });
-  runs.forEach(({name, bytes}) => {
-    place('extraRam', hex4(extra), name, bytes);
-    extra += bytes;
-  });
+  runs.forEach(({name, bytes}) => placeRun(name, bytes));
   this.variableUsage = {
     console7800: true,
     letters: {used: placed.letter.length, available: LETTERS.length},
     varSlots: {used: placed.varSlot.length, available: VAR_SLOTS.length},
     extraRam: {used: extra - EXTRA_RAM_START, available: EXTRA_RAM_END + 1 - EXTRA_RAM_START},
+    cartRam: {used: cart - CART_RAM_START_7800, available: cartRam ? CART_RAM_END_7800 + 1 - CART_RAM_START_7800 : 0},
     superchip: {used: 0, available: 0},
     superchipRw: {used: 0, available: 0},
     dpcPlus: {used: 0, available: 0},
     letterAssignments: placed.letter,
     varSlotAssignments: placed.varSlot,
     extraRamAssignments: placed.extraRam,
+    cartRamAssignments: placed.cartRam,
   };
   if (extra - 1 > EXTRA_RAM_END) {
-    throw new Error(`Too many variables for the Atari 7800: ${extra - EXTRA_RAM_START} bytes past var99, and the RAM from $2200 has 1536.`);
+    throw new Error(`Too many variables for the Atari 7800: ${extra - EXTRA_RAM_START} bytes past var99, and the RAM from $2200 has 1536` +
+      (cartRam ? ' (the cartridge\'s 16K of RAM from $4000 is full too).' : '. A ROM size that ends in RAM (Options tab) adds 16K more.'));
   }
   return dims;
 };
@@ -583,8 +601,10 @@ B7800.finish = function(code) {
   // banks the blocks are all in place, before the program.
   const lastBank = lastBank7800(options.romSize);
   const blocks = graphicBlocks(graphics);
-  const blocksInLastBank = lastBank ? Math.max(1, Math.floor(16384 / (options.zoneHeight * 512))) : blocks.length;
+  // (See lastBankBlocks7800: it was 16K over a block's bytes, 4 with 8-line zones, and the fourth went below the bank.)
+  const blocksInLastBank = lastBank ? lastBankBlocks7800(options.zoneHeight) : blocks.length;
   const lastBankGraphics = blocks.slice(0, blocksInLastBank).flatMap((block, i) => [...(i ? ['newblock'] : []), ...block]);
+  const lastBankFull = lastBankCode.length > 0 && blocks.length >= blocksInLastBank;
   // (No newblock before bank 1's first: 7800basic would count an empty block at $8000, where the program is.)
   const bank1Graphics = blocks.slice(blocksInLastBank).flatMap((block, i) => [...(i ? ['newblock'] : []), ...block]);
   const program = [
@@ -596,6 +616,9 @@ B7800.finish = function(code) {
     ...(sound && sound.options ? sound.options : []),
     // (The tiles and the score's digits are characters 2 bytes wide, unless Double-wide tiles is off: before displaymode, which reads it.)
     ...(chars && this.options.charBytes === 2 ? ['set doublewide on'] : []),
+    // (The Options tab's Pause button and Zone protection, see hooks/rom-7800.js.)
+    ...(options.pausesGame ? [] : ['set pauseroutine off']),
+    ...(options.zoneProtection ? ['set zoneprotection on'] : []),
     `displaymode ${options.displayMode}`,
     '',
     ...dims,
@@ -661,10 +684,13 @@ B7800.finish = function(code) {
     '',
     ...tables,
     '',
-    // (The title's pages in separate banks after bank 1; the code that must be in the last bank in the DMA hole after its first
-    // block of graphics, its main area being the graphics'.)
-    ...(lastBank ? [...bank1Graphics, ...(title ? title.banks : []), '', `bank ${lastBank}`, ...lastBankGraphics,
-      ...(lastBankCode.length && lastBankGraphics.length ? ['dmahole 0 noflow'] : []), ...lastBankCode, ''] : []),
+    // (The title's pages in separate banks after bank 1; the code that must be in the last bank: 7800basic puts the last bank's blocks
+    // of graphics at its top, so with fewer than it holds the code goes in the main area below them, and with all of them, which leave
+    // no main area, in the DMA hole after the first. One block at the top has no hole after it that 7800basic fills: the code there
+    // was left out, "Unknown Mnemonic 'jsr _ttshow'".)
+    ...(lastBank ? [...bank1Graphics, ...(title ? title.banks : []), '', `bank ${lastBank}`,
+      ...(lastBankFull ? [] : lastBankCode), ...lastBankGraphics,
+      ...(lastBankFull ? ['dmahole 0 noflow', ...lastBankCode] : []), ''] : []),
   ].join('\n');
   return normalize(this.resolveObjectSlots(program)) + '\n';
 };

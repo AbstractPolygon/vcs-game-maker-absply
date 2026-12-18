@@ -17,15 +17,28 @@
 // tiles-7800.js; the x below count clocks.)
 //
 // Runtime: _bgcur the background shown (its id, 0 none), _bgw and _bgh its size in tiles, _bgbl and _bgbh where its cells are, _bgsxl
-// and _bgsxh the view's x in pixels, _bgsy its top row, _bgpfine the pixels into its first tile it was drawn with, and the bit "dirty"
-// (draw it again).
+// and _bgsxh the view's x in pixels, _bgsy its top row, _bgfy the lines the view is down into that row (smooth scrolling up and down),
+// _bgpfine the pixels into its first tile it was drawn with, and the bit "dirty" (draw it again).
+//
+// Smooth scrolling up and down (asked 2026-12-17, the blank strip way): 7800basic 0.41 has no vertical scroll (its VSCROLL code is
+// unfinished), and a row of characters cannot show only its top lines (the character base is one for the whole screen), so the rows
+// keep to the zones and the zones move: while the view is _bgfy lines into a row, the display list list (DLL) shown is a copy of
+// 7800basic's (_bgdll) in which the scrolling area's first zone shows only its last lines (its offset less _bgfy) and an entry of _bgfy
+// blank lines follows the area's last zone, so the zones under the area stay where they were and the bottom of the area is a blank
+// strip of _bgfy lines. The scrolling area is the zones between the status bands (b7800/bands.js; the bands stay where they are, their
+// rows scroll a row at a time) and above the score. The copy is made in the time between frames and MARIA is pointed at it (DPPH and
+// DPPL, read at the start of a frame, as 7800basic's double buffering flips), so 7800basic's DLL is never changed and its
+// adjustvisible (the bands' bottom interrupt) works on it as before (_bgfyoff points MARIA back at it first). The sprites in the area
+// are plotted _bgfys lines lower (b7800/sprites.js), so they stay where they are on the screen, and the tests of the solid tiles and
+// the Playfield pixel blocks count the lines.
 import Blockly from 'blockly/core';
 import {useBackgroundsStorage, useConfigurationStorage} from '../../hooks/project';
+import {hasCartRam7800} from '../../hooks/rom-7800';
 import {processBackgroundStorageDefaults} from '../../blocks/background';
 import {encodeIndexedPng} from '../../utils/png-indexed';
 import {FORMATS_7800, backgroundPaletteColor7800, backgroundScreenColor7800Of, clampValue, incgraphicColors, palettes7800Of,
   pngIndexOf} from '../../utils/sprite-7800';
-import {ensureTiles7800, mapRowsOf, scoreShown7800, screenTilesAcrossOf, tileClocksOf, tileFormatOf, tileWidthOf}
+import {ensureTiles7800, mapRowsOf, scoreShown7800, screenTilesAcrossOf, tileBandPalette7800, tileClocksOf, tileFormatOf, tileWidthOf}
 from '../../utils/tiles-7800';
 
 // (The PNG's colors only have to differ: incgraphic reads the index.)
@@ -70,7 +83,9 @@ export default (BlocklyArg, B) => {
       tiles,
       // (A tile's character: its number times a character's bytes, the empty tile being 0.)
       charOf: (id) => (indexOfId.has(id) ? bytes * (indexOfId.get(id) + 1) : 0),
-      palettes: tiles.map((tile) => tile.palette7800 - (tile.palette7800 % step)),
+      palettes: tiles.map((tile) => tileBandPalette7800(tile, null, step)),
+      // (Each tile's palette in the zones of the top and of the bottom status band: its palette unless it sets one for the band.)
+      bandPalettes: {top: tiles.map((tile) => tileBandPalette7800(tile, 'top', step)), bottom: tiles.map((tile) => tileBandPalette7800(tile, 'bottom', step))},
       backgrounds: copy.backgrounds,
       rows: mapRowsOf(this.options, scoreShown7800(config)),
     };
@@ -197,8 +212,8 @@ export default (BlocklyArg, B) => {
     return [backgroundFaded() ? `${B.devVar('_palcol', 25)}[24]` : 'BACKGRND', B.ORDER_ATOMIC];
   };
 
-  // Scrolling: Left moves the picture left (the view right, a pixel), Up moves it up (the view down, a row); 2x two rows. The view stops
-  // at the map's edges; reaching one sets its edge bit (background_scroll_edge_reached).
+  // Scrolling: Left moves the picture left (the view right, a pixel), Up moves it up (the view down, a line); 2x two lines. The view
+  // stops at the map's edges; reaching one sets its edge bit (background_scroll_edge_reached).
   forBlock['background_scroll'] = function(block) {
     use({scroll: true});
     const steps = {up: ['_bgdown', 1], down: ['_bgup', 1], upup: ['_bgdown', 2], downdown: ['_bgup', 2], left: ['_bgright', 1],
@@ -232,16 +247,16 @@ export default (BlocklyArg, B) => {
   };
   forBlock['background_scroll_reset'] = function() {
     use();
-    return [`${v('_bgsxl')} = 0`, `${v('_bgsxh')} = 0`, `${v('_bgsy')} = 0`, `${bit('dirty')} = 1`].join('\n') + '\n';
+    return [`${v('_bgsxl')} = 0`, `${v('_bgsxh')} = 0`, `${v('_bgsy')} = 0`, `${v('_bgfy')} = 0`, `${bit('dirty')} = 1`].join('\n') + '\n';
   };
 
-  // A tile's column or row as a sprite's x or y on the screen (where the view is now), and back.
+  // A tile's column or row as a sprite's x or y on the screen (where the view is now, its lines into its top row too), and back.
   forBlock['background_pixel_to_sprite'] = function(block) {
     use();
     const coord = value(block, 'COORD') || '0';
     const result = B.preambleResult();
     if (block.getFieldValue('AXIS') === 'Y') {
-      return [[`${result} = (${coord} - ${v('_bgsy')}) * ${B.options.zoneHeight}`, result].join('\n'), B.ORDER_ATOMIC];
+      return [[`${result} = (${coord} - ${v('_bgsy')}) * ${B.options.zoneHeight} - ${v('_bgfy')}`, result].join('\n'), B.ORDER_ATOMIC];
     }
     const t = v('_bgt');
     const {clocks, shift} = B.backgroundData();
@@ -254,7 +269,7 @@ export default (BlocklyArg, B) => {
     const coord = value(block, 'COORD') || '0';
     const result = B.preambleResult();
     if (block.getFieldValue('AXIS') === 'Y') {
-      return [[`${result} = ${coord} / ${B.options.zoneHeight} + ${v('_bgsy')}`, result].join('\n'), B.ORDER_ATOMIC];
+      return [[`${result} = (${coord} + ${v('_bgfy')}) / ${B.options.zoneHeight} + ${v('_bgsy')}`, result].join('\n'), B.ORDER_ATOMIC];
     }
     return [[`${result} = ${coord}`, 'asm', `lda ${result}`, 'clc', `adc ${v('_bgsxl')}`, `sta ${result}`, `lda ${v('_bgsxh')}`, 'adc #0',
       ...times(B.backgroundData().shift, ['lsr', `ror ${result}`]), 'end', result].join('\n'), B.ORDER_ATOMIC];
@@ -331,6 +346,22 @@ export default (BlocklyArg, B) => {
     return this.colorFxUsed ? `${this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24)}+${p * 3 + c}` : this.devVar(`_bgpc${p}${c + 1}`);
   };
 
+  // Whether the view scrolls up and down a line at a time (see the top of this file): once a block scrolls the background.
+  B.fineScrollUsed = function() {
+    return !!(this.bg.used && this.bg.scroll);
+  };
+  // The assembly lines that put 7800basic's DLL back on the screen (before adjustvisible changes it, and for the title screen).
+  B.fineScrollOffAsm = function() {
+    return this.fineScrollUsed() ? ['jsr _bgfyoff'] : [];
+  };
+  // A solid row's top (plusOne: its bottom) as a sprite's y on the screen, in A: _sbrow (see _bgsolid) times a zone's lines, less the lines
+  // the view is into its top row; 0 when that is above the screen.
+  B.solidRowYAsm = function(plusOne = false) {
+    const label = this.newLabel('fyrow');
+    return [`lda ${v('_sbrow')}`, ...(plusOne ? ['clc', 'adc #1'] : []), ...Array(Math.log2(this.options.zoneHeight)).fill('asl'),
+      ...(this.fineScrollUsed() ? ['sec', `sbc ${v('_bgfy')}`, `bcs ${label}`, 'lda #0', `@${label}`] : [])];
+  };
+
   // The program's background parts: {subroutines, asmTables, dims, setup}; null when no block uses a background. (The tiles' graphic is
   // characterGraphics'.)
   B.backgroundProgram = function() {
@@ -350,17 +381,40 @@ export default (BlocklyArg, B) => {
     // (The run list, and its end terminator's two bytes; _bgbo the place of the next run in it.)
     const runList = this.devVar('_bgruns', RUN_LIST_RUNS * 5 + 2);
     const dirtyBit = bit('dirty');
-    // (Every tile in one palette: the drawing of a row has nothing to look at.)
-    const onePalette = new Set(data.palettes).size <= 1;
+    const fine = this.fineScrollUsed();
+    const zone = this.options.zoneHeight;
+    const fy = v('_bgfy');
+    // The tiles' palettes in the status bands (asked 2026-12-17): a band whose zones some configuration has (b7800/bands.js: the
+    // project's bands, and those the cards set) and in which a tile has another palette gets a separate table, read by the rows in its
+    // zones (the top band's the first zones, the bottom band's the last of the screen; _bandk the configuration shown).
+    const zoneCount = this.options.screenHeight / this.options.zoneHeight;
+    const bandConfigs = this.bandConfigs();
+    const bandTables = ['top', 'bottom'].filter((band) => bandConfigs.configs.some((config) => config[band]) &&
+      data.bandPalettes[band].some((palette, k) => palette !== data.palettes[k]));
+    // (Every tile in one palette everywhere: the drawing of a row has nothing to look at.)
+    const onePalette = new Set(data.palettes).size <= 1 && !bandTables.length;
+    // The runs of a row: a run is the cells from its first that is not empty, of one palette (the empty cells after it are in it); a cell
+    // of another palette ends it. table: the palette by character (see the tables); suffix: the labels' (one copy a table).
+    const runsOf = (table, suffix) => {
+      const l = (name) => `_bgplot${name}${suffix}`;
+      return ['ldy #0', `@${l('skip')}`, `cpy ${n}`, `bcs ${l('none')}`, 'lda (temp6),y', `bne ${l('first')}`, 'iny', `jmp ${l('skip')}`,
+        `@${l('none')}`, 'jmp _bgplotrowend',
+        `@${l('first')}`, 'tax', `lda ${table},x`, `sta ${rp}`, `sty ${rs}`, `sty ${rl}`,
+        `@${l('next')}`, 'iny', `cpy ${n}`, `bcs ${l('last')}`, 'lda (temp6),y', `beq ${l('next')}`, 'tax', `lda ${table},x`, `cmp ${rp}`,
+        `bne ${l('break')}`, `sty ${rl}`, `jmp ${l('next')}`,
+        `@${l('break')}`, 'pha', `sty ${i}`, 'jsr _bgemit', 'pla', `ldy ${i}`, `sta ${rp}`, `sty ${rs}`, `sty ${rl}`, `jmp ${l('next')}`,
+        `@${l('last')}`, 'jsr _bgemit'];
+    };
     const dims = [];
     // (The map shown in RAM, when the blocks change tiles: as big as the largest map; in the cartridge's RAM at $4000 when it has some.)
     let ram = null;
     if (this.bg.ram) {
       const bytes = Math.max(1, ...data.backgrounds.map((background) => background.map7800.width * background.map7800.height));
       ram = v('_bgram');
-      if (/RAM/.test(this.options.romSize)) {
+      if (hasCartRam7800(this.options.romSize)) {
         this.devVars.delete(ram);
         dims.push(`dim ${ram} = $4000`);
+        this.cartRamReserved = bytes;
       } else {
         this.devVars.get(ram).bytes = bytes;
       }
@@ -385,7 +439,7 @@ export default (BlocklyArg, B) => {
     subroutines.push('@_bgselect', ...asm([
       `ldx ${nw}`, `cpx #${maxId + 1}`, 'bcc _bgselect1', 'ldx #0', '@_bgselect1', 'lda _bgwid,x', 'bne _bgselect2', 'ldx #0',
       '@_bgselect2', `stx ${cur}`, ...screenStores, ...paletteStores, 'lda _bgwid,x', `sta ${w}`, 'lda _bghgt,x', `sta ${h}`, 'lda _bgptrlo,x', `sta ${bl}`,
-      'lda _bgptrhi,x', `sta ${bh}`, 'lda #0', `sta ${sxl}`, `sta ${sxh}`, `sta ${sy}`, ...setBit('dirty'),
+      'lda _bgptrhi,x', `sta ${bh}`, 'lda #0', `sta ${sxl}`, `sta ${sxh}`, `sta ${sy}`, ...(fine ? [`sta ${fy}`] : []), ...setBit('dirty'),
       ...(ram ? [
         `lda ${cur}`, 'beq _bgselectdone', `lda ${bl}`, 'sta temp6', `lda ${bh}`, 'sta temp7', `lda #<${ram}`, 'sta temp8', `sta ${bl}`,
         `lda #>${ram}`, 'sta temp9', `sta ${bh}`, `ldx ${h}`, '@_bgcopyrow', 'ldy #0', '@_bgcopycell', 'lda (temp6),y', 'sta (temp8),y',
@@ -453,15 +507,19 @@ export default (BlocklyArg, B) => {
         // (The early ways out go back to _bgsnone0, near enough for a branch.)
         '@_bgsnone0', 'lda #0', 'rts',
         '@_bgsolid', `lda ${cur}`, 'beq _bgsnone0', `lda ${sbw}`, 'beq _bgsnone0', `lda ${sbh}`, 'beq _bgsnone0',
-        `lda ${sby}`, ...byZone, `cmp #${rows}`, 'bcs _bgsnone0', 'sta temp1',
-        `lda ${sbh}`, 'sec', 'sbc #1', 'clc', `adc ${sby}`, 'bcc _bgs1', 'lda #255', '@_bgs1', ...byZone, `cmp #${rows}`, 'bcc _bgs2',
+        // (The box's lines on the screen, and the lines the view is into its top row: the rows of the screen they are in.)
+        `lda ${sby}`, ...(fine ? ['clc', `adc ${fy}`, 'bcs _bgsnone0'] : []), ...byZone, `cmp #${rows}`, 'bcs _bgsnone0', 'sta temp1',
+        `lda ${sbh}`, 'sec', 'sbc #1', 'clc', `adc ${sby}`, ...(fine ? ['bcs _bgs1a', 'clc', `adc ${fy}`] : []), 'bcc _bgs1', '@_bgs1a',
+        'lda #255', '@_bgs1', ...byZone, `cmp #${rows}`, 'bcc _bgs2',
         `lda #${rows - 1}`, '@_bgs2', 'sta temp2',
         // (The rows of the map: the last one at most its height less 1.)
         'lda temp1', 'clc', `adc ${sy}`, `cmp ${h}`, 'bcs _bgsnone0', 'lda temp2', 'clc', `adc ${sy}`, `cmp ${h}`, 'bcc _bgs3', `lda ${h}`,
         'clc', `sbc ${sy}`, 'sta temp2', '@_bgs3',
+        // (A way out near enough for the columns' branches.)
+        ...(fine ? ['jmp _bgs3a', '@_bgsnone1', 'lda #0', 'rts', '@_bgs3a'] : []),
         // (The columns: the box's x and the view's, in tiles.)
         `lda ${sbx}`, 'clc', `adc ${sxl}`, 'sta temp3', `lda ${sxh}`, 'adc #0', 'sta temp4', 'sta temp5', 'lda temp3', ...byTile('temp5'),
-        `cmp ${w}`, 'bcs _bgsnone0', 'sta temp5', `lda ${sbw}`, 'sec', 'sbc #1', 'clc', 'adc temp3', 'sta temp3', 'lda temp4', 'adc #0',
+        `cmp ${w}`, `bcs ${fine ? '_bgsnone1' : '_bgsnone0'}`, 'sta temp5', `lda ${sbw}`, 'sec', 'sbc #1', 'clc', 'adc temp3', 'sta temp3', 'lda temp4', 'adc #0',
         'sta temp4', 'lda temp3', ...byTile('temp4'), `cmp ${w}`, 'bcc _bgs4', `lda ${w}`, 'sec', 'sbc #1', '@_bgs4', 'sta temp6',
         `lda ${sbdir}`, 'lsr', 'lda temp1', 'bcc _bgs5', 'lda temp2', '@_bgs5', 'sta temp7',
         // A row: its cells at _bgbl/_bgbh + (row + top row) * width.
@@ -489,14 +547,17 @@ export default (BlocklyArg, B) => {
     }
     // (The last top row: the map's height less the rows shown, in A.)
     const maxSy = (label) => [`lda ${h}`, 'sec', `sbc #${rows}`, `bcs ${label}`, 'lda #0', `@${label}`];
-    // Scrolling a row down or up, a pixel right or left (see background_scroll).
+    // Scrolling a line down or up, a pixel right or left (see background_scroll). Down stops at the last top row (no lines into it:
+    // the map's last row at the bottom of the screen), up at the first. Onto another row the background is drawn again.
     if (this.bg.scroll) {
       subroutines.push('@_bgdown', ...asm([
-        ...maxSy('_bgdown1'), `cmp ${sy}`, 'beq _bgdowndone', 'bcc _bgdowndone', `inc ${sy}`, ...setBit('dirty'), ...maxSy('_bgdown2'),
-        `cmp ${sy}`, 'bne _bgdowndone', ...setBit('edge_bottom'), '@_bgdowndone',
+        ...maxSy('_bgdown1'), `cmp ${sy}`, 'beq _bgdowndone', 'bcc _bgdowndone', `inc ${fy}`, `lda ${fy}`, `cmp #${zone}`, 'bne _bgdowndone',
+        'lda #0', `sta ${fy}`, `inc ${sy}`, ...setBit('dirty'), ...maxSy('_bgdown2'), `cmp ${sy}`, 'bne _bgdowndone', ...setBit('edge_bottom'),
+        '@_bgdowndone',
       ]), 'return');
       subroutines.push('@_bgup', ...asm([
-        `lda ${sy}`, 'beq _bgupdone', `dec ${sy}`, ...setBit('dirty'), `lda ${sy}`, 'bne _bgupdone', ...setBit('edge_top'), '@_bgupdone',
+        `lda ${sy}`, `ora ${fy}`, 'beq _bgupdone', `lda ${fy}`, 'bne _bgup1', `lda #${zone}`, `sta ${fy}`, `dec ${sy}`, ...setBit('dirty'),
+        '@_bgup1', `dec ${fy}`, `lda ${sy}`, `ora ${fy}`, 'bne _bgupdone', ...setBit('edge_top'), '@_bgupdone',
       ]), 'return');
       // (The farthest x, (width - tiles across) * a tile's clocks, in _bgt (low) and _bgd (high).)
       const maxX = [`lda ${w}`, 'sec', `sbc #${across}`, 'bcs _bgmaxx1', 'lda #0', '@_bgmaxx1', `sta ${t}`, 'lda #0',
@@ -514,7 +575,8 @@ export default (BlocklyArg, B) => {
     }
     if (this.bg.setRow) {
       subroutines.push('@_bgsetrow', ...asm([
-        ...maxSy('_bgsetrow1'), `cmp ${nw}`, 'bcc _bgsetrow2', `lda ${nw}`, '@_bgsetrow2', `sta ${sy}`, ...setBit('dirty'),
+        ...maxSy('_bgsetrow1'), `cmp ${nw}`, 'bcc _bgsetrow2', `lda ${nw}`, '@_bgsetrow2', `sta ${sy}`, ...(fine ? ['lda #0', `sta ${fy}`] : []),
+        ...setBit('dirty'),
       ]), 'return');
     }
     // The Draw blocks' engine, Playfield area is clear and the transition (b7800/pf-draw.js).
@@ -522,7 +584,47 @@ export default (BlocklyArg, B) => {
     subroutines.push(...drawn.subroutines);
     // The start of a frame (see frameLines): the background drawn again when it changed, else the saved one back (its x moved when the
     // view moved within a tile).
+    // (Its tables, made with the others below.)
+    let fineTablesOf = () => [];
+    if (fine) {
+      // The DLL for the lines the view is into its top row (A; see the top of this file): 0 7800basic's, else the copy, made again (in
+      // the time between frames: MARIA reads the one shown during the screen) with the scrolling area of the bands shown (_bgfzt its
+      // first zone, _bgfzb the zone after its last, by _bandk). _bgfys the lines of the DLL shown, _bgfyt and _bgfyb the area's first
+      // line and the line under it (for the sprites). temp1 to temp3.
+      const bandConfigs = this.bandConfigs();
+      const [fys, fyt, fyb] = ['_bgfys', '_bgfyt', '_bgfyb'].map(v);
+      const zoneCount = this.options.screenHeight / zone;
+      const area = (config) => [config.top || 0, Math.min(rows, zoneCount - (config.bottom || 0))];
+      const dllBytes = 3 * (8 + zoneCount) + 3;
+      const dll = this.devVar('_bgdll', dllBytes);
+      const zoneShifts = times(Math.log2(zone), ['asl']);
+      fineTablesOf = () => [...(bandConfigs.any ? [...byteRows('_bgfzt', bandConfigs.configs.map((config) => area(config)[0])),
+        ...byteRows('_bgfzb', bandConfigs.configs.map((config) => area(config)[1]))] : []),
+      // (The copy has room for 7800basic's DLL and the blank entry.)
+      `if (DLLLUTEND-DLLLUT) > ${dllBytes - 3}`, 'echo "The DLL is longer than the copy for smooth scrolling"', 'err', 'endif'];
+      subroutines.push(...asm([
+        '@_bgfyoff', 'lda #0',
+        '@_bgfyset', `cmp ${fys}`, 'bne _bgfys1', 'rts',
+        '@_bgfys1', `sta ${fys}`, 'tax', 'bne _bgfys2',
+        '@_bgfys0', 'lda #>DLLMEM', 'sta DPPH', 'lda #<DLLMEM', 'sta DPPL', 'rts',
+        '@_bgfys2', ...(bandConfigs.any ? [`ldx ${v('_bandk')}`, 'lda _bgfzt,x', 'sta temp2', 'lda _bgfzb,x'] : [`lda #${area({})[0]}`, 'sta temp2',
+          `lda #${area({})[1]}`]),
+        'sta temp3', 'cmp temp2', 'beq _bgfysnone', 'bcc _bgfysnone', ...zoneShifts, `sta ${fyb}`, 'lda temp2', ...zoneShifts, `sta ${fyt}`,
+        // (Their entries: 3 bytes each, from DLLLUTVISSTART.)
+        'lda temp3', 'asl', 'adc temp3', 'adc #(DLLLUTVISSTART-DLLLUT)', 'sta temp3', 'lda temp2', 'asl', 'adc temp2',
+        'adc #(DLLLUTVISSTART-DLLLUT)', 'sta temp2',
+        '@_bgfyswait', 'lda visibleover', 'bne _bgfyswait',
+        'ldy #0', '@_bgfys3', 'lda DLLMEM,y', `sta ${dll},y`, 'iny', 'cpy temp3', 'bne _bgfys3',
+        `lda #(WZONEHEIGHT*4-1)`, 'clc', `adc ${fys}`, `sta ${dll},y`, 'lda #$21', `sta ${dll}+1,y`, 'lda #0', `sta ${dll}+2,y`,
+        '@_bgfys4', 'lda DLLMEM,y', `sta ${dll}+3,y`, 'iny', 'cpy #(DLLLUTEND-DLLLUT)', 'bne _bgfys4',
+        'ldy temp2', `lda ${dll},y`, 'and #$F0', 'sta temp2', 'lda #(WZONEHEIGHT-1)', 'sec', `sbc ${fys}`, 'ora temp2', `sta ${dll},y`,
+        `lda #>${dll}`, 'sta DPPH', `lda #<${dll}`, 'sta DPPL', 'rts',
+        // (No area between the bands: nothing to scroll by lines.)
+        '@_bgfysnone', 'lda #0', `sta ${fys}`, 'jmp _bgfys0',
+      ]));
+    }
     subroutines.push('@_bgframe',
+        ...(fine ? asm([`lda ${cur}`, 'beq _bgframefy', `lda ${fy}`, '@_bgframefy', 'jsr _bgfyset']) : []),
         `if ${cur} = 0 then clearscreen : return`,
         `if ${dirtyBit} then goto _bgframefull`,
         'restorescreen',
@@ -554,16 +656,14 @@ export default (BlocklyArg, B) => {
             'lda #0', `sta ${rs}`, `ldy ${n}`, 'dey', `sty ${rl}`, `lda #${data.palettes.length ? data.palettes[0] << 5 : 0}`, `sta ${rp}`,
             'jsr _bgemit',
           ] : [
-            // The runs of the row: a run is the cells from its first that is not empty, of one palette (the empty cells after it are in it);
-            // a cell of another palette ends it. (_tilepalc: the palette by character, see the tables.)
-            'ldy #0', '@_bgplotskip', `cpy ${n}`, 'bcs _bgplotrowend', 'lda (temp6),y', 'bne _bgplotfirst', 'iny', 'jmp _bgplotskip',
-            '@_bgplotfirst', 'tax', 'lda _tilepalc,x', `sta ${rp}`, `sty ${rs}`, `sty ${rl}`,
-            '@_bgplotnext', 'iny', `cpy ${n}`, 'bcs _bgplotlast', 'lda (temp6),y', 'beq _bgplotnext', 'tax', 'lda _tilepalc,x', `cmp ${rp}`,
-            'bne _bgplotbreak', `sty ${rl}`, 'jmp _bgplotnext',
-            '@_bgplotbreak', 'pha', `sty ${i}`, 'jsr _bgemit', 'pla', `ldy ${i}`, `sta ${rp}`, `sty ${rs}`, `sty ${rl}`, 'jmp _bgplotnext',
-            '@_bgplotlast', 'jsr _bgemit',
+            // (A row in a status band's zones: the runs of the band's table, below.)
+            ...bandTables.flatMap((band) => [`ldx ${v('_bandk')}`, `lda ${r}`, `cmp _bandz${band[0]},x`,
+              band === 'top' ? `bcs _bgplotnot${band[0]}` : `bcc _bgplotnot${band[0]}`, `jmp _bgplotrow${band[0]}`, `@_bgplotnot${band[0]}`]),
+            ...runsOf('_tilepalc', ''),
           ]),
           '@_bgplotrowend', ...addTo('temp6', 'temp7', w, '_bgplot6'), `inc ${r}`, 'jmp _bgplotrow',
+          // (The rows of a band's zones: the same runs with the band's palettes, then the next row.)
+          ...bandTables.flatMap((band) => [`@_bgplotrow${band[0]}`, ...runsOf(`_tilepal${band[0]}`, band[0]), 'jmp _bgplotrowend']),
           // A run: the cells from _bgrs to _bgrl in palette _bgrp (shifted), at x _bgrs * a tile's clocks - the pixels into the first
           // tile. (A run of more than 32: an object of its first 32, then the rest.)
           ...(tilesDrawn > MAX_OBJECT_CHARS ? [
@@ -608,6 +708,7 @@ export default (BlocklyArg, B) => {
       return out;
     };
     const asmTables = asm([
+      ...fineTablesOf(),
       ...byteRows('_bgptrlo', lo), ...byteRows('_bgptrhi', hi), ...byteRows('_bgwid', wid), ...byteRows('_bghgt', hgt),
       ...(screenColors ? byteRows('_bgscr', Array.from({length: maxId + 1}, (_, id) => {
         const color = byId.has(id) ? backgroundScreenColor7800Of(byId.get(id)) : null;
@@ -619,6 +720,12 @@ export default (BlocklyArg, B) => {
       }))),
       // (By character, a tile's at 2 times its number: the run loop of _bgframefull reads it so.)
       ...(onePalette ? [] : byteRows('_tilepalc', [0, 0, ...data.palettes.flatMap((palette) => [palette << 5, 0])])),
+      // (A band's: its palettes by character, and by configuration the zones it starts the rows that read them at: the top band's rows
+      // are those under its zone count, the bottom band's those from the screen's zones less its zone count, 255 with no bottom band.)
+      ...bandTables.flatMap((band) => [
+        ...byteRows(`_tilepal${band[0]}`, [0, 0, ...data.bandPalettes[band].flatMap((palette) => [palette << 5, 0])]),
+        ...byteRows(`_bandz${band[0]}`, bandConfigs.configs.map((config) => (band === 'top' ? config.top : config.bottom ? zoneCount - config.bottom : 255))),
+      ]),
       ...byteRows('_tilesolid', [0, ...data.tiles.map((tile) => (tile.solid ? 1 : 0))]),
       ...maps,
       ...drawn.tables,

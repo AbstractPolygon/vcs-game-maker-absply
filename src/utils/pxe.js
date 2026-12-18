@@ -10,8 +10,11 @@ export const cycleScoreOn = (config) => !!(config && config.enableCycleScore) &&
 // How many players the kernel has: Player 0 and 1 on the standard kernel, 10 on DPC+ (Players 2 to 9 are its virtual sprites), 17 on PXE
 // (Players 2 to 16); on the Atari 7800 the Sprites option's number (its sprites are drawn by the program, see generators/b7800/sprites.js).
 export const playerCount = (config) => (is7800(config) ? spriteCount7800(config) : isPxe(config) ? 17 : (config && config.kernel === 'dpcplus') ? 10 : 2);
-export const EXTRA_PLAYER_NUMBER = /^([2-9]|[12][0-9]|3[01])$/;
-export const EXTRA_PLAYER_NAME = /^player([2-9]|[12][0-9]|3[01])$/;
+// (Player 2 and up: a 7800 project's go to 127.)
+export const EXTRA_PLAYER_NUMBER = /^([2-9]|[1-9][0-9]|1[01][0-9]|12[0-7])$/;
+export const EXTRA_PLAYER_NAME = /^player([2-9]|[1-9][0-9]|1[01][0-9]|12[0-7])$/;
+// A numbered sprite's dropdown value, 0 to 127.
+export const PLAYER_NUMBER = /^([0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])$/;
 
 // The variable slots the PXE includes declare (var0 to var60), where the DPC+ ones have only the first nine free for a project.
 export const PXE_VAR_COUNT = 61;

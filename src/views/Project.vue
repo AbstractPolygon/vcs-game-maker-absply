@@ -587,7 +587,7 @@ import {resetMusicEditorActiveState} from '../hooks/music-editor-state';
 import {clearEmulatorRom} from '../hooks/emulator';
 import {useLastLoadedRomBytes, useLastBuildScreenshot} from '../hooks/rom-status';
 import {captureEmulatorScreenshot} from '../utils/emulator-screenshot';
-import {matrixToPlayfield, playfieldToMatrix} from '../utils/pixels';
+import {matrixToPlayfield, playfieldToMatrix, titlePalettePixelsToText, titlePixelsOnly, withTitlePalettePixels} from '../utils/pixels';
 import {persistActiveFileHandle, loadPersistedFileHandle, persistActiveDirHandle, loadPersistedDirHandle,
   ensureWritePermission, persistActiveFilePath, loadPersistedFilePath} from '../utils/file-handle-storage';
 import {examplesState} from '../hooks/examples';
@@ -946,8 +946,10 @@ export default defineComponent({
           ...screen,
           cards: (screen.cards || []).map((card) => !card.frames ? card : ({
             ...card,
-            // (The ball cells a 48x2 graphic's frame has painted, as its pixels.)
-            frames: card.frames.map((frame) => ({...frame, pixels: matrixToPlayfield(frame.pixels),
+            // (The ball cells a 48x2 graphic's frame has painted, as its pixels; on the second console the palette colors of the pixels
+            // drawn in one, see utils/pixels.js.)
+            frames: card.frames.map((frame) => ({...frame, pixels: matrixToPlayfield(titlePixelsOnly(frame.pixels)),
+              ...(titlePalettePixelsToText(frame.pixels) ? {palettePixels7800: titlePalettePixelsToText(frame.pixels)} : {}),
               ...(frame.ballPixels ? {ballPixels: matrixToPlayfield(frame.ballPixels)} : {})})),
           })),
         })),
@@ -1513,7 +1515,8 @@ export default defineComponent({
             ...screen,
             cards: (screen.cards || []).map((card) => !card.frames ? card : ({
               ...card,
-              frames: card.frames.map((frame) => ({...frame, pixels: playfieldToMatrix(frame.pixels),
+              frames: card.frames.map(({palettePixels7800, ...frame}) => ({...frame,
+                pixels: withTitlePalettePixels(playfieldToMatrix(frame.pixels), palettePixels7800),
                 ...(typeof frame.ballPixels === 'string' ? {ballPixels: playfieldToMatrix(frame.ballPixels)} : {})})),
             })),
           })),

@@ -4,7 +4,7 @@ import {registerExtension} from './extension';
 import {PLAYER_ICON} from './icon';
 import {useConfigurationStorage} from '../hooks/project';
 import {playerCount} from '../utils/pxe';
-import {is7800} from '../utils/console';
+import {is7800, projectSpriteWord} from '../utils/console';
 
 // The sprite pool blocks share a range of the virtual sprites (Player 1 and up) out among the things a game makes while it runs, such as
 // the powerups of Bricks: the blocks inside a pool block say what to do with "pool sprite", and the build makes a copy of them for each sprite
@@ -27,7 +27,7 @@ const poolSpriteOptions = function() {
 export const spriteOptionsWithPool = (extraOptions) => function() {
   const config = ((useConfigurationStorage() || {}).value || {});
   const count = playerCount(config);
-  return [...Array.from({length: count}, (_, i) => [PLAYER_ICON + ' Player ' + i, 'player' + i]),
+  return [...Array.from({length: count}, (_, i) => [`${PLAYER_ICON} ${projectSpriteWord()} ${i}`, 'player' + i]),
     ...(count > 2 ? [[PLAYER_ICON + ' Pool sprite', 'playerpool']] : []), ...extraOptions];
 };
 

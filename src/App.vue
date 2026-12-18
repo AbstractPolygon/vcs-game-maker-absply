@@ -827,7 +827,9 @@
 <script>
 import {appendCompileLogOnce, clearCompileLog, useColorblindModeStorage, useCompileLog, useConfigurationStorage, useDarkModeStorage, useDesaturateBlocklyColorsStorage, useErrorBannerHighlight, useErrorStorage,
   useAdaptiveFrameSkipStorage, useHideDescriptionTextStorage, useHideToolbarLabelsStorage, useHideSidebarStorage, useHideTopToolbarStorage, useShowStartupTipsStorage, useCheckForUpdatesStorage, useSkippedUpdateStorage, useStellaPathStorage, useSoundEffectsStorage,
-  markSkipLoadLastProjectCheckOnce} from './hooks/project';
+  markSkipLoadLastProjectCheckOnce, useTitleScreenStorage} from './hooks/project';
+import {watch} from '@vue/composition-api';
+import {titlePalettes7800ToFill} from './utils/sprite-7800';
 import {buildRom, cancelBuild, useRomCapacity, useRomOutdated, useHasCompiledRom, useCompiledRomBytes,
   useBuildInProgress} from './hooks/rom';
 import {restartEmulatorRom, safeWithGopher2600} from './hooks/emulator';
@@ -977,6 +979,14 @@ export default {
     const soundEffectsRef = useSoundEffectsStorage();
     const configurationRef = useConfigurationStorage();
     const syncSounds = () => syncSoundsToKernel(soundEffectsRef, configurationRef.value || {});
+    // The title screen's palettes on the second console: all 24 colors kept on the title, copied from the project's when it has none
+    // (the project now, one loaded or started, the console changed) or a color is taken away; see titlePalettes7800ToFill.
+    const titleScreenRef = useTitleScreenStorage();
+    watch(() => [configurationRef.value, titleScreenRef.value], ([config, title]) => {
+      if (!is7800(config)) return;
+      const colors = titlePalettes7800ToFill(config, title);
+      if (colors) titleScreenRef.value = {...title, palettes7800: colors};
+    }, {immediate: true});
     console.info('Text', version);
     return {
       viewRemountKey: useRemountKey(),
@@ -1263,6 +1273,10 @@ export default {
       if (usage.extraRam && usage.extraRam.used) {
         parts.push(`${usage.extraRam.used.toLocaleString()} of ${usage.extraRam.available.toLocaleString()} bytes of extra RAM`);
       }
+      // (A 7800 ROM size with RAM on the cartridge: the variables past the console's RAM.)
+      if (usage.cartRam && usage.cartRam.used) {
+        parts.push(`${usage.cartRam.used.toLocaleString()} of ${usage.cartRam.available.toLocaleString()} bytes of cartridge RAM`);
+      }
       if (usage.superchip.available) parts.push(`${usage.superchip.used} of ${usage.superchip.available} Superchip RAM`);
       // Superchip's  separate r/w pool (see computeVariableUsage's
       // comment in hooks/rom.js) - a completely different resource from the
@@ -1496,6 +1510,7 @@ export default {
         // (A 7800 build's var0-var99, then its RAM from $2200, already in address order.)
         ...sortByAssignmentSlot((usage.varSlotAssignments || []).filter(matches)),
         ...(usage.extraRamAssignments || []).filter(matches),
+        ...(usage.cartRamAssignments || []).filter(matches),
         ...sortByAssignmentSlot((usage.superchipAssignments || []).filter(matches)),
         ...sortByAssignmentSlot((usage.dpcPlusAssignments || []).filter(matches)),
         ...sortByAssignmentSlot((usage.displayRamAssignments || []).filter(matches)),

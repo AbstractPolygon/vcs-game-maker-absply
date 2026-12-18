@@ -18,11 +18,21 @@ export {CONSOLE_7800, CONSOLE_CHOICE_ENABLED, is7800} from '../utils/console';
 // The 7800 options and what each can be (7800basic's set romsize, set zoneheight, set screenheight and displaymode).
 export const ROM_SIZES_7800 = ['16k', '32k', '32kRAM', '48k', '128k', '128kRAM', '128kBANKRAM', '144k', '256k', '256kRAM',
   '256kBANKRAM', '272k', '512k', '512kRAM', '512kBANKRAM', '528k'];
+// The sizes whose name ends in RAM or BANKRAM have 16K of RAM on the cartridge at $4000 to $7FFF (BANKRAM: two banks of it, bank 0
+// unless a program switches; the variables live in bank 0). The build puts the variables that do not fit in the console's RAM there
+// (asked 2026-12-17, see B7800.variableDims).
+export const CART_RAM_START_7800 = 0x4000;
+export const CART_RAM_END_7800 = 0x7FFF;
+export const hasCartRam7800 = (romSize) => /RAM$/.test(String(romSize || ''));
 // The bank that is always there in a bankswitched size (its last; sizes up to 48k have none): 16K banks, so the size in K over 16.
 export const lastBank7800 = (romSize) => {
   const kilobytes = parseInt(romSize, 10);
   return kilobytes > 48 ? kilobytes / 16 : null;
 };
+// The blocks of graphics the last bank holds: 7800basic puts them at its top, below $F000, where its code is; a block and the DMA hole
+// after it take zoneHeight * 512 bytes, and the last one's hole can be that code: 2 with 16-line zones ($C000, $E000), 3 with 8-line ones
+// ($C000, $D000, $E000).
+export const lastBankBlocks7800 = (zoneHeight) => Math.max(1, Math.ceil(12288 / (zoneHeight * 512)));
 export const ZONE_HEIGHTS_7800 = [8, 16];
 export const SCREEN_HEIGHTS_7800 = [192, 208, 224];
 export const DISPLAY_MODES_7800 = ['160A', '320A', '320B'];
@@ -30,10 +40,11 @@ export const DISPLAY_MODES_7800 = ['160A', '320A', '320B'];
 // text.js; scoreColor7800 the color of its palette the score is drawn in: 7 and 3 is white, as the 2600's score starts. doubleWide7800:
 // 7800basic's set doublewide, characters (the tiles, the score's digits, the letters) 2 bytes wide, or 1 when it is off. pokeySound: the POKEY sound
 // option, POKEY's four channels from a chip on the cartridge, see utils/pokey.js. topBand7800 and bottomBand7800: the zones of the status
-// bands, 0 for none, see generators/b7800/bands.js.)
+// bands, 0 for none, see generators/b7800/bands.js. pausesGame7800: the Pause button pauses the game (7800basic's built-in pause; off:
+// set pauseroutine off, the blocks read the button); zoneProtection7800: set zoneprotection on, asked 2026-12-17.)
 export const DEFAULTS_7800 = {romSize7800: '32k', zoneHeight7800: 16, screenHeight7800: 192, displayMode7800: '160A',
   sprites7800: DEFAULT_SPRITE_COUNT_7800, scorePalette7800: 7, scoreColor7800: 3, textPalette7800: 0, doubleWide7800: true,
-  titlePalettes7800: 4, pokeySound: false, topBand7800: 0, bottomBand7800: 0};
+  titlePalettes7800: 4, pokeySound: false, topBand7800: 0, bottomBand7800: 0, pausesGame7800: true, zoneProtection7800: false};
 
 // The most zones a status band takes (topBand7800, bottomBand7800: see generators/b7800/bands.js): a third of the screen, so the sprites'
 // area between them keeps the time 7800basic's work at its top and bottom needs.
@@ -54,6 +65,9 @@ export const options7800Of = (config) => {
     // (The zones of the status bands, 0 for none.)
     topBand: band(config.topBand7800),
     bottomBand: band(config.bottomBand7800),
+    // (The Pause button pauses the game unless turned off; zone protection off unless turned on.)
+    pausesGame: config.pausesGame7800 !== false,
+    zoneProtection: config.zoneProtection7800 === true,
   };
 };
 

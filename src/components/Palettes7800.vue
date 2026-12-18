@@ -2,10 +2,15 @@
   <!-- The 8 palettes of an Atari 7800 project (3 colors each, P0C1 to P7C3), in the toolbar of the Sprites and Playfield tabs. A click
        on a card picks that palette (the tab gives it to what is selected); a click on a color changes the color for the whole project
        (undone with the toolbar's Undo). With a status band on (Options tab), a row of the band's 8 palettes under them: what is drawn in
-       palette 2 shows the band's palette 2 there. On the Playfield tab, the Screen color too. The section folds away like the Quick colors of
+       palette 2 shows the band's palette 2 there; on the Playfield tab a click on a band's card picks the palette the selected tiles take
+       in that band (asked 2026-12-17), as a click on the cards above picks theirs. On the Playfield tab, the Screen color too. The section folds away like the Quick colors of
        a 2600 project (components/QuickColorPalette.vue).
        With a background selected (the Playfield tab, asked 2026-12-17): its colors, each the background's or the project's, changed for it
-       alone, the bands its card sets and its Screen color, and beside the label how many colors it sets. -->
+       alone, the bands its card sets and its Screen color, and beside the label how many colors it sets.
+       Given colorOwner (the Title tab: the title screen's palettes), its colors, named colorOwnerName, with no bands: all 24 kept on it,
+       a copy of the project's to start with (asked 2026-12-17), so a change on another tab does not reach them.
+       A card dragged onto another place in its row puts its colors there (asked 2026-12-17), the others moving along; what is drawn
+       keeps its palette numbers. In the main row with a background selected that is the background's order alone. -->
   <div class="palettes-7800-root" :class="{'palettes-7800-collapsed': collapsed}">
     <div class="palettes-7800-label-row">
       <v-btn
@@ -23,6 +28,10 @@
         :title="`The colors of background ${background.id}: it sets ${setCount} color${setCount === 1 ? '' : 's'} of its palettes and screen; the others are the project's (select no background to change those)`">
         background {{ background.id }}{{ setCount ? `, ${setCount} set` : '' }}
       </div>
+      <div v-else-if="colorOwner" class="palettes-7800-set-count"
+        :title="`The colors of ${colorOwnerName}: all 24 kept apart from the project's, a copy of them to start with; a change on the Sprites or Playfield tab does not reach them`">
+        {{ colorOwnerName }}
+      </div>
     </div>
     <template v-if="!collapsed">
       <div v-for="row in rows" :key="row.key" class="palettes-7800-row">
@@ -39,10 +48,17 @@
             v-for="(colors, palette) in row.palettes"
             :key="palette"
             class="palette-7800"
-            :class="{'palette-7800-selected': !row.band && selected.includes(palette), 'palette-7800-unusable': !usable.includes(palette),
-              'palette-7800-band': row.band}"
-            :title="row.band ? `${row.label}, palette ${palette}: the colors of palette ${palette} in the band` : cardTitle(palette)"
-            @click="() => { if (!row.band) $emit('select', palette); }"
+            :class="{'palette-7800-selected': row.band ? !!bandSelected && (bandSelected[row.band] || []).includes(palette) : selected.includes(palette),
+              'palette-7800-unusable': !usable.includes(palette), 'palette-7800-band': row.band && !bandSelected, ...dragClass(row, palette)}"
+            :title="(row.band ? (bandSelected ? bandCardTitle(row.label, palette) : `${row.label}, palette ${palette}: the colors of palette ${palette} in the band`) :
+              cardTitle(palette)) + '. Drag to put its colors at another number'"
+            draggable="true"
+            @click="() => { if (!row.band) $emit('select', palette); else if (bandSelected) $emit('select-band', row.band, palette); }"
+            @dragstart="(event) => dragStart(event, row, palette)"
+            @dragover="(event) => dragOver(event, row, palette)"
+            @dragleave="(event) => dragLeave(event, row, palette)"
+            @drop="(event) => drop(event, row, palette)"
+            @dragend="dragEnd"
           >
             <span class="palette-7800-label">P{{ palette }}</span>
             <span v-for="(color, c) in colors" :key="c" class="palette-7800-color" @click.stop>
@@ -90,11 +106,12 @@
 
 <script>
 import Vue from 'vue';
-import {computed, defineComponent} from '@vue/composition-api';
+import {computed, defineComponent, ref} from '@vue/composition-api';
 
 import ColorSwatchPicker from './ColorSwatchPicker.vue';
 import {useConfigurationStorage, useWorkspaceStorage} from '../hooks/project';
 import {useCollapsedIds} from '../hooks/collapse';
+import {moveCards} from '../hooks/drag-reorder';
 import {recordReorder} from '../hooks/reorder-history';
 import {BANDS_7800, backgroundBands7800} from '../utils/bands-7800';
 import {recordFieldsChange} from '../utils/row-color-history';
@@ -114,6 +131,10 @@ export default defineComponent({
     // The palettes what is worked on can take colors from; the others are dimmed.
     usable: {type: Array, default: () => [0, 1, 2, 3, 4, 5, 6, 7]},
     cardTitle: {type: Function, default: (palette) => `Palette ${palette}`},
+    // The band rows' palettes shown selected, by band ({top, bottom}): given, a click on a band's card picks it (select-band: the band,
+    // the palette), titled by bandCardTitle (the row's label, the palette); not given, the band cards only show the band's colors.
+    bandSelected: {type: Object, default: null},
+    bandCardTitle: {type: Function, default: (label, palette) => `${label}, palette ${palette}`},
     // The view storage name the folded state is kept under.
     collapseName: {type: String, required: true},
     // The colors to draw with (CSS colors, value 1 first) and the one picked (update:drawValue); no Draw row without them.
@@ -125,6 +146,11 @@ export default defineComponent({
     saveBackground: {type: Function, default: () => {}},
     // The Screen color picker (the Playfield tab).
     showScreenColor: {type: Boolean, default: false},
+    // Another owner of palette colors than a background (the title screen: its palettes7800, as a background's), and its name.
+    colorOwner: {type: Object, default: null},
+    colorOwnerName: {type: String, default: ''},
+    // The status bands' rows (off on the Title tab: the title is drawn without the bands).
+    showBands: {type: Boolean, default: true},
   },
   setup(props) {
     const configurationStorage = useConfigurationStorage();
@@ -142,7 +168,12 @@ export default defineComponent({
           title: `The palettes of the ${zones} zone${zones === 1 ? '' : 's'} at the ${band} of the screen (${where})`};
       };
       const background = props.background;
-      const banded = BANDS_7800.filter((band) => bands[band].zones);
+      const banded = props.showBands ? BANDS_7800.filter((band) => bands[band].zones) : [];
+      if (!background && props.colorOwner) {
+        return [{key: 'main', band: null, field: 'palettes7800', label: null, owner: props.colorOwner, perColor: true,
+          palettes: backgroundPalettes7800Of(config, props.colorOwner),
+          title: `The palettes of ${props.colorOwnerName}: apart from the project's, a copy of them to start with.`}];
+      }
       // (With a background selected, its colors: each one it sets over the project's, set for it alone, see setColor.)
       const main = background ?
         {label: banded.length ? `Sprite area: background ${background.id}` : null, owner: background, perColor: true,
@@ -170,14 +201,19 @@ export default defineComponent({
         return;
       }
       if (byte == null) return;
-      const {field, owner} = row;
       if (row.palettes[palette][c] === byte) return;
       const next = row.palettes.map((colors) => colors.slice());
       next[palette][c] = byte;
+      putRowPalettes(row, next, `${palette}-${c}`);
+    };
+    // A row's 8 palettes stored whole (the project's or a band's), one Undo step (key: a run of changes with the same key is one; none for
+    // a step by itself).
+    const putRowPalettes = (row, next, key = null) => {
+      const {field, owner} = row;
       // (A background's band: its field, the colors it does not set filled in from what it shows.)
       if (owner) {
         recordFieldsChange([{owner, fields: [field]}], () => Vue.set(owner, field, next),
-            {key: `${field}-${owner.id}-${palette}-${c}`, afterChange: props.saveBackground});
+            {key: key === null ? undefined : `${field}-${owner.id}-${key}`, afterChange: props.saveBackground});
         props.saveBackground();
         return;
       }
@@ -191,7 +227,7 @@ export default defineComponent({
       };
       put(next);
       recordReorder({
-        key: `${field}-${palette}-${c}`,
+        key: key === null ? undefined : `${field}-${key}`,
         undo: () => put(before),
         redo: () => put(next),
         isCurrent: () => JSON.stringify((configurationStorage.value || {})[field]) === JSON.stringify(next),
@@ -210,11 +246,81 @@ export default defineComponent({
       }, {key: `palettes7800-${owner.id}-${palette}-${c}`, afterChange: props.saveBackground});
       props.saveBackground();
     };
+    // Rearranging a row (asked 2026-12-17): a card dragged and dropped on the half of another card puts its colors there, before or
+    // after it, and the cards between move along by one; one Undo step. Only within its row. (The palettes are numbers to what is drawn:
+    // a sprite or tile in palette 2 then shows the colors that are now palette 2.)
+    const dragging = ref(null);
+    const dragOverMark = ref(null);
+    const sideOf = (event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      return event.clientX - rect.left < rect.width / 2 ? 'before' : 'after';
+    };
+    const dragStart = (event, row, palette) => {
+      dragging.value = {row: row.key, palette};
+      event.dataTransfer.effectAllowed = 'move';
+      // (Firefox starts no drag without data.)
+      event.dataTransfer.setData('text/plain', `P${palette}`);
+    };
+    const dragOver = (event, row, palette) => {
+      const from = dragging.value;
+      if (!from || from.row !== row.key) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const side = sideOf(event);
+      const mark = dragOverMark.value;
+      if (!mark || mark.row !== row.key || mark.palette !== palette || mark.side !== side) dragOverMark.value = {row: row.key, palette, side};
+    };
+    const dragLeave = (event, row, palette) => {
+      const mark = dragOverMark.value;
+      if (event.currentTarget.contains(event.relatedTarget)) return;
+      if (mark && mark.row === row.key && mark.palette === palette) dragOverMark.value = null;
+    };
+    const dragEnd = () => {
+      dragging.value = null;
+      dragOverMark.value = null;
+    };
+    const drop = (event, row, palette) => {
+      const from = dragging.value;
+      const side = sideOf(event);
+      dragEnd();
+      if (!from || from.row !== row.key || from.palette === palette) return;
+      event.preventDefault();
+      const order = moveCards([0, 1, 2, 3, 4, 5, 6, 7], [from.palette], side === 'after' ? palette + 1 : palette);
+      if (order.every((p, i) => p === i)) return;
+      movePalettes(row, order);
+    };
+    const dragClass = (row, palette) => {
+      const mark = dragOverMark.value;
+      const from = dragging.value;
+      const over = !!mark && !!from && mark.row === row.key && mark.palette === palette && from.palette !== palette;
+      return {'palette-7800-dragging': !!from && from.row === row.key && from.palette === palette,
+        'palette-7800-drop-before': over && mark.side === 'before', 'palette-7800-drop-after': over && mark.side === 'after'};
+    };
+    // The palettes of a row put in an order (order[i]: the palette whose colors go to number i). A background's main row keeps a color
+    // as the project's where the project has that color at the new number, else sets it.
+    const movePalettes = (row, order) => {
+      const next = order.map((p) => row.palettes[p].slice());
+      if (!row.perColor) {
+        putRowPalettes(row, next);
+        return;
+      }
+      const owner = row.owner;
+      const project = palettes.value;
+      // (The title keeps all its colors, see titlePalettes7800ToFill; a background only those apart from the project's.)
+      const colors = props.background ? next.map((shown, p) => shown.map((color, c) => (color === project[p][c] ? null : color))) : next;
+      recordFieldsChange([{owner, fields: ['palettes7800']}], () => {
+        if (colors.every((each) => each.every((color) => color === null))) Vue.delete(owner, 'palettes7800');
+        else Vue.set(owner, 'palettes7800', colors);
+      }, {afterChange: props.saveBackground});
+      props.saveBackground();
+    };
     const colorTitle = (row, palette, c) => {
-      const name = `${row.band || row.perColor ? row.label + ', ' : ''}P${palette}C${c + 1}`;
+      const name = `${(row.band || row.perColor) && row.label ? row.label + ', ' : ''}P${palette}C${c + 1}`;
       if (!row.perColor) return `${name}: click to change`;
-      return backgroundPaletteColor7800(row.owner, palette, c) === null ? `${name}: the project's color; click to set one for this background` :
-        `${name}: this background's color; click to change it (Use the project's color takes it away)`;
+      const whose = props.background ? 'this background' : props.colorOwnerName;
+      if (!props.background) return `${name}: ${whose}'s color; click to change it (Use the project's color copies the project's in)`;
+      return backgroundPaletteColor7800(row.owner, palette, c) === null ? `${name}: the project's color; click to set one for ${whose}` :
+        `${name}: ${whose}'s color; click to change it (Use the project's color takes it away)`;
     };
     // The screen's background color: with a background selected, the one its card sets (put in when a Playfield block chooses it),
     // else the project's; the project's is the one set, else what a build starts with (green with no blocks, black with them). A change
@@ -267,15 +373,16 @@ export default defineComponent({
     // The colors the selected background sets over the project's: of its palettes, and its screen color (a band it sets shows in its
     // band field).
     const setCount = computed(() => {
-      const background = props.background;
+      const background = props.background || props.colorOwner;
       if (!background) return 0;
       let count = 0;
       for (let p = 0; p < 8; p++) {
         for (let c = 0; c < 3; c++) if (backgroundPaletteColor7800(background, p, c) !== null) count++;
       }
-      return count + (backgroundScreenColor7800Of(background) === null ? 0 : 1);
+      return count + (props.background && backgroundScreenColor7800Of(background) !== null ? 1 : 0);
     });
-    return {palettes, rows, collapsed, toggle, setCount, isRowCollapsed, toggleRow, setColor, colorTitle, shownScreenColor, screenColorTitle, setScreenColor};
+    return {palettes, rows, collapsed, toggle, setCount, isRowCollapsed, toggleRow, setColor, colorTitle, shownScreenColor, screenColorTitle, setScreenColor,
+      dragStart, dragOver, dragLeave, dragEnd, drop, dragClass};
   },
 });
 </script>
@@ -368,6 +475,19 @@ export default defineComponent({
 .palette-7800-selected {
   border-color: var(--v-primary-base, #1976d2);
   outline: 2px solid var(--v-primary-base, #1976d2);
+}
+
+/* Rearranging: the card dragged, and the edge of the card it would go beside. */
+.palette-7800-dragging {
+  opacity: 0.4;
+}
+
+.palette-7800-drop-before {
+  box-shadow: -4px 0 0 0 var(--v-primary-base, #1976d2);
+}
+
+.palette-7800-drop-after {
+  box-shadow: 4px 0 0 0 var(--v-primary-base, #1976d2);
 }
 
 .palette-7800-unusable {

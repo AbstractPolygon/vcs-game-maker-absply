@@ -4,6 +4,7 @@ import * as Blockly from 'blockly/core';
 
 import {useDataTablesStorage, useConfigurationStorage} from '../hooks/project';
 import {playerCount} from '../utils/pxe';
+import {projectSpriteWord} from '../utils/console';
 import {processDataTablesStorageDefaults} from './data';
 import {availableSceneObjects, decodeScene, isSceneTable, sceneObjectLabel, sceneOfTable} from '../utils/scene';
 import {SCENE_ICON} from './icon';
@@ -114,7 +115,7 @@ Blockly.Blocks['trigger_check'] = {
 // (A project can name the sprite itself as well: that is what the pool choices become when the project is built.)
 const TRIGGER_BY_OPTIONS = function() {
   const count = playerCount(((useConfigurationStorage() || {}).value || {}));
-  return [['by any sprite', 'any'], ...Array.from({length: count}, (_, i) => ['by Player ' + i, 'player' + i]),
+  return [['by any sprite', 'any'], ...Array.from({length: count}, (_, i) => [`by ${projectSpriteWord()} ${i}`, 'player' + i]),
     ...(count > 2 ? [['by pool sprite', 'playerpool'], ['by any pool sprite', 'playerpoolany']] : [])];
 };
 
@@ -184,7 +185,7 @@ const scenePointSpriteOptions = () => {
     return availableSceneObjects(((useConfigurationStorage() || {}).value || {})).map((object) => [sceneObjectLabel(object), `${object}`]);
   } catch (e) {
     console.error('Failed to list scene point sprites', e);
-    return [['Player 0', '0']];
+    return [[`${projectSpriteWord()} 0`, '0']];
   }
 };
 

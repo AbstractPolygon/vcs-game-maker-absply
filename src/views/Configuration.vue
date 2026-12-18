@@ -61,12 +61,29 @@
             persistent-hint
             class="option-switch"
           />
+          <!-- (7800basic's built-in pause, and its zone protection: hooks/rom-7800.js, asked 2026-12-17.) -->
+          <v-checkbox
+            :input-value="configurationState.pausesGame7800 !== false"
+            @change="(on) => { configurationState.pausesGame7800 = !!on; handleChangeConfiguration(); }"
+            label="Pause button pauses the game"
+            hint="7800basic's pause: a press of the console's Pause button stops the game (silent, the picture without color) and the next one carries on. Off: the Pause button does only what the blocks do with it (the Console switch block's Pause)."
+            persistent-hint
+            class="option-switch"
+          />
+          <v-checkbox
+            :input-value="configurationState.zoneProtection7800 === true"
+            @change="(on) => { configurationState.zoneProtection7800 = !!on; handleChangeConfiguration(); }"
+            label="Zone protection"
+            hint="When more sprites than a zone has room for are drawn in the same band of the screen, the extra ones are left out instead of spoiling the zone below (glitches or a crash). Costs some time every frame."
+            persistent-hint
+            class="option-switch"
+          />
           <v-select
             v-model="configurationState.sprites7800"
             @change="handleChangeConfiguration"
             :items="spriteCounts7800"
             label="Sprites"
-            hint="The sprites the blocks can use (Player 0 and up). Each takes 7 bytes of RAM and some time every frame."
+            hint="The sprites the blocks can use (Sprite 0 and up). Each one the blocks use takes 7 to 10 bytes of RAM. Every shown sprite is animated and drawn each frame: up to about 8 on the screen keep the game at full speed; 16 run it at about half speed, 32 at a third, 64 at a fifth, 128 at a tenth (measured with 8x8 sprites)."
             persistent-hint
           />
           <!-- The status bands: zones at the top and the bottom drawn in palettes of their choosing (a row of palette cards each on the

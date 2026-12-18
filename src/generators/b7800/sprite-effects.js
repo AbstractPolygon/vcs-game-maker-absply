@@ -85,9 +85,9 @@ export default (Blockly, B) => {
     return [[`${held} = ${at('_sprs', objectSlotOf(block))} & ${FOLLOW}`, `if ${held} then ${held} = 1`, held].join('\n'), B.ORDER_ATOMIC];
   };
   // The lines of a Playfield scroll up or down block (b7800/background.js) around its steps: the sprites that follow move as far as
-  // the view did.
+  // the view did (its rows and its lines into the top row).
   B.scrollFollowLines = function(steps) {
-    return [`${v('_sfoy')} = ${v('_bgsy')}`, ...steps, 'gosub _sprfollow'];
+    return [`${v('_sfoy')} = ${v('_bgsy')}`, `${v('_sfof')} = ${v('_bgfy')}`, ...steps, 'gosub _sprfollow'];
   };
 
   // ---------------------------------------------------------------- ROM noise
@@ -204,11 +204,12 @@ export default (Blockly, B) => {
     const zone = this.options.zoneHeight;
     const [px, py, index, timer] = ['_plotx', '_ploty', '_spri', '_sprtm'].map(v);
     if (this.spriteFollow) {
-      // (The rows the view moved, times a zone's lines, off each sprite that follows.)
+      // (The rows the view moved, times a zone's lines, and the lines it moved into its top row, off each sprite that follows.)
       const shifts = Math.log2(zone);
       const times = Number.isInteger(shifts) ? Array(shifts).fill('asl') : null;
-      subroutines.push('@_sprfollow', 'asm', `lda ${v('_bgsy')}`, 'sec', `sbc ${v('_sfoy')}`, 'beq _sprfollow9',
-          ...(times || ['sta temp2', 'lda #0', ...Array.from({length: zone}, () => ['clc', 'adc temp2']).flat()]), 'sta temp1',
+      subroutines.push('@_sprfollow', 'asm', `lda ${v('_bgsy')}`, 'sec', `sbc ${v('_sfoy')}`,
+          ...(times || ['sta temp2', 'lda #0', ...Array.from({length: zone}, () => ['clc', 'adc temp2']).flat()]), 'clc', `adc ${v('_bgfy')}`,
+          'sec', `sbc ${v('_sfof')}`, 'beq _sprfollow9', 'sta temp1',
           `ldx #${count}`, '@_sprfollow1', 'dex', `lda ${v('_sprs')},x`, `and #${FOLLOW}`, 'beq _sprfollow2', `lda ${v('_spry')},x`, 'sec',
           'sbc temp1', `sta ${v('_spry')},x`, '@_sprfollow2', 'cpx #0', 'bne _sprfollow1', '@_sprfollow9', 'rts', 'end');
     }

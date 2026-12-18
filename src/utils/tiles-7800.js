@@ -2,7 +2,8 @@
 
 // The backgrounds of an Atari 7800 project (Options tab: Console): a tile set and maps painted with its tiles. They are kept in the
 // backgrounds storage beside the 2600 playfields, which a 7800 project does not use:
-//   tiles7800: [{id, pixels (rows of numbers, 0 see-through, as a sprite frame's), palette7800, solid}], id 1 and up;
+//   tiles7800: [{id, pixels (rows of numbers, 0 see-through, as a sprite frame's), palette7800, solid, and palette7800Top and
+//     palette7800Bottom: its palette in the zones of the top and bottom status bands, when it differs (asked 2026-12-17)}], id 1 and up;
 //   tileFormat7800: the graphics format of every tile (one of the two the display mode shows, see utils/sprite-7800.js);
 //   each background's map7800: {width, height, cells: rows of tile ids, 0 for no tile}.
 // A tile is two bytes wide (7800basic's doublewide characters, the Options tab's Double-wide tiles): 8 color clocks (20 across the
@@ -12,6 +13,17 @@
 import {FORMATS_7800, formatsOfScreen} from './sprite-7800';
 
 export const TILE_BYTES_7800 = 2;
+
+// A tile's palette field in each status band (missing or null: the tile's palette there too).
+export const TILE_BAND_PALETTE_FIELDS_7800 = {top: 'palette7800Top', bottom: 'palette7800Bottom'};
+// A tile's palette in a band ('top', 'bottom', or null for the screen between the bands), the first of its group of step palettes (160B's
+// tiles take 4 palettes, so a group starts at 0 or 4).
+export const tileBandPalette7800 = (tile, band, step = 1) => {
+  const set = band ? tile && tile[TILE_BAND_PALETTE_FIELDS_7800[band]] : null;
+  const value = set === null || set === undefined || set === '' ? tile && tile.palette7800 : set;
+  const palette = Math.max(0, Math.min(7, Math.round(Number(value)) || 0));
+  return palette - (palette % step);
+};
 export const MAX_MAP_WIDTH_7800 = 128;
 export const MAX_MAP_HEIGHT_7800 = 64;
 // The tiles a set can have: a graphics block line is 256 bytes, the first two the empty tile's (and room is kept for the score digits
@@ -128,6 +140,10 @@ export const ensureTiles7800 = (data, options, scoreShown) => {
     tile.pixels = keptWidePixels(tile, width);
     tile.pixels = fitTilePixels(tile.pixels, width, options.zoneHeight);
     tile.palette7800 = clampInt(tile.palette7800, 0, 7, 0);
+    Object.values(TILE_BAND_PALETTE_FIELDS_7800).forEach((field) => {
+      if (tile[field] === null || tile[field] === undefined || tile[field] === '') delete tile[field];
+      else tile[field] = clampInt(tile[field], 0, 7, tile.palette7800);
+    });
     tile.solid = tile.solid !== false;
   });
   const ids = data.tiles7800.map((tile) => tile.id);

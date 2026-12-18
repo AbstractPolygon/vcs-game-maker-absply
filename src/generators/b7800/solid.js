@@ -32,8 +32,6 @@ export default (Blockly, B) => {
     const [, byte, index] = /^(.*)\{(\d)\}$/.exec(ref);
     return {byte, mask: 1 << Number(index)};
   };
-  const zoneShift = () => Math.log2(B.options.zoneHeight);
-  const times = (count, op) => Array(count).fill(op);
 
   // The program has the box test once a block uses it.
   B.useSolid = function() {
@@ -180,13 +178,12 @@ export default (Blockly, B) => {
     const {slot, plan, walls, landed, moving, state: st} = entry;
     const [spd, frac, cnt, height] = [v(`_plv${key}`), v(`_plr${key}`), v('_plc'), v('_plh')];
     const [sx, sy] = [v('_sprx'), v('_spry')];
-    const [sby, sbh, sbdir, sbrow] = ['_sby', '_sbh', '_sbdir', '_sbrow'].map(v);
+    const [sby, sbh, sbdir] = ['_sby', '_sbh', '_sbdir'].map(v);
     const lastX = walls || moving ? v(`_plpx${key}`) : '';
     const lastY = moving ? v(`_plpy${key}`) : '';
     const lab = (name) => `_pl${key}${name}`;
     // A number of the block in A: a plain number, or its byte.
     const num = (field) => (plan.constants[field] !== undefined ? [`lda #${plan.constants[field]}`] : [`lda ${numberVar(key, field)}`]);
-    const shift = zoneShift();
     const lines = ['asm'];
     // The walls: a move in x that puts the sprite in a solid tile goes back to the x it had at the end of the last frame (none the first
     // frame, while it is 0).
@@ -220,7 +217,7 @@ export default (Blockly, B) => {
         'jsr _bgsolid', `bne ${lab('fhit')}`,
         `@${lab('fmove')}`, `ldx #${slot}`, `lda ${sy},x`, 'clc', `adc ${cnt}`, `sta ${sy},x`, `jmp ${lab('speed')}`,
         // (Its top at the row's top less its height; never moved up.)
-        `@${lab('fhit')}`, `lda ${sbrow}`, ...times(shift, 'asl'), 'sec', `sbc ${height}`, `bcc ${lab('fset')}`, `ldx #${slot}`,
+        `@${lab('fhit')}`, ...B.solidRowYAsm(), 'sec', `sbc ${height}`, `bcc ${lab('fset')}`, `ldx #${slot}`,
         `cmp ${sy},x`, `bcc ${lab('fset')}`, `sta ${sy},x`, `@${lab('fset')}`, `jmp ${lab('land')}`,
         // Rising: the lines over it (no further than y 0); against a solid row, put under it.
         `@${lab('rise')}`, `lda ${sy},x`, `bne ${lab('canrise')}`, `jmp ${lab('bump')}`,
@@ -228,7 +225,7 @@ export default (Blockly, B) => {
         `lda ${sby}`, 'sec', `sbc ${cnt}`, `sta ${sby}`, `lda ${cnt}`, `sta ${sbh}`, 'lda #1', `sta ${sbdir}`, 'jsr _bgsolid',
         `bne ${lab('rhit')}`, `ldx #${slot}`, `lda ${sy},x`, 'sec', `sbc ${cnt}`, `sta ${sy},x`, `jmp ${lab('speed')}`,
         // (Its top at the row's bottom; never moved down.)
-        `@${lab('rhit')}`, `lda ${sbrow}`, 'clc', 'adc #1', ...times(shift, 'asl'), `ldx #${slot}`, `cmp ${sy},x`, `bcs ${lab('rset')}`,
+        `@${lab('rhit')}`, ...B.solidRowYAsm(true), `ldx #${slot}`, `cmp ${sy},x`, `bcs ${lab('rset')}`,
         `sta ${sy},x`, `@${lab('rset')}`, `jmp ${lab('bump')}`,
         // On the ground: stopped, the jumps made forgotten.
         `@${lab('land')}`, 'lda #0', `sta ${spd}`, `lda ${st}`, 'and #$40', 'ora #$20', `sta ${st}`, `jmp ${lab('end')}`,

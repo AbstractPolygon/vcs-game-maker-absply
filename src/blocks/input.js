@@ -193,13 +193,17 @@ const FIRE_PATTERN_OPTIONS = [
 // (not the JSON-array shape most blocks in this file use) since JSON block
 // definitions don't give a message/args line's auto-created dummy input a
 // name to look up later - appendDummyInput() does.
+// (On an Atari 7800 project, whose joystick has two buttons, a BUTTON dropdown picks Fire or Fire 2, asked 2026-12-17; a 2600 project's
+// block has none, and loading one that has it leaves it out.)
+const FIRE_BUTTON_OPTIONS = [['Fire', '1'], ['Fire 2', '2']];
 Blockly.Blocks['input_joystick_fire_pattern'] = {
   init: function() {
-    this.appendDummyInput()
+    const pick = this.appendDummyInput()
         .appendField(FIRE_ICON + ' Joystick')
-        .appendField(new Blockly.FieldDropdown(JOYSTICK_OPTIONS), 'JOYSTICK')
-        .appendField('Fire')
-        .appendField(new Blockly.FieldDropdown(FIRE_PATTERN_OPTIONS), 'MODE');
+        .appendField(new Blockly.FieldDropdown(JOYSTICK_OPTIONS), 'JOYSTICK');
+    if (projectIs7800()) pick.appendField(new Blockly.FieldDropdown(FIRE_BUTTON_OPTIONS), 'BUTTON');
+    else pick.appendField('Fire');
+    pick.appendField(new Blockly.FieldDropdown(FIRE_PATTERN_OPTIONS), 'MODE');
     this.appendDummyInput('FRAMES_INPUT')
         .appendField(new Blockly.FieldNumber(20, 1, 255, 1), 'FRAMES')
         .appendField('frames');

@@ -20,6 +20,12 @@ export const splitWideRow = (row) => ({
 export const resizeRowsToWidth = (pixels, width) => pixels.map((row) =>
   Array.from({length: width}, (_, i) => row[i] || 0));
 
+// A frame's rows scaled across to `width` pixels (nearest neighbor), each row from the frame's widest.
+export const scaleRowsToWidth = (pixels, width) => {
+  const from = Math.max(1, ...pixels.map((row) => (row || []).length));
+  return pixels.map((row) => Array.from({length: width}, (_, i) => (row || [])[Math.floor(i * from / width)] || 0));
+};
+
 // Turns an animation wide or narrow again, in place. Returns true if it changed.
 export const setAnimationWide = (animation, wide) => {
   if (!animation || isWideAnimation(animation) === !!wide) return false;

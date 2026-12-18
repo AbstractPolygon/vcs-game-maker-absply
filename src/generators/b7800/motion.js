@@ -528,7 +528,7 @@ export default (Blockly, B) => {
       // (All assembly: its labels are not the program's. The new y in temp1: the row's top less the height, or 16 up when that is less.)
       common.push('asm', `lda ${byte}`, `and #${mask}`, `beq ${done}`, `ldx #${slot}`, `lda ${v('_gyh')},x`, `bmi ${done}`, 'jsr _sprbox',
           'jsr _bgsolid', `bne ${go}`, `jmp ${done}`,
-          `@${go}`, `lda ${v('_sbrow')}`, ...Array(Math.log2(this.options.zoneHeight)).fill('asl'), 'sec', `sbc ${v('_sbh')}`, `bcs ${top}`,
+          `@${go}`, ...this.solidRowYAsm(), 'sec', `sbc ${v('_sbh')}`, `bcs ${top}`,
           'lda #0', `@${top}`, 'sta temp1', `ldx #${slot}`, `lda ${v('_spry')},x`, 'sec', 'sbc #16', `bcs ${high}`, 'lda #0', `@${high}`,
           'cmp temp1', `bcc ${keep}`, 'sta temp1', `@${keep}`, 'lda temp1', `sta ${v('_spry')},x`,
           // (Its gravity stops, as the Stop block does.)

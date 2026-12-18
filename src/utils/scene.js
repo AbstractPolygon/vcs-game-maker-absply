@@ -1,7 +1,7 @@
 'use strict';
 
 import {isPxe, playerCount} from './pxe';
-import {is7800} from './console';
+import {MAX_SPRITE_COUNT_7800, is7800, projectIs7800, projectSpriteWord} from './console';
 
 // A scene is a Data table card (see blocks/data.js) with `scene: true`, whose values are laid out the same way for every kind of game, so that a
 // stage, a level, a menu or a cut scene can all be kept in one: eight values for the header, then eight for each sprite that is placed.
@@ -25,7 +25,7 @@ import {is7800} from './console';
 //   the arguments of a Function}), and for a trigger that sets up a scene the sprites it puts at points of that scene (triggerEntries: a list for
 //   each trigger of {sprite: an object number, point: the name of a reference point of the scene}: they go there instead of where the scene puts them).
 //
-//   object:  0 to 9 Player 0 to 9, 10 Missile 0, 11 Missile 1, 12 the Ball, 13 to 34 Player 10 to 31 (PXE has up to Player 16, a 7800
+//   object:  0 to 9 Player 0 to 9, 10 Missile 0, 11 Missile 1, 12 the Ball, 13 to 130 Player 10 to 127 (PXE has up to Player 16, a 7800
 //            project up to Player 31)
 //   x, y:    what the sprite's X and Y blocks take (the same numbers as "Player 0 set X to"), 0 to 255
 //   color:   the color byte, 0 to 254
@@ -84,18 +84,16 @@ export const SCENE_OBJECT_NAMES = [
   'player0', 'player1', 'player2', 'player3', 'player4', 'player5', 'player6', 'player7', 'player8', 'player9', 'missile0', 'missile1', 'ball',
   // (The sprites of PXE past Player 9 come after the ball, so the numbers of the sprites a project already has stay what they were.)
   'player10', 'player11', 'player12', 'player13', 'player14', 'player15', 'player16',
-  // (A 7800 project's past Player 16.)
-  'player17', 'player18', 'player19', 'player20', 'player21', 'player22', 'player23', 'player24', 'player25', 'player26', 'player27', 'player28',
-  'player29', 'player30', 'player31',
-];
-const SCENE_OBJECT_LABELS = [
-  'Player 0', 'Player 1', 'Player 2', 'Player 3', 'Player 4', 'Player 5', 'Player 6', 'Player 7', 'Player 8', 'Player 9', 'Missile 0', 'Missile 1', 'Ball',
-  'Player 10', 'Player 11', 'Player 12', 'Player 13', 'Player 14', 'Player 15', 'Player 16',
-  'Player 17', 'Player 18', 'Player 19', 'Player 20', 'Player 21', 'Player 22', 'Player 23', 'Player 24', 'Player 25', 'Player 26', 'Player 27',
-  'Player 28', 'Player 29', 'Player 30', 'Player 31',
+  // (A 7800 project's past Player 16, Sprite 17 to 127 there.)
+  ...Array.from({length: MAX_SPRITE_COUNT_7800 - 17}, (_, i) => `player${i + 17}`),
 ];
 export const sceneObjectName = (object) => SCENE_OBJECT_NAMES[object] || 'player0';
-export const sceneObjectLabel = (object) => SCENE_OBJECT_LABELS[object] || 'Player 0';
+// (A 7800 project's sprites are Sprite 0 and up: utils/console.js spriteWordOf.)
+export const sceneObjectLabel = (object) => {
+  const name = sceneObjectName(object);
+  const player = /^player(\d+)$/.exec(name);
+  return player ? `${projectSpriteWord()} ${player[1]}` : name === 'ball' ? 'Ball' : `Missile ${name.slice(-1)}`;
+};
 export const isScenePlayer = (object) => (object >= 0 && object <= 9) || (object >= 13 && object < SCENE_OBJECT_NAMES.length);
 // The number of the player a scene sprite is.
 export const scenePlayerNumber = (object) => (object >= 13 ? object - 3 : object);
@@ -725,21 +723,26 @@ const HEADER_NOTES = [
   'Header: how many sprites follow (8 values each)',
   'Header: how many triggers follow the sprites (8 values each)',
   'Header: how many playfield offset areas follow the triggers (8 values each)',
-  'Header: 1 when each trigger has a second row after the offset areas, with the players 10 and up that trigger it (PXE, a 7800 project); 0 when not',
+  'Header: 1 when each trigger has a second row after the offset areas, with the players 10 and up that trigger it (PXE; on a 7800 project Sprite 10 to 31); 0 when not',
   'Header: how many reference points follow the second rows of the triggers (8 values each)', 'Header: not used (keep 0)',
 ];
 
 // What each value means, to show as the note of its cell in the Data tab.
 export const sceneValueNotes = (objects, triggers = [], offsets = [], extra = false, points = []) => {
   const notes = HEADER_NOTES.slice();
+  // (A 7800 project's sprites are Sprite 0 to 127; the 2600's players go to Player 16 with PXE.)
+  const console7800 = projectIs7800();
+  const word = projectSpriteWord();
+  const objectNumbers = console7800 ? `0 to 9 ${word} 0 to 9, 10 Missile 0, 11 Missile 1, 12 Ball, 13 to ${MAX_SPRITE_COUNT_7800 + 2} ${word} 10 to ` +
+    `${MAX_SPRITE_COUNT_7800 - 1}` : '0 to 9 Player 0 to 9, 10 Missile 0, 11 Missile 1, 12 Ball, 13 to 34 Player 10 to 31';
   objects.forEach((sprite, i) => {
-    const label = `Sprite ${i + 1} (${sceneObjectLabel(sprite.object)})`;
+    const label = `${console7800 ? 'Placed sprite' : 'Sprite'} ${i + 1} (${sceneObjectLabel(sprite.object)})`;
     notes.push(
-        `${label}: which sprite: 0 to 9 Player 0 to 9, 10 Missile 0, 11 Missile 1, 12 Ball, 13 to 34 Player 10 to 31`,
+        `${label}: which sprite: ${objectNumbers}`,
         `${label}: X position (the number the X blocks take, 0 to 255)`,
         `${label}: Y position (the number the Y blocks take, 0 to 255)`,
         `${label}: color (a color byte, used when the color flag is on)`,
-        `${label}: width. A player: width/quantity 0 to 7 as in "Player set width/quantity". A missile or the ball: 0 to 3 for 1, 2, 4 or 8 pixels (used when the width flag is on)`,
+        `${label}: width. A ${word.toLowerCase()}: width/quantity 0 to 7 as in "${word} set width/quantity". A missile or the ball: 0 to 3 for 1, 2, 4 or 8 pixels (used when the width flag is on)`,
         `${label}: animation number, the place in the Sprites tab's list (255 for none; used when the animation flag is on)`,
         `${label}: flags, added together: 1 hidden, 2 set the color, 4 set the width, 8 set the animation, 16 player faces left, 32 set the height`,
         `${label}: height in lines for a missile or the ball`,
@@ -754,8 +757,8 @@ export const sceneValueNotes = (objects, triggers = [], offsets = [], extra = fa
         `${label}: height in lines`,
         `${label}: a move trigger: the X the sprite is moved to. A scene trigger: the ID of the scene it sets up`,
         `${label}: a move trigger: the Y the sprite is moved to (not used by a scene trigger)`,
-        `${label}: the sprites that trigger it, added together: 1 Player 0, 2 Player 1, 4 Player 2, 8 Player 3, 16 Player 4, 32 Player 5, 64 Player 6, 128 Player 7 (Player 8 and 9, the missiles and the ball are in the next value)`,
-        `${label}: added together: 1 sets up a scene (0 moves the sprite), 2 Player 8, 4 Player 9, 8 Missile 0, 16 Missile 1, 32 Ball, 64 does nothing itself (the On trigger blocks act)`,
+        `${label}: the sprites that trigger it, added together: ${[0, 1, 2, 3, 4, 5, 6, 7].map((n) => `${2 ** n} ${word} ${n}`).join(', ')} (${word} 8 and 9, the missiles and the ball are in the next value)`,
+        `${label}: added together: 1 sets up a scene (0 moves the sprite), 2 ${word} 8, 4 ${word} 9, 8 Missile 0, 16 Missile 1, 32 Ball, 64 does nothing itself (the On trigger blocks act)`,
     );
   });
   offsets.forEach((offset, i) => {
@@ -774,9 +777,10 @@ export const sceneValueNotes = (objects, triggers = [], offsets = [], extra = fa
   if (extra) {
     triggers.forEach((trigger, i) => {
       const label = `Trigger ${i + 1} (${trigger.name}), second row`;
-      notes.push(`${label}: the players 10 to 17 that trigger it, added together: 1 Player 10, 2 Player 11, 4 Player 12, 8 Player 13, 16 Player 14, 32 Player 15, 64 Player 16, 128 Player 17`,
-          `${label}: the players 18 to 25 that trigger it, added together: 1 Player 18, 2 Player 19 ... 128 Player 25`,
-          `${label}: the players 26 to 31 that trigger it, added together: 1 Player 26, 2 Player 27 ... 32 Player 31`,
+      const which = console7800 ? 'sprites' : 'players';
+      notes.push(`${label}: the ${which} 10 to 17 that trigger it, added together: ${[0, 1, 2, 3, 4, 5, 6, 7].map((n) => `${2 ** n} ${word} ${n + 10}`).join(', ')}`,
+          `${label}: the ${which} 18 to 25 that trigger it, added together: 1 ${word} 18, 2 ${word} 19 ... 128 ${word} 25`,
+          `${label}: the ${which} 26 to 31 that trigger it, added together: 1 ${word} 26, 2 ${word} 27 ... 32 ${word} 31`,
           ...Array.from({length: 5}, () => `${label}: not used (keep 0)`));
     });
   }
@@ -785,7 +789,7 @@ export const sceneValueNotes = (objects, triggers = [], offsets = [], extra = fa
     notes.push(
         `${label}: X (the number the X blocks take, 0 to 255)`,
         `${label}: Y (the number the Y blocks take, 0 to 255)`,
-        `${label}: the sprite moved to it when the scene is set up: 0 to 9 Player 0 to 9, 10 Missile 0, 11 Missile 1, 12 Ball, 13 to 34 Player 10 to 31 (255 for none)`,
+        `${label}: the sprite moved to it when the scene is set up: ${objectNumbers} (255 for none)`,
         ...Array.from({length: 5}, () => `${label}: not used (keep 0)`),
     );
   });

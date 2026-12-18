@@ -8,6 +8,33 @@ export const matrixToPlayfield = (matrix) => matrix
     .map((line) => line.map((pixel) => !pixel ? '.' : pixel > 1 && pixel < MULTICOLOR_CHARS.length ? MULTICOLOR_CHARS[pixel] : 'X').join(''))
     .join('\n').trim();
 
+// Title screen pictures of the second console: a pixel that is on is 1, drawn in its row's color, or 2 + a number 0 to 11, drawn in that
+// color of the graphic's four palettes (160B: palette group + number / 3, color number % 3 + 1; asked 2026-12-17: the title draws in
+// palette numbers). Saved as the pixels (X or .) and these numbers as text, a row a line, a character a pixel: . for none, 1 to 9 and a
+// to c for the numbers 0 to 11.
+export const TITLE_PIXEL_PALETTE_BASE = 2;
+export const TITLE_PALETTE_COLORS = 12;
+export const titlePixelPaletteOf = (value) => {
+  const n = Number(value) - TITLE_PIXEL_PALETTE_BASE;
+  return Number.isInteger(n) && n >= 0 && n < TITLE_PALETTE_COLORS ? n : null;
+};
+export const titlePixelsOnly = (matrix) => (matrix || []).map((line) => (line || []).map((pixel) => (pixel ? 1 : 0)));
+export const titlePalettePixelsToText = (matrix) => {
+  const rows = (matrix || []).map((line) => (line || []).map((pixel) => {
+    const n = titlePixelPaletteOf(pixel);
+    return n === null ? '.' : MULTICOLOR_CHARS[n + 1];
+  }).join(''));
+  return rows.some((row) => /[^.]/.test(row)) ? rows.join('\n') : null;
+};
+export const withTitlePalettePixels = (matrix, text) => {
+  if (typeof text !== 'string' || !text) return matrix;
+  const rows = text.split('\n');
+  return (matrix || []).map((line, y) => (line || []).map((pixel, x) => {
+    const index = MULTICOLOR_CHARS.indexOf(((rows[y] || '')[x] || '.').toLowerCase());
+    return pixel && index > 0 ? TITLE_PIXEL_PALETTE_BASE + index - 1 : pixel;
+  }));
+};
+
 // Nearest-neighbor row scaling - maps each row of the NEW height back to
 // whichever row of the OLD pixels it's closest to. Only ever resamples
 // ROWS (height), never columns/width - every caller of this (frame resize

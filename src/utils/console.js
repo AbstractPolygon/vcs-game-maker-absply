@@ -16,8 +16,13 @@ export const projectIs7800 = () => {
   return is7800(storage && storage.value);
 };
 
-// The 7800's sprites: Player 0 up to this many (Options tab: Sprites), drawn every frame by the build (generators/b7800/sprites.js).
-export const SPRITE_COUNTS_7800 = [2, 4, 8, 12, 16, 24, 32];
+// The 7800's sprites: Sprite 0 up to this many (Options tab: Sprites), drawn every frame by the build (generators/b7800/sprites.js).
+export const SPRITE_COUNTS_7800 = [2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128];
+export const MAX_SPRITE_COUNT_7800 = SPRITE_COUNTS_7800[SPRITE_COUNTS_7800.length - 1];
+// What a numbered sprite is called (asked 2026-12-17): on the 2600 the players (the hardware's Player 0 and 1, and the kernels' virtual
+// sprites after them), on the 7800, which has no players, Sprite 0 and up. (The people playing stay Player 1 and Player 2: the joysticks.)
+export const spriteWordOf = (config) => (is7800(config) ? 'Sprite' : 'Player');
+export const projectSpriteWord = () => (projectIs7800() ? 'Sprite' : 'Player');
 export const DEFAULT_SPRITE_COUNT_7800 = 8;
 
 // The choices of the palette fields of a 7800 project (the Score tab's Score palette, the Text tab's Text palette) and of the

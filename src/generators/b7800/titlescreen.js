@@ -1,9 +1,11 @@
 'use strict';
 
 // The Title tab's pages on the Atari 7800. The 2600's Titlescreen Kernel draws the page's graphics one under the other; here a page is a
-// separate frame (Draw title screen: _ttdraw), its graphics plotted as sprites in 160B, 12 colors from four palettes (the Title tab's
-// palettes 0 to 3 or 4 to 7), which are loaded while the title shows (with the page's background color) and put back for the game's
-// first frame after it (_ttrest).
+// separate frame (Draw title screen: _ttdraw), its graphics plotted as sprites in 160B, 12 colors from four palettes (palettes 0 to 3 or
+// 4 to 7: the graphic's card picks them, else the Title tab's setting), which are loaded while the title shows (with the page's
+// background color) and put back for the game's first frame after it (_ttrest). A page whose graphics take both groups shows 24 colors.
+// A pixel drawn in a palette color (utils/pixels.js titlePixelPaletteOf: 0 to 11 of the graphic's group) is in that register, with the
+// title screen's color for it (its palettes7800, else the project's), not in its row's color.
 // Each frame of a graphic is one picture: its pixels in their row's color (the right half in the right colors of a two-tone graphic),
 // the ball's cells behind them and the picture background (the box) behind both, a pixel of the picture a pixel of the screen, a row
 // one line (48x1) or two (48x2, 96x2), 48 wide from x 56 and 96 wide from x 32, as the 2600 centers them. A picture is cut into pieces of
@@ -24,8 +26,9 @@ import {clampFrameDuration} from '../../utils/duration';
 import {titlePlayerSizeCode} from '../../utils/title-player-size';
 import {encodeIndexedPng} from '../../utils/png-indexed';
 import {NTSC_7800_COLORS} from '../../utils/palette-7800';
-import {palettes7800Of} from '../../utils/sprite-7800';
-import {lastBank7800} from '../../hooks/rom-7800';
+import {backgroundPalettes7800Of, palettes7800Of} from '../../utils/sprite-7800';
+import {lastBank7800, lastBankBlocks7800} from '../../hooks/rom-7800';
+import {titlePixelPaletteOf} from '../../utils/pixels';
 
 const FADE_STEPS = 4;
 const FADE_INCREMENT = 4;
@@ -593,7 +596,11 @@ export default (Blockly, B) => {
         const ballRow = ballLines && ballLines.rows[y];
         const line = Array.from({length: SCREEN_WIDTH}, (_, x) => {
           const px = x - x0;
-          if (px >= 0 && px < typeInfo.width && rows[y][px]) return px >= 24 && twoTone ? rightToken : rowToken;
+          if (px >= 0 && px < typeInfo.width && rows[y][px]) {
+            const n = titlePixelPaletteOf(rows[y][px]);
+            if (n !== null) return `p:${n}`;
+            return px >= 24 && twoTone ? rightToken : rowToken;
+          }
           if (ballRow && ballRow.on && px >= ballRow.x && px < ballRow.x + ballRow.width) return `f:${ballRow.c & 255}`;
           return boxOn.has(x) ? boxToken : null;
         });
@@ -618,7 +625,10 @@ export default (Blockly, B) => {
     }
     const zone = this.options.zoneHeight;
     const screenHeight = this.options.screenHeight;
-    const group = Number(this.config.titlePalettes7800) === 0 ? 0 : 4;
+    const defaultGroup = Number(this.config.titlePalettes7800) === 0 ? 0 : 4;
+    // (A graphic's palettes: 0 to 3 or 4 to 7, its card's paletteGroup7800 when set, else the Title tab's.)
+    const groupOf = (card) => (card.paletteGroup7800 === 0 || card.paletteGroup7800 === 4 ? card.paletteGroup7800 : defaultGroup);
+    const groupsUsed = new Set();
     const files = {};
     let made = 0;
     // A picture's name and PNG (its ROM bytes, its bytes across on each line of a zone, counted with the card that has it first: see
@@ -700,7 +710,7 @@ export default (Blockly, B) => {
           }
           const slices = Math.ceil((frameHeight * lpr) / zone) + 1;
           const pictures = drawn.pictures.map((picture) => [...picture, ...Array(slices * zone - picture.length).fill(NO_LINE)]);
-          placed.push({ref, top: snapped, anchor, ...drawn, pictures, scroll: {slices, zones}});
+          placed.push({ref, top: snapped, anchor, ...drawn, pictures, scroll: {slices, zones}, group: groupOf(card)});
           top = snapped + zones * zone;
           anchor = top;
           return;
@@ -710,55 +720,81 @@ export default (Blockly, B) => {
           const start = titleScrollStartOf(card);
           pictures = pictures.map((picture) => picture.slice(start * lpr, (start + windowRows) * lpr));
         }
-        placed.push({ref, top, anchor, ...drawn, pictures});
+        placed.push({ref, top, anchor, ...drawn, pictures, group: groupOf(card)});
         top += pictures[0].length;
       });
-      // The palettes of the group the page's Score, Text and Player cards draw in keep the game's colors (written with the page's, see
-      // titleProgram); the page's slots are the others' registers.
-      const reserved = [...new Set(placed.filter(({special}) => special).flatMap(({special}) => this.titleCardPalettes(special)))]
-          .filter((palette) => palette >= group && palette < group + 4).sort((a, b) => a - b);
-      const free = Array.from({length: SLOTS}, (_, s) => s).filter((s) => !reserved.includes(group + Math.floor(s / 3)));
-      // The page's slots: the colors in _ttcol first, then the others, the most used first.
-      const counts = new Map();
-      placed.forEach(({pictures}) => (pictures || []).forEach((picture) => picture.forEach((line) => line.forEach((token) => {
-        if (token) counts.set(token, (counts.get(token) || 0) + 1);
-      }))));
-      const kept = [...counts.keys()].filter((token) => token.startsWith('v:'));
-      const fixed = [...counts.keys()].filter((token) => token.startsWith('f:')).sort((a, b) => counts.get(b) - counts.get(a));
+      // Each group of palettes the page's graphics take: the palettes of it the page's Score, Text and Player cards draw in keep the game's
+      // colors (written with the page's, see titleProgram); the page's slots of the group are the others' registers.
+      const titleColors = backgroundPalettes7800Of(this.config, useTitleScreenStorage().value);
+      const specialPalettes = [...new Set(placed.filter(({special}) => special).flatMap(({special}) => this.titleCardPalettes(special)))];
+      const pageGroups = [...new Set(placed.filter(({special}) => !special).map(({group}) => group))].sort((a, b) => a - b);
+      if (!pageGroups.length) pageGroups.push(defaultGroup);
       const slotOf = new Map();
-      const slots = [];
-      [...kept, ...fixed].forEach((token) => {
-        if (slots.length < free.length) {
-          slotOf.set(token, free[slots.length]);
-          slots.push(token);
-        }
-      });
-      const left = [...kept, ...fixed].filter((token) => !slotOf.has(token));
-      if (left.length && slots.length) {
-        this.warnings.push(`Title screen page "${page.name}": ${slots.length + left.length} colors, the Atari 7800 draws a title page in ` +
-          `${free.length}${reserved.length ? ' (the palettes of its score, text or player card keep the game\'s colors)' : ''}; ` +
-          `${left.length} are drawn in the nearest of the others.`);
-        left.forEach((token) => {
-          const color = token.startsWith('f:') ? Number(token.slice(2)) : (t.varKeys.get(token.slice(2)) || {start: 0}).start;
-          let best = 0;
-          slots.forEach((other, s) => {
-            const otherColor = other.startsWith('f:') ? Number(other.slice(2)) : (t.varKeys.get(other.slice(2)) || {start: 0}).start;
-            const bestColor = slots[best].startsWith('f:') ? Number(slots[best].slice(2)) : (t.varKeys.get(slots[best].slice(2)) || {start: 0}).start;
-            if (distance(color, otherColor) < distance(color, bestColor)) best = s;
-          });
-          slotOf.set(token, free[best]);
+      const slotWrites = [];
+      const reservedAll = [];
+      pageGroups.forEach((group) => {
+        groupsUsed.add(group);
+        const reserved = specialPalettes.filter((palette) => palette >= group && palette < group + 4).sort((a, b) => a - b);
+        reservedAll.push(...reserved);
+        // (The palette colors the pixels drawn in one take: their registers, with the title's colors.)
+        const counts = new Map();
+        placed.filter((card) => !card.special && card.group === group).forEach(({pictures}) => (pictures || []).forEach((picture) =>
+          picture.forEach((line) => line.forEach((token) => {
+            if (token) counts.set(token, (counts.get(token) || 0) + 1);
+          }))));
+        const pinned = [...counts.keys()].filter((token) => token.startsWith('p:')).map((token) => Number(token.slice(2)));
+        const free = Array.from({length: SLOTS}, (_, s) => s)
+            .filter((s) => !reserved.includes(group + Math.floor(s / 3)) && !pinned.includes(s));
+        // The slots: the colors in _ttcol first, then the others, the most used first.
+        const kept = [...counts.keys()].filter((token) => token.startsWith('v:'));
+        const fixed = [...counts.keys()].filter((token) => token.startsWith('f:')).sort((a, b) => counts.get(b) - counts.get(a));
+        const groupSlots = new Map();
+        slotOf.set(group, groupSlots);
+        pinned.forEach((n) => {
+          groupSlots.set(`p:${n}`, n);
+          const palette = group + Math.floor(n / 3);
+          if (reserved.includes(palette)) {
+            this.warnings.push(`Title screen page "${page.name}": palette ${palette} keeps the game's colors for its score, text or player ` +
+              'card, so the pixels drawn in it show those.');
+          } else {
+            slotWrites.push([`P${palette}C${(n % 3) + 1}`, `#${hex(titleColors[palette][n % 3])}`]);
+          }
         });
-      } else if (left.length) {
-        this.warnings.push(`Title screen page "${page.name}": its score, text and player cards keep all four palettes of the title, so ` +
-          'its graphics are drawn in their colors.');
-        left.forEach((token) => slotOf.set(token, 0));
-      }
-      const writes = [...slots.map((token, k) => [`P${group + Math.floor(free[k] / 3)}C${(free[k] % 3) + 1}`,
-        token.startsWith('f:') ? `#${hex(Number(token.slice(2)))}` : `${v('_ttcol', t.varKeys.size)}+${t.varKeys.get(token.slice(2)).index}`]),
-      ...this.titleGameColorWrites(reserved)];
+        const slots = [];
+        [...kept, ...fixed].forEach((token) => {
+          if (slots.length < free.length) {
+            groupSlots.set(token, free[slots.length]);
+            slots.push(token);
+          }
+        });
+        const which = pageGroups.length > 1 ? ` in palettes ${group} to ${group + 3}` : '';
+        const left = [...kept, ...fixed].filter((token) => !groupSlots.has(token));
+        const colorOf = (token) => (token.startsWith('f:') ? Number(token.slice(2)) : (t.varKeys.get(token.slice(2)) || {start: 0}).start);
+        if (left.length && slots.length) {
+          this.warnings.push(`Title screen page "${page.name}": ${slots.length + left.length} colors${which}, the Atari 7800 draws a ` +
+            `graphic in ${free.length}${reserved.length ? ' (the palettes of its score, text or player card keep the game\'s colors)' : ''}; ` +
+            `${left.length} are drawn in the nearest of the others` +
+            (pageGroups.length > 1 ? '.' : ' (a graphic can take palettes 0 to 3 or 4 to 7 on its card: two groups give a page 24).'));
+          left.forEach((token) => {
+            const color = colorOf(token);
+            let best = 0;
+            slots.forEach((other, k) => {
+              if (distance(color, colorOf(other)) < distance(color, colorOf(slots[best]))) best = k;
+            });
+            groupSlots.set(token, free[best]);
+          });
+        } else if (left.length) {
+          this.warnings.push(`Title screen page "${page.name}": its score, text and player cards keep all four palettes${which || ' of the title'}, so ` +
+            'its graphics are drawn in their colors.');
+          left.forEach((token) => groupSlots.set(token, 0));
+        }
+        slotWrites.push(...slots.map((token, k) => [`P${group + Math.floor(free[k] / 3)}C${(free[k] % 3) + 1}`,
+          token.startsWith('f:') ? `#${hex(Number(token.slice(2)))}` : `${v('_ttcol', t.varKeys.size)}+${t.varKeys.get(token.slice(2)).index}`]));
+      });
+      const writes = [...slotWrites, ...this.titleGameColorWrites(reservedAll)];
       // Each graphic's size across: its pieces at most OBJECT_BYTES across each.
-      const sized = placed.map(({ref, top: y, anchor, special, zones, pictures, frames, modes, frameHeight, lpr, scroll}) => {
-        const base = {ref, top: y, anchor, special: special || null, zones, anim: special ? -1 : animIndex(ref),
+      const sized = placed.map(({ref, top: y, anchor, special, zones, pictures, frames, modes, frameHeight, lpr, scroll, group}) => {
+        const base = {ref, top: y, anchor, special: special || null, zones, group: special ? null : group, anim: special ? -1 : animIndex(ref),
           boxAt: special ? -1 : t.boxModeRefs.indexOf(ref), frames, modes, across: 0, scroll: scroll ? {...scroll, rows: frameHeight, lpr} : null};
         if (special) return {base: {...base, scroll: null}};
         let minX = SCREEN_WIDTH;
@@ -811,7 +847,7 @@ export default (Blockly, B) => {
                 const line = at >= 0 && at < height ? picture[at] : null;
                 for (let x = 0; x < bytes * 2; x++) {
                   const token = line ? line[startX + x] : null;
-                  pixels.push(token ? slotOf.get(token) + 1 : 0);
+                  pixels.push(token ? slotOf.get(base.group).get(token) + 1 : 0);
                 }
               }
               return {key: `${bytes * 2}x${lineCount}:${pixels.join(',')}`, pixels, width: bytes * 2, height: lineCount, bytes: bytes * slices,
@@ -828,7 +864,7 @@ export default (Blockly, B) => {
     // has room for perBank blocks, and bank 1 for what is left of 8K after the program. When they do not fit there with the other
     // graphics (otherGraphicBlocks, see generators/b7800.js), a bankswitched size puts the pages in separate banks from bank 2 (see
     // placeInBanks), and _ttshow switches the page's bank in while the page is shown.
-    const perBank = Math.floor(16384 / (zone * 512));
+    const perBank = lastBankBlocks7800(zone);
     const spill = Math.floor(8192 / (zone * 512));
     const others = this.otherGraphicBlocks || 0;
     const romSize = this.options.romSize;
@@ -870,7 +906,7 @@ export default (Blockly, B) => {
           return name;
         })})),
       }))}));
-      this.titleGraphicsMade = {lines, banks: [], files, pages: pagesMade, group, banked: false};
+      this.titleGraphicsMade = {lines, banks: [], files, pages: pagesMade, groups: [...groupsUsed].sort((a, b) => a - b), banked: false};
       return this.titleGraphicsMade;
     }
     const cutPages = pages.map(({cut}) => cut(true));
@@ -903,7 +939,7 @@ export default (Blockly, B) => {
           names[c === split ? byPicture[i] : first].get(item.key))})),
       }))};
     });
-    this.titleGraphicsMade = {lines: [], banks: bankLines, files, pages: pagesMade, group, banked: true};
+    this.titleGraphicsMade = {lines: [], banks: bankLines, files, pages: pagesMade, groups: [...groupsUsed].sort((a, b) => a - b), banked: true};
     return this.titleGraphicsMade;
   };
 
@@ -1100,7 +1136,7 @@ export default (Blockly, B) => {
     for (let a = 0; a < card.across; a++) {
       const piece = card.pieces.find((candidate) => candidate.a === a);
       lines.push(`lda ${slice}`, ...(a ? ['clc', `adc #${a * slices}`] : []), 'tax', `lda ${label}sl,x`, 'sta temp1', `lda ${label}sh,x`,
-          'sta temp2', `lda #${(this.titleGraphics().group << 5) | ((32 - piece.bytes) & 31)}`, 'sta temp3', `lda #${piece.x}`, 'sta temp4',
+          'sta temp2', `lda #${(card.group << 5) | ((32 - piece.bytes) & 31)}`, 'sta temp3', `lda #${piece.x}`, 'sta temp4',
           `lda ${y}`, 'sta temp5', `lda #(${piece.names[0]}_mode | %01000000)`, 'sta temp6', 'jsr plotsprite');
     }
     lines.push(`inc ${slice}`, `lda ${y}`, 'clc', `adc #${zone}`, `sta ${y}`, `dec ${count}`, `bne ${label}r`,
@@ -1291,7 +1327,7 @@ export default (Blockly, B) => {
           const skip = `${label}p${k}x`;
           const offScreen = [`bcs ${skip}`, `cmp #${screenHeight}`, `bcs ${skip}`];
           const yLines = card.anchor === null ? [`lda #${piece.y}`] : [`lda ${next()}`, 'clc', `adc #${piece.y - card.anchor}`, ...offScreen];
-          lines.push(`lda #${(graphics.group << 5) | ((32 - piece.bytes) & 31)}`, 'sta temp3', `lda #${piece.x}`, 'sta temp4',
+          lines.push(`lda #${(card.group << 5) | ((32 - piece.bytes) & 31)}`, 'sta temp3', `lda #${piece.x}`, 'sta temp4',
               ...yLines, 'sta temp5', `lda #(${piece.names[0]}_mode | %01000000)`, 'sta temp6', 'jsr plotsprite');
           for (let s = 1; s < piece.slices; s++) {
             lines.push('clc', 'lda temp1', `adc #${piece.bytes}`, 'sta temp1', 'clc', 'lda temp5', `adc #${zone}`,
@@ -1306,13 +1342,15 @@ export default (Blockly, B) => {
     const game320 = this.options.displayMode.startsWith('320');
     const pagePick = t.multiPage ? graphics.pages.map(({page}, p) => `if ${pageVar()} = ${page.id} then gosub _ttp${p}`) : ['gosub _ttp0'];
     // (The status bands off while it is drawn, and on again in _ttrest: see b7800/bands.js.)
-    routines.unshift('@_ttdraw', ...(game320 ? ['displaymode 160A'] : []), `${flag('pal')} = 1`, ...this.bandSwitchLines(false), 'clearscreen',
+    // (And 7800basic's DLL, without the game's smooth scrolling: b7800/background.js.)
+    const fineOff = this.fineScrollUsed() ? ['asm', ...this.fineScrollOffAsm(), 'end'] : [];
+    routines.unshift('@_ttdraw', ...(game320 ? ['displaymode 160A'] : []), `${flag('pal')} = 1`, ...fineOff, ...this.bandSwitchLines(false), 'clearscreen',
         ...pagePick, ...(graphics.banked ? ['asm', 'jsr _ttshow', 'end'] : ['drawscreen']), 'return');
     // The game's colors back: the four palettes the title took (the colors of the sprite color blocks' _palcol when it is there, else the
     // project's), the score's and the text's colors when a block keeps them, and the background's (_ttgbk, or _palcol's 25th byte).
     // (And the score's zone back at the bottom, after a Score card.)
     const palcol = this.colorFxUsed ? this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24) : null;
-    const rest = this.titleGameColorWrites([0, 1, 2, 3].map((i) => graphics.group + i))
+    const rest = this.titleGameColorWrites(graphics.groups.flatMap((group) => [0, 1, 2, 3].map((i) => group + i)))
         .flatMap(([register, source]) => [`lda ${source}`, `sta ${register}`]);
     rest.push(palcol && this.pfFades.has('bk') ? `lda ${palcol}+24` : `lda ${this.devVar('_ttgbk')}`, 'sta BACKGRND',
         ...(this.titleScoreCard ? [`lda #${this.scoreData().zone}`, `sta ${v('_scorez')}`] : []));

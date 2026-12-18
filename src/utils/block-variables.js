@@ -2,6 +2,8 @@
 // a block that needs a byte to keep its state (the Jump block's, a Seek, the clear text timer) declares it, and the name is the same whatever the
 // project, so a block present in the workspace means the variable is there to read. Each is [name, label].
 
+import {projectSpriteWord} from './console';
+
 const jumpPlayers = (workspace) => {
   const players = new Set();
   const moving = new Set();
@@ -23,7 +25,7 @@ export const blockVariables = (workspace) => {
   const blocks = workspace.getAllBlocks(false).filter((block) => block.isEnabled() && !block.getInheritedDisabled());
   const {players, moving} = jumpPlayers(workspace);
   players.forEach((player) => {
-    const name = /^\d+$/.test(player) ? `Player ${player}` : player;
+    const name = /^\d+$/.test(player) ? `${projectSpriteWord()} ${player}` : player;
     list.push([`platState${player}`, `${name} jump state (jumps made 0-2, jumping 3, falling 4, on the ground 5)`],
         [`platSpeed${player}`, `${name} jump speed (eighths of a pixel a frame)`],
         [`platFrac${player}`, `${name} jump, eighths of a pixel not yet moved`]);
