@@ -12,6 +12,9 @@
 // multiple of `every` (1): the frame and the values in decimal (HEX=1: hex).
 // INPUT presses and lets go of controls at frames: "frame:control:down|up,..." with the controls of the key mapping (up, down, left, right,
 // fire, fire2 of the left joystick; r.up ... of the right one) and the console's reset, select and pause, e.g. INPUT=30:fire2:down,32:fire2:up.
+// CONTROLLERS plugs paddles, driving controllers, trak-balls or mice in (the worker's setControllers): "port:kind,...", e.g.
+// CONTROLLERS=0:paddle,1:stmouse. POINTER moves the mouse over the picture at frames (the page's pointer message):
+// "frame:x:y:dx:dy:buttons,..." with x and y 0 to 1, dx in pixels (160 across), dy in lines, buttons 1 the left held, 2 the right, 3 both.
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
@@ -73,12 +76,26 @@ const apply = (frame) => (input.get(frame) || []).forEach(({control, down}) => {
 });
 
 if (process.env.AVOX) send({type: 'call', name: 'setAtariVox', args: [true]});
+if (process.env.CONTROLLERS) {
+  const kinds = {};
+  process.env.CONTROLLERS.split(',').forEach((item) => {
+    const [port, kind] = item.split(':');
+    kinds[port] = kind;
+  });
+  send({type: 'call', name: 'setControllers', args: [kinds]});
+}
+const pointerAt = new Map();
+(process.env.POINTER || '').split(',').filter(Boolean).forEach((item) => {
+  const [frame, x, y, dx, dy, buttons] = item.split(':').map(Number);
+  pointerAt.set(frame, {type: 'pointer', x, y, dx, dy, buttons});
+});
 const rom = fs.readFileSync(romPath);
 send({type: 'call', name: 'loadRom', args: [rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.length)]});
 console.log('frame ' + names.join(' '));
 let t = 0;
 for (let frame = 1; frame <= to; frame++) {
   apply(frame);
+  if (pointerAt.has(frame)) send(pointerAt.get(frame));
   // (One tick a frame period runs one frame.)
   t += 1000 / 60;
   send({type: 'tick', timestamp: t});
