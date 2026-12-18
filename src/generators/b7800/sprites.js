@@ -392,7 +392,8 @@ export default (Blockly, B) => {
       return {name: names[0], frames: frames.length, durations, palette, framePalettes, width: drawnWidth, height: drawnHeight, boxWidths,
         boxHeights: frames.map((rows) => rows.length), id, romBytes: bytes * zone};
     });
-    this.spriteGraphicsMade = {lines, files, animations: made};
+    // (blockUsed: the bytes taken of the last graphics block, where the pictures go on: see b7800/pictures.js.)
+    this.spriteGraphicsMade = {lines, files, animations: made, blockUsed};
     return this.spriteGraphicsMade;
   };
 
@@ -610,6 +611,6 @@ export default (Blockly, B) => {
       subroutines.push('', ...solid.subroutines);
       setup.push(...solid.setup);
     }
-    return {graphics: graphics.lines, setup, common, subroutines, tables, files: graphics.files};
+    return {graphics: graphics.lines, blockUsed: graphics.blockUsed, setup, common, subroutines, tables, files: graphics.files};
   };
 };

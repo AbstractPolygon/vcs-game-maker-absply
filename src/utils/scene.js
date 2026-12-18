@@ -97,18 +97,32 @@ export const sceneObjectLabel = (object) => {
 export const isScenePlayer = (object) => (object >= 0 && object <= 9) || (object >= 13 && object < SCENE_OBJECT_NAMES.length);
 // The number of the player a scene sprite is.
 export const scenePlayerNumber = (object) => (object >= 13 ? object - 3 : object);
-// The sprites a trigger can be set off by: every object, a bit of the mask each (bit n for object n). The record of a trigger has room for the bits of players 0 to
-// 9, the missiles and the ball (13 bits: the 8 of its seventh value and bits 1 to 5 of its eighth); the players past Player 9 (PXE's up to 16, a 7800 project's up
-// to 31) are bits 13 to 34, kept in a second row of the trigger after the offset areas, 8 bits a value (header value 6 is 1 when those rows are there).
-// (35 bits are past what JavaScript's bit operators take, 32: a mask is a number, and these work it out by arithmetic.)
-export const SCENE_TRIGGER_OBJECT_LIMIT = 34;
+// The sprites a trigger can be set off by (its mask): the numbers of the objects, from the lowest. The record of a trigger has room for the
+// bits of players 0 to 9, the missiles and the ball (13 bits: the 8 of its seventh value and bits 1 to 5 of its eighth); the players past
+// Player 9 (objects 13 and up: PXE's up to Player 16, a 7800 project's up to Sprite 127, asked 2026-12-17) are kept in rows of the trigger
+// after the offset areas, 8 values of 8 bits a row: objects 13 to 76 in the first, 77 to 140 in the second (header value 6: how many rows
+// each trigger has, 0, 1 or 2; a scene saved with one row reads as before).
 export const SCENE_TRIGGER_EXTRA_BIT = 13;
-const EXTRA_FACTOR = 2 ** SCENE_TRIGGER_EXTRA_BIT;
-export const maskHas = (mask, object) => Math.floor((Number(mask) || 0) / 2 ** object) % 2 === 1;
-export const maskWith = (mask, object, on) => (maskHas(mask, object) === !!on ? mask : (Number(mask) || 0) + (on ? 1 : -1) * 2 ** object);
-// The bits of objects 13 and up, and the bits under them.
-const maskExtra = (mask) => Math.floor((Number(mask) || 0) / EXTRA_FACTOR);
-const maskLow = (mask) => (Number(mask) || 0) % EXTRA_FACTOR;
+const TRIGGER_ROW_BITS = SCENE_RECORD_SIZE * 8;
+const TRIGGER_EXTRA_ROWS_MAX = 2;
+export const SCENE_TRIGGER_OBJECT_LIMIT = SCENE_TRIGGER_EXTRA_BIT + TRIGGER_ROW_BITS * TRIGGER_EXTRA_ROWS_MAX - 1;
+// (A mask kept as a number before, a bit for each object, is read as the objects of its bits.)
+const maskList = (mask) => {
+  if (Array.isArray(mask)) return mask;
+  const number = Number(mask) || 0;
+  return Array.from({length: 53}, (_, object) => object).filter((object) => Math.floor(number / 2 ** object) % 2 === 1);
+};
+export const maskHas = (mask, object) => maskList(mask).includes(object);
+export const maskWith = (mask, object, on) => {
+  const list = maskList(mask).filter((other) => other !== object);
+  if (on) list.push(object);
+  return list.sort((a, b) => a - b);
+};
+// The rows a trigger's sprites past the ball need (0 when it has none).
+const maskExtraRows = (mask) => {
+  const highest = Math.max(-1, ...maskList(mask));
+  return highest < SCENE_TRIGGER_EXTRA_BIT ? 0 : Math.min(TRIGGER_EXTRA_ROWS_MAX, Math.floor((highest - SCENE_TRIGGER_EXTRA_BIT) / TRIGGER_ROW_BITS) + 1);
+};
 export const MISSILE_WIDTHS = [1, 2, 4, 8];
 
 // (In the order the lists show them: the players from Player 0 up, then Missile 0, Missile 1 and the Ball; the numbers of the objects put the
@@ -161,7 +175,7 @@ export const newSceneTrigger = (name, config) => ({
   targetX: 80,
   targetY: 50,
   targetScene: 0,
-  mask: triggerObjectsOf(config).reduce((mask, object) => maskWith(mask, object, true), 0),
+  mask: triggerObjectsOf(config),
   call: null,
   entries: [],
 });
@@ -187,8 +201,9 @@ export const triggerEntriesOf = (triggers) => (triggers || []).map((trigger) => 
 export const triggerObjectsOf = (config) => availableSceneObjects(config).filter((object) => object <= SCENE_TRIGGER_OBJECT_LIMIT);
 // The sprites a trigger with this mask is set off by, as objects.
 export const triggerSpritesOf = (config, mask) => triggerObjectsOf(config).filter((object) => maskHas(mask, object));
-// Whether the second rows (players 10 and up) are needed for these triggers.
-export const sceneHasTriggerExtra = (triggers) => (triggers || []).some((trigger) => maskExtra(trigger.mask) > 0);
+// How many rows each trigger has after the offset areas for the sprites past the ball (players 10 and up), and whether there are any.
+export const sceneTriggerExtraRows = (triggers) => Math.max(0, ...(triggers || []).map((trigger) => maskExtraRows(trigger.mask)));
+export const sceneHasTriggerExtra = (triggers) => sceneTriggerExtraRows(triggers) > 0;
 
 export const isSceneTable = (table) => !!(table && table.scene);
 
@@ -214,7 +229,8 @@ export const decodeScene = (values, names = [], calls = [], pointNames = [], ent
       targetX: kind === SCENE_TRIGGER_MOVE ? clampByte(list[at + 4]) : 80,
       targetY: kind === SCENE_TRIGGER_MOVE ? clampByte(list[at + 5]) : 50,
       targetScene: kind === SCENE_TRIGGER_LOAD ? clampByte(list[at + 4]) : 0,
-      mask: clampByte(list[at + 6]) | ((flags >> 1) & 31) << 8,
+      mask: [...Array.from({length: 8}, (_, k) => k).filter((k) => (clampByte(list[at + 6]) >> k) & 1),
+        ...Array.from({length: 5}, (_, k) => k).filter((k) => (flags >> (k + 1)) & 1).map((k) => k + 8)],
       call: triggerCallOf(calls && calls[i]),
       entries: triggerEntriesOfOne(entries && entries[i]),
     });
@@ -235,15 +251,18 @@ export const decodeScene = (values, names = [], calls = [], pointNames = [], ent
       delta: clampByte(list[at + 7]),
     });
   }
-  // The second rows of the triggers (after the offset areas): the players 10 and up, 8 a value.
-  const extraRows = clampByte(list[5]) === 1 ? triggerCount : 0;
-  if (extraRows) {
-    triggers.forEach((trigger, i) => {
-      const at = SCENE_RECORD_SIZE * (1 + count + triggerCount + offsetCount + i);
-      const extra = [0, 1, 2].reduce((sum, k) => sum + (at + k < list.length ? clampByte(list[at + k]) : 0) * 256 ** k, 0);
-      trigger.mask = maskLow(trigger.mask) + Math.min(extra, 2 ** (SCENE_TRIGGER_OBJECT_LIMIT + 1 - SCENE_TRIGGER_EXTRA_BIT) - 1) * EXTRA_FACTOR;
-    });
-  }
+  // The rows of the triggers after the offset areas (each trigger's, then the next's): the players 10 and up, 8 a value.
+  const rowsEach = Math.min(TRIGGER_EXTRA_ROWS_MAX, clampByte(list[5]));
+  const extraRows = rowsEach * triggerCount;
+  triggers.forEach((trigger, i) => {
+    for (let row = 0; row < rowsEach; row++) {
+      const at = SCENE_RECORD_SIZE * (1 + count + triggerCount + offsetCount + i * rowsEach + row);
+      for (let k = 0; k < TRIGGER_ROW_BITS; k++) {
+        const object = SCENE_TRIGGER_EXTRA_BIT + row * TRIGGER_ROW_BITS + k;
+        if (object < SCENE_OBJECT_NAMES.length && at + (k >> 3) < list.length && (clampByte(list[at + (k >> 3)]) >> (k & 7)) & 1) trigger.mask.push(object);
+      }
+    }
+  });
   // The reference points, after them.
   const pointsAt = SCENE_RECORD_SIZE * (1 + count + triggerCount + offsetCount + extraRows);
   const pointCount = Math.min(clampByte(list[6]), Math.max(0, Math.floor((list.length - pointsAt) / SCENE_RECORD_SIZE)));
@@ -278,8 +297,11 @@ export const decodeScene = (values, names = [], calls = [], pointNames = [], ent
 
 // The values of a Data table for a scene.
 export const encodeScene = ({background, objects, triggers = [], offsets = [], points = []}) => {
-  const extra = sceneHasTriggerExtra(triggers);
-  const values = [SCENE_FORMAT, clampByte(background), objects.length, triggers.length, offsets.length, extra ? 1 : 0, points.length, 0];
+  const rowsEach = sceneTriggerExtraRows(triggers);
+  const values = [SCENE_FORMAT, clampByte(background), objects.length, triggers.length, offsets.length, rowsEach, points.length, 0];
+  // (A trigger's sprites as bits: object n is bit n.)
+  const bitOf = (trigger, object) => (maskHas(trigger.mask, object) ? 1 : 0);
+  const byteOf = (trigger, first, count = 8) => Array.from({length: count}, (_, k) => bitOf(trigger, first + k) << k).reduce((a, b) => a | b, 0);
   objects.forEach((sprite) => {
     values.push(clampByte(sprite.object), clampByte(sprite.x), clampByte(sprite.y), clampByte(sprite.color), clampByte(sprite.size),
         clampByte(sprite.animation, SCENE_NO_ANIMATION), clampByte(sprite.flags), clampByte(sprite.height));
@@ -287,19 +309,19 @@ export const encodeScene = ({background, objects, triggers = [], offsets = [], p
   triggers.forEach((trigger) => {
     const load = trigger.kind === SCENE_TRIGGER_LOAD;
     values.push(clampByte(trigger.left), clampByte(trigger.top), clampByte(trigger.width), clampByte(trigger.height),
-        clampByte(load ? trigger.targetScene : trigger.targetX), clampByte(load ? 0 : trigger.targetY), trigger.mask & 255,
-        (load ? 1 : 0) | (trigger.kind === SCENE_TRIGGER_NONE ? 64 : 0) | (((trigger.mask >> 8) & 31) << 1));
+        clampByte(load ? trigger.targetScene : trigger.targetX), clampByte(load ? 0 : trigger.targetY), byteOf(trigger, 0),
+        (load ? 1 : 0) | (trigger.kind === SCENE_TRIGGER_NONE ? 64 : 0) | (byteOf(trigger, 8, 5) << 1));
   });
   offsets.forEach((offset) => {
     values.push(clampByte(offset.left), clampByte(offset.top), clampByte(offset.right), clampByte(offset.bottom),
         Math.max(0, SCENE_OFFSET_DIRECTIONS.indexOf(offset.direction)), offset.whole ? 1 : 0, clampByte(offset.mask), clampByte(offset.delta));
   });
-  if (extra) {
-    triggers.forEach((trigger) => {
-      const high = maskExtra(trigger.mask);
-      values.push(high % 256, Math.floor(high / 256) % 256, Math.floor(high / 65536) % 256, 0, 0, 0, 0, 0);
-    });
-  }
+  triggers.forEach((trigger) => {
+    for (let row = 0; row < rowsEach; row++) {
+      const first = SCENE_TRIGGER_EXTRA_BIT + row * TRIGGER_ROW_BITS;
+      values.push(...Array.from({length: SCENE_RECORD_SIZE}, (_, k) => byteOf(trigger, first + 8 * k)));
+    }
+  });
   points.forEach((point) => values.push(clampByte(point.x), clampByte(point.y), clampByte(point.sprite, SCENE_NO_SPRITE), 0, 0, 0, 0, 0));
   return values;
 };
@@ -774,16 +796,21 @@ export const sceneValueNotes = (objects, triggers = [], offsets = [], extra = fa
         `${label}: plus this many frames (0 to 255) on top of how often, so areas can step on different frames`,
     );
   });
-  if (extra) {
-    triggers.forEach((trigger, i) => {
-      const label = `Trigger ${i + 1} (${trigger.name}), second row`;
-      const which = console7800 ? 'sprites' : 'players';
-      notes.push(`${label}: the ${which} 10 to 17 that trigger it, added together: ${[0, 1, 2, 3, 4, 5, 6, 7].map((n) => `${2 ** n} ${word} ${n + 10}`).join(', ')}`,
-          `${label}: the ${which} 18 to 25 that trigger it, added together: 1 ${word} 18, 2 ${word} 19 ... 128 ${word} 25`,
-          `${label}: the ${which} 26 to 31 that trigger it, added together: 1 ${word} 26, 2 ${word} 27 ... 32 ${word} 31`,
-          ...Array.from({length: 5}, () => `${label}: not used (keep 0)`));
-    });
-  }
+  // (extra: how many rows each trigger has for the players 10 and up; true reads as one.)
+  const rowsEach = extra === true ? 1 : Math.max(0, Number(extra) || 0);
+  const which = console7800 ? 'sprites' : 'players';
+  const lastPlayer = console7800 ? MAX_SPRITE_COUNT_7800 - 1 : 31;
+  triggers.forEach((trigger, i) => {
+    for (let row = 0; row < rowsEach; row++) {
+      const label = `Trigger ${i + 1} (${trigger.name}), ${['second', 'third'][row] || 'next'} row`;
+      for (let k = 0; k < SCENE_RECORD_SIZE; k++) {
+        const first = 10 + row * TRIGGER_ROW_BITS + 8 * k;
+        const last = Math.min(first + 7, lastPlayer);
+        notes.push(first > lastPlayer ? `${label}: not used (keep 0)` : `${label}: the ${which} ${first} to ${last} that trigger it, added ` +
+          `together: 1 ${word} ${first}, 2 ${word} ${first + 1} ... ${2 ** (last - first)} ${word} ${last}`);
+      }
+    }
+  });
   points.forEach((point, i) => {
     const label = `Point ${i + 1} (${point.name})`;
     notes.push(

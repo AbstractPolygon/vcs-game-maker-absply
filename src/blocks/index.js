@@ -21,6 +21,7 @@ import './loops';
 import './math';
 import './music';
 import './palette';
+import './picture';
 import './random';
 import './scene';
 import './score';

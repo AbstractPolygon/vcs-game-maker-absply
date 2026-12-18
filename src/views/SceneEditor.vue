@@ -720,7 +720,7 @@ import {PALETTE_ITEMS_7800, is7800} from '../utils/console';
 import {drawMap7800, drawSprite7800, scene7800Setup, sceneGrid7800, spriteRects7800} from '../utils/scene-7800';
 import {
   SCENE_FLAG_ANIMATION, SCENE_FLAG_COLOR, SCENE_FLAG_FLIPPED, SCENE_FLAG_HEIGHT, SCENE_FLAG_HIDDEN, SCENE_FLAG_SIZE, SCENE_NO_ANIMATION,
-  MISSILE_WIDTHS, maskHas, maskWith, sceneHasTriggerExtra, triggerObjectsOf, SCENE_TRIGGER_LOAD, SCENE_TRIGGER_MOVE, SCENE_SCREEN_LINES, SCENE_SCREEN_WIDTH, availableSceneObjects,
+  MISSILE_WIDTHS, maskHas, maskWith, sceneTriggerExtraRows, triggerObjectsOf, SCENE_TRIGGER_LOAD, SCENE_TRIGGER_MOVE, SCENE_SCREEN_LINES, SCENE_SCREEN_WIDTH, availableSceneObjects,
   SCENE_OFFSET_MASKS, encodeScene, isScenePlayer, isSceneTable, newSceneObject, newSceneOffset, newSceneTrigger, sceneObjectLabel, sceneValueFormats,
   sceneValueNotes, triggerNamesOf, triggerCallsOf, triggerCallTargetsOf, newScenePoint, pointNamesOf, sceneOfTable, SCENE_NO_SPRITE, triggerEntriesOf,
   SCENE_TRIGGER_NONE, spriteConditionsOf, workspaceVariableNames,
@@ -1053,8 +1053,8 @@ export default defineComponent({
         if (!table) return;
         table.values = encodeScene(scene);
         table.valueFormats = sceneValueFormats(scene.objects.length, (scene.triggers || []).length, (scene.offsets || []).length,
-            sceneHasTriggerExtra(scene.triggers) ? (scene.triggers || []).length : 0, (scene.points || []).length, scene.triggers || []);
-        table.valueNotes = sceneValueNotes(scene.objects, scene.triggers || [], scene.offsets || [], sceneHasTriggerExtra(scene.triggers), scene.points || []);
+            sceneTriggerExtraRows(scene.triggers) * (scene.triggers || []).length, (scene.points || []).length, scene.triggers || []);
+        table.valueNotes = sceneValueNotes(scene.objects, scene.triggers || [], scene.offsets || [], sceneTriggerExtraRows(scene.triggers), scene.points || []);
         table.triggerNames = triggerNamesOf(scene.triggers || []);
         table.triggerCalls = triggerCallsOf(scene.triggers || []);
         table.pointNames = pointNamesOf(scene.points || []);

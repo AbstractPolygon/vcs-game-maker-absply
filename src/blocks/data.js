@@ -7,7 +7,7 @@ import {useDataTablesStorage} from '../hooks/project';
 import {cardOptions} from '../utils/card-refs';
 import {BIT_ICON, DATA_ICON} from './icon';
 import {PICK_BY, appendIdInput, isIdMode, nameOrIdMixin, pickByField} from './name-or-id';
-import {sceneOfTable, sceneValueNotes, sceneHasTriggerExtra} from '../utils/scene';
+import {sceneOfTable, sceneValueNotes, sceneTriggerExtraRows} from '../utils/scene';
 
 const DATA_COLOR = 'rgb(121, 85, 72)';
 
@@ -42,7 +42,7 @@ export const processDataTablesStorageDefaults = (dataTablesStorage) => {
   dataTables.dataTables.forEach((table) => {
     if (table.scene && (!table.valueNotes || !table.valueNotes.some(Boolean))) {
       const scene = sceneOfTable(table);
-      table.valueNotes = sceneValueNotes(scene.objects, scene.triggers, scene.offsets, sceneHasTriggerExtra(scene.triggers), scene.points);
+      table.valueNotes = sceneValueNotes(scene.objects, scene.triggers, scene.offsets, sceneTriggerExtraRows(scene.triggers), scene.points);
     }
   });
   return dataTables;

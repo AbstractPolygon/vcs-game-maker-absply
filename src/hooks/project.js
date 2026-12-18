@@ -71,6 +71,9 @@ export const useSongsStorage = () =>
   withRomInvalidation(useJsonProjectStorage('songs'));
 export const useTitleScreenStorage = () =>
   withRomInvalidation(useJsonProjectStorage('titleScreen'));
+// The pictures of a second console project (the Pictures tab: utils/pictures-7800.js).
+export const usePicturesStorage = () =>
+  withRomInvalidation(useJsonProjectStorage('pictures7800'));
 
 // Everything that makes up a project. Kept in one place so starting fresh and
 // clearing on launch can't drift apart as new pieces are added.
@@ -80,6 +83,7 @@ export const useTitleScreenStorage = () =>
 export const PROJECT_STORAGE_TYPES = [
   'workspace', 'backgrounds', 'player0', 'player1', 'playerAnimations', 'configuration',
   'scoreFont', 'scoreFontEdits', 'soundEffects', 'dataTables', 'textStrings', 'songs', 'titleScreen', 'spriteColorPalette',
+  'pictures7800',
 ];
 
 /**

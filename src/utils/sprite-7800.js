@@ -167,13 +167,19 @@ export const backgroundPalettes7800Of = (config, background) => palettes7800Of(c
   const set = backgroundPaletteColor7800(background, p, c);
   return set === null ? color : set;
 }));
-// The title screen's palettes (asked 2026-12-17: apart from the project's): it keeps all 24 colors (title.palettes7800), copied from the
-// project's when it has none or a color is taken away, so a later change on the Sprites or Playfield tab does not reach the title. The
-// colors to store, or null when the title has them all (App.vue fills them in on the second console).
-export const titlePalettes7800ToFill = (config, title) => {
-  if (!title || typeof title !== 'object') return null;
-  const complete = DEFAULT_PALETTES_7800.every((colors, p) => colors.every((_, c) => backgroundPaletteColor7800(title, p, c) !== null));
-  return complete ? null : backgroundPalettes7800Of(config, title);
+// The palettes of the title screen and of each background (asked 2026-12-17: apart from the project's, and a playfield's not changed by
+// the Sprites tab): each keeps all 24 colors (palettes7800), copied from the project's when it has none or a color is taken away, so a
+// later change of the project's does not reach it. The colors to store, or null when it has them all (App.vue fills them in on the
+// second console).
+export const palettes7800ToFill = (config, owner) => {
+  if (!owner || typeof owner !== 'object') return null;
+  const complete = DEFAULT_PALETTES_7800.every((colors, p) => colors.every((_, c) => backgroundPaletteColor7800(owner, p, c) !== null));
+  return complete ? null : backgroundPalettes7800Of(config, owner);
+};
+// How many of the colors a title or background shows are not the project's (the Palettes label).
+export const paletteColorsApart7800 = (config, owner) => {
+  const project = palettes7800Of(config);
+  return backgroundPalettes7800Of(config, owner).reduce((sum, colors, p) => sum + colors.filter((color, c) => color !== project[p][c]).length, 0);
 };
 
 // A background's screen color, set on the Playfield tab with its card selected (background.screenColor7800), or null when it shows the

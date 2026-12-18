@@ -32,7 +32,10 @@ const STUBS = [
 
 // Small changes to the core, made as it is bundled (each must find its text, or the build stops): the AtariVox of worker-entry.js sees the
 // program's writes to SWCHA and CTLSWA with the CPU cycle they come at, and changes what a read of SWCHA shows (the speech chip's READY line
-// and the memory's data line); the TIA's sound registers can be read (for the tests' tiaSound call).
+// and the memory's data line, and the lines of a driving controller, trak-ball or mouse) and sees the writes to the RIOT's timer (where
+// 7800basic's controller reads start); the paddles of worker-entry.js see the program's
+// writes to VBLANK (its bit 7 dumps the paddles' capacitors) with their cycle, and give bit 7 of INPT0 to INPT3 (a capacitor charged) as
+// they are read; the TIA's sound registers can be read (for the tests' tiaSound call).
 const PATCHES = [
   {file: /[\\/]prosystem[\\/]Tia\.js$/, edits: [
     ['export {', 'function GetSoundRegisters() {\n  return [...tia_audc, ...tia_audf, ...tia_audv];\n}\n\nexport {\n  GetSoundRegisters,'],
@@ -46,9 +49,19 @@ const PATCHES = [
     ['  var data = memory_ReadBus(address);\n', '  var data = memory_ReadBus(address);\n' +
       '  if (address == SWCHA && memory_port_hook) {\n    memory_SyncRiot();\n    data = memory_port_hook.read(data) & 0xFF;\n  }\n'],
     ['  } else if (address >= TIM1T && address <= (T1024T | 0x8)) {\n    memory_SyncRiot();\n  }\n',
-      '  } else if (address >= TIM1T && address <= (T1024T | 0x8)) {\n    memory_SyncRiot();\n  } else if ((address == SWCHA || address == SWCHA + 1) && ' +
+      '  } else if (address >= TIM1T && address <= (T1024T | 0x8)) {\n    memory_SyncRiot();\n' +
+      '    if (memory_port_hook && memory_port_hook.timer) memory_port_hook.timer(address, Riot.GetCycles());\n' +
+      '  } else if ((address == SWCHA || address == SWCHA + 1) && ' +
       'memory_port_hook) {\n    memory_SyncRiot();\n    memory_port_hook.write(address - SWCHA, data & 0xFF, Riot.GetCycles());\n  }\n'],
-    ['export {', 'export {\n  SetPortHook,'],
+    ['function memory_SyncRiot() {', 'var memory_pot_hook = null;\nfunction SetPotHook(hook) {\n  memory_pot_hook = hook;\n}\n\n' +
+      'function memory_SyncRiot() {'],
+    ['    var reg = address & 0x0F;\n', '    var reg = address & 0x0F;\n    if (memory_pot_hook && reg >= 8 && reg <= 11) {\n' +
+      '      memory_SyncRiot();\n      var charged = memory_pot_hook.pot(reg - 8, Riot.GetCycles());\n' +
+      '      if (charged !== null) memory_ram[reg] = (memory_ram[reg] & 0x7f) | (charged ? 0x80 : 0);\n    }\n'],
+    ['    if (address >= 0 && address <= 0xf) {\n      if (!lock) {\n', '    if (address >= 0 && address <= 0xf) {\n' +
+      '      if (lock && address == 1 && memory_pot_hook) {\n        memory_SyncRiot();\n        memory_pot_hook.vblank(data & 0xFF, Riot.GetCycles());\n' +
+      '      }\n      if (!lock) {\n'],
+    ['export {', 'export {\n  SetPortHook,\n  SetPotHook,'],
   ]},
 ];
 

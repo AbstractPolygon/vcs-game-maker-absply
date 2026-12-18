@@ -54,3 +54,4 @@ export const SEEK_ICON = String.fromCodePoint(0x1F3AF);
 export const LOCK_ICON = String.fromCodePoint(0x1F517);
 export const INERTIA_ICON = String.fromCodePoint(0x1F4A8);
 export const SCENE_ICON = String.fromCodePoint(0x1F3AD);
+export const PICTURE_ICON = String.fromCodePoint(0x1F5BC) + String.fromCodePoint(0xFE0F);

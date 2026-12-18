@@ -181,7 +181,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': COMMENT_COLOR,
-    'tooltip': 'A comment in the generated bBasic code. Does not affect the game.',
+    'tooltip': 'A comment in the generated code (the Generated tab). Does not affect the game.',
   },
 
   // Wrapper version of the above - encloses a whole stack of blocks instead

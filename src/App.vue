@@ -29,6 +29,12 @@
           <span class="top-toolbar-label">Sprite</span>
         </v-btn>
 
+        <!-- The pictures shown during the game, second console only (asked 2026-12-17: between the Sprite and Playfield tabs). -->
+        <v-btn v-if="console7800" to="/pictures" link text class="pictures-item" title="Pictures" elevation="0">
+          <v-icon>mdi-image-area</v-icon>
+          <span class="top-toolbar-label">Pictures</span>
+        </v-btn>
+
         <v-btn to="/background" link text class="background-item" title="Playfield" elevation="0">
           <v-icon>mdi-map</v-icon>
           <span class="top-toolbar-label">Playfield</span>
@@ -151,6 +157,21 @@
           </v-list-item-icon>
           <v-list-item-content>
             <v-list-item-title>Sprite</v-list-item-title>
+          </v-list-item-content>
+        </v-list-item>
+
+        <v-list-item
+          v-if="console7800"
+          to="/pictures"
+          link
+          class="pictures-item"
+          :title="hideToolbarLabels ? 'Pictures' : null"
+        >
+          <v-list-item-icon>
+            <v-icon>mdi-image-area</v-icon>
+          </v-list-item-icon>
+          <v-list-item-content>
+            <v-list-item-title>Pictures</v-list-item-title>
           </v-list-item-content>
         </v-list-item>
 
@@ -827,9 +848,10 @@
 <script>
 import {appendCompileLogOnce, clearCompileLog, useColorblindModeStorage, useCompileLog, useConfigurationStorage, useDarkModeStorage, useDesaturateBlocklyColorsStorage, useErrorBannerHighlight, useErrorStorage,
   useAdaptiveFrameSkipStorage, useHideDescriptionTextStorage, useHideToolbarLabelsStorage, useHideSidebarStorage, useHideTopToolbarStorage, useShowStartupTipsStorage, useCheckForUpdatesStorage, useSkippedUpdateStorage, useStellaPathStorage, useSoundEffectsStorage,
-  markSkipLoadLastProjectCheckOnce, useTitleScreenStorage} from './hooks/project';
+  markSkipLoadLastProjectCheckOnce, useTitleScreenStorage, useBackgroundsStorage} from './hooks/project';
+import Vue from 'vue';
 import {watch} from '@vue/composition-api';
-import {titlePalettes7800ToFill} from './utils/sprite-7800';
+import {palettes7800ToFill} from './utils/sprite-7800';
 import {buildRom, cancelBuild, useRomCapacity, useRomOutdated, useHasCompiledRom, useCompiledRomBytes,
   useBuildInProgress} from './hooks/rom';
 import {restartEmulatorRom, safeWithGopher2600} from './hooks/emulator';
@@ -979,13 +1001,25 @@ export default {
     const soundEffectsRef = useSoundEffectsStorage();
     const configurationRef = useConfigurationStorage();
     const syncSounds = () => syncSoundsToKernel(soundEffectsRef, configurationRef.value || {});
-    // The title screen's palettes on the second console: all 24 colors kept on the title, copied from the project's when it has none
-    // (the project now, one loaded or started, the console changed) or a color is taken away; see titlePalettes7800ToFill.
+    // The palettes of the title screen and of each background on the second console: all 24 colors kept on each, copied from the
+    // project's when it has none (the project now, one loaded or started, a background added, the console changed) or a color is taken
+    // away; see palettes7800ToFill.
     const titleScreenRef = useTitleScreenStorage();
-    watch(() => [configurationRef.value, titleScreenRef.value], ([config, title]) => {
+    const backgroundsRef = useBackgroundsStorage();
+    watch(() => [configurationRef.value, titleScreenRef.value, backgroundsRef.value], ([config, title, backgroundsData]) => {
       if (!is7800(config)) return;
-      const colors = titlePalettes7800ToFill(config, title);
+      const colors = palettes7800ToFill(config, title);
       if (colors) titleScreenRef.value = {...title, palettes7800: colors};
+      // (Set on the background objects the editors hold, so their selection stays.)
+      const list = backgroundsData && Array.isArray(backgroundsData.backgrounds) ? backgroundsData.backgrounds : [];
+      let filled = false;
+      list.forEach((background) => {
+        const fill = palettes7800ToFill(config, background);
+        if (!fill) return;
+        Vue.set(background, 'palettes7800', fill);
+        filled = true;
+      });
+      if (filled) backgroundsRef.value = backgroundsData;
     }, {immediate: true});
     console.info('Text', version);
     return {
@@ -4337,6 +4371,7 @@ input[type='checkbox']:not(:checked) ~ .v-input--switch__thumb {
 .dark-mode.desaturate-app-colors.v-application .top-toolbar .actions-item,
 .dark-mode.desaturate-app-colors.v-application .top-toolbar .titlescreen-item,
 .dark-mode.desaturate-app-colors.v-application .top-toolbar .player-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .pictures-item,
 .dark-mode.desaturate-app-colors.v-application .top-toolbar .background-item,
 .dark-mode.desaturate-app-colors.v-application .top-toolbar .scene-item,
 .dark-mode.desaturate-app-colors.v-application .top-toolbar .sound-item,
@@ -5181,6 +5216,7 @@ input[type='checkbox']:not(:checked) ~ .v-input--switch__thumb {
 .desaturate-app-colors .actions-item,
 .desaturate-app-colors .titlescreen-item,
 .desaturate-app-colors .player-item,
+.desaturate-app-colors .pictures-item,
 .desaturate-app-colors .background-item,
 .desaturate-app-colors .scene-item,
 .desaturate-app-colors .sound-item,
@@ -5231,6 +5267,7 @@ input[type='checkbox']:not(:checked) ~ .v-input--switch__thumb {
 .desaturate-app-colors .top-toolbar .actions-item,
 .desaturate-app-colors .top-toolbar .titlescreen-item,
 .desaturate-app-colors .top-toolbar .player-item,
+.desaturate-app-colors .top-toolbar .pictures-item,
 .desaturate-app-colors .top-toolbar .background-item,
 .desaturate-app-colors .top-toolbar .scene-item,
 .desaturate-app-colors .top-toolbar .sound-item,
@@ -5346,6 +5383,13 @@ input[type='checkbox']:not(:checked) ~ .v-input--switch__thumb {
 .player-item > .v-list-item__content {
   color: rgb(33, 150, 243) !important;
   border-left-color: rgb(33, 150, 243) !important;
+}
+
+.pictures-item,
+.pictures-item > .v-list-item__icon > .theme--light.v-icon,
+.pictures-item > .v-list-item__content {
+  color: rgb(229, 57, 53) !important;
+  border-left-color: rgb(229, 57, 53) !important;
 }
 
 .background-item,

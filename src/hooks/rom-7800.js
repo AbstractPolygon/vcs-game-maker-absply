@@ -113,12 +113,14 @@ export const tooBigMessage7800 = (text, romSize) => {
   return `The project does not fit the ${romSize} ROM size: ${where}. ${advice}`;
 };
 
-// Runs a built ROM in the emulator (the AtariVox option plugs one in, as on the 2600: see tools/js7800/worker-entry.js).
-const loadInEmulator = (config, output, atariVox) => {
+// Runs a built ROM in the emulator (the AtariVox option plugs one in, as on the 2600, and the controllers the program reads are plugged
+// into their ports, {port: kind}, driven by the mouse over the picture: see tools/js7800/worker-entry.js).
+const loadInEmulator = (config, output, atariVox, controllers = {}) => {
   try {
     applyEmulatorConsole(config);
     withGopher2600((gopher2600) => {
       if (typeof gopher2600.setAtariVoxRequired === 'function') gopher2600.setAtariVoxRequired(atariVox);
+      if (typeof gopher2600.setControllers7800 === 'function') gopher2600.setControllers7800(controllers);
       gopher2600.loadRom(output, 'NTSC');
     });
     recordLoadedRomForRecovery(output, 'NTSC');
@@ -169,9 +171,11 @@ export const build7800PreviewRom = async (name, generate, graphicFiles) => {
  * @param {function(): Object<string, Uint8Array>} graphicFiles The PNGs the program made last reads (incgraphic), by name.
  * @param {?function(!Object)=} measure Given the build's result (its symbols) when it built: records the bytes of the project's items.
  * @param {function(): ?Object} variableUsage Where the program made last put its variables (B7800.variableUsage), for the ROM space panel.
+ * @param {function(): ?Object} controllerKinds What the program made last reads in each port, {port: kind} (B7800.controllerKinds).
  * @return {Promise<boolean>} Whether it built.
  */
-export const build7800Rom = async (generate, graphicFiles = () => ({}), measure = null, variableUsage = () => null) => {
+export const build7800Rom = async (generate, graphicFiles = () => ({}), measure = null, variableUsage = () => null,
+    controllerKinds = () => ({})) => {
   const config = useConfigurationStorage().value || {};
   const errorStorage = useErrorStorage();
   const options = options7800Of(config);
@@ -205,7 +209,7 @@ export const build7800Rom = async (generate, graphicFiles = () => ({}), measure 
     showError(errorStorage, 'Error while building the 7800 ROM', source, e);
     return false;
   }
-  loadInEmulator(config, result.output, !!config.enableAtariVox);
+  loadInEmulator(config, result.output, !!config.enableAtariVox, controllerKinds() || {});
   setCompiledRomBytes(result);
   const space = romSpaceOf7800(buildLines, options.romSize);
   setRomCapacity(space && {...space, variableUsage: variableUsage()});

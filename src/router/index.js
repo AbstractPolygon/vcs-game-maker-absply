@@ -31,6 +31,12 @@ const routes = [
     component: () => import('../views/PlayerEditorView.vue'),
   },
   {
+    // The pictures of a second console project (utils/pictures-7800.js).
+    path: '/pictures',
+    name: 'Pictures',
+    component: () => import('../views/PictureEditor.vue'),
+  },
+  {
     path: '/background',
     name: 'Background',
     component: () => import('../views/BackgroundEditor.vue'),

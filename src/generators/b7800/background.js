@@ -331,14 +331,19 @@ export default (BlocklyArg, B) => {
     return this.charGraphicsMade;
   };
 
-  // The palette colors a background's card sets (b7800/background.js _bgselect puts them in): [p, c] (c from 0) of each color one sets,
+  // The palette colors of the backgrounds (b7800/background.js _bgselect puts them in; each keeps all 24, see palettes7800ToFill): [p, c]
+  // (c from 0) of each color one has apart from the project's,
   // and where the game keeps the color that is in (the color registers cannot be read): _palcol's byte with the color blocks, else a
   // byte for it (_bgpc), which the title screen's and the bands' restores read (b7800/titlescreen.js titleGameColorWrites).
   B.bgPaletteColors = function() {
     if (this.bgPaletteColorsMade) return this.bgPaletteColorsMade;
     const backgrounds = this.bg.used ? this.backgroundData().backgrounds : [];
+    const projectPalettes = palettes7800Of(this.config);
     this.bgPaletteColorsMade = Array.from({length: 24}, (_, i) => [Math.floor(i / 3), i % 3])
-        .filter(([p, c]) => backgrounds.some((background) => backgroundPaletteColor7800(background, p, c) !== null));
+        .filter(([p, c]) => backgrounds.some((background) => {
+          const color = backgroundPaletteColor7800(background, p, c);
+          return color !== null && color !== projectPalettes[p][c];
+        }));
     return this.bgPaletteColorsMade;
   };
   B.bgPaletteRam = function(p, c) {

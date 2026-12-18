@@ -569,7 +569,7 @@ import {defineComponent, reactive, computed, onMounted, onBeforeUnmount, ref, ge
 import {saveAs} from 'file-saver';
 import YAML from 'yaml';
 
-import {appendCompileLog, ensureAtariVoxOn, useBackgroundsStorage, useColorPaletteStorage, useConfigurationStorage, useDataTablesStorage, usePlayerAnimationsStorage, useProjectAutoIncrementVersionStorage, useProjectIncludeDateInFilenameStorage, useProjectShowExamplesStorage, useProjectShowSoundBanksStorage, useProjectShowVoicePresetsStorage, useScoreFontEditsStorage, useScoreFontStorage, useSongsStorage, useSoundEffectsStorage, useSquishCustomScoreFontStorage, useTextFontStorage, useTextStringsStorage, useTitleScreenStorage, useWorkspaceStorage} from '../hooks/project';
+import {appendCompileLog, ensureAtariVoxOn, useBackgroundsStorage, useColorPaletteStorage, useConfigurationStorage, useDataTablesStorage, usePicturesStorage, usePlayerAnimationsStorage, useProjectAutoIncrementVersionStorage, useProjectIncludeDateInFilenameStorage, useProjectShowExamplesStorage, useProjectShowSoundBanksStorage, useProjectShowVoicePresetsStorage, useScoreFontEditsStorage, useScoreFontStorage, useSongsStorage, useSoundEffectsStorage, useSquishCustomScoreFontStorage, useTextFontStorage, useTextStringsStorage, useTitleScreenStorage, useWorkspaceStorage} from '../hooks/project';
 import {combineLegacyPlayerAnimations, remapPlayer1AnimationIndexesInWorkspaceXml} from '../hooks/migrate-player-animations';
 import {migrateLegacyPlayerBlocksInWorkspaceXml} from '../hooks/migrate-player-blocks';
 import {migrateLegacyBounceBlocksInWorkspaceXml} from '../hooks/migrate-bounce-blocks';
@@ -730,6 +730,7 @@ export default defineComponent({
     const soundEffectsStorage = useSoundEffectsStorage();
     const songsStorage = useSongsStorage();
     const titleScreenStorage = useTitleScreenStorage();
+    const picturesStorage = usePicturesStorage();
     // The Quick colors shortlist shared by the graphic editors - saved with the project.
     const colorPaletteStorage = useColorPaletteStorage();
     const debugVariablesStorage = useDebugVariables();
@@ -847,7 +848,7 @@ export default defineComponent({
     return {data, router, showExamples, showSoundBanks, showVoicePresets, voicePresets: voicePresetsState, filteredVoicePresets, isToolbarScrolled, examples: examplesState, soundBanks: soundBanksState,
       soundBankFilterItems, filteredSoundBanks, filteredExamples, backgroundsStorage, playerAnimationsStorage,
       workspaceStorage, configurationStorage, scoreFontStorage, squishCustomScoreFontStorage, scoreFontEditsStorage, dataTablesStorage,
-      textStringsStorage, textFontStorage, soundEffectsStorage, songsStorage, titleScreenStorage, colorPaletteStorage,
+      textStringsStorage, textFontStorage, soundEffectsStorage, songsStorage, titleScreenStorage, picturesStorage, colorPaletteStorage,
       debugVariablesStorage, emulatorSettingsStorage, projectTitle,
       projectDescription, projectDeveloper, projectVersion, projectAutoIncrementVersion, projectIncludeDateInFilename,
       projectWebsite, projectEmail};
@@ -955,6 +956,11 @@ export default defineComponent({
         })),
       };
 
+      const pictures = !this.picturesStorage || !Array.isArray(this.picturesStorage.pictures) || !this.picturesStorage.pictures.length ? undefined : {
+        ...this.picturesStorage,
+        pictures: this.picturesStorage.pictures.map((picture) => ({...picture, pixels: matrixToPlayfield(picture.pixels)})),
+      };
+
       // A picture of what the emulator is showing, as a PNG data URL, so a
       // saved project can be recognised at a glance. Only taken while a ROM
       // is running (otherwise it would just be a black screen), and nothing
@@ -981,6 +987,8 @@ export default defineComponent({
         'player-animations': playerAnimations,
         backgrounds,
         'title-screen': titleScreen,
+        // The pictures of a second console project (the Pictures tab), their pixels as text as the sprites' are.
+        'pictures': pictures,
         'score-font': scoreFont,
         'squish-custom-score-font': squishCustomScoreFont,
         'score-font-edits': scoreFontEdits,
@@ -1524,6 +1532,12 @@ export default defineComponent({
         this.titleScreenStorage = titleScreen;
       }
 
+      // (A project without pictures leaves none of the last one's.)
+      this.picturesStorage = project.pictures && Array.isArray(project.pictures.pictures) ? {
+        ...project.pictures,
+        pictures: project.pictures.pictures.map((picture) => ({...picture, pixels: playfieldToMatrix(String(picture.pixels || '.'))})),
+      } : null;
+
       if (project.configuration) {
         this.configurationStorage = project.configuration;
       }
@@ -1781,6 +1795,7 @@ export default defineComponent({
       this.playerAnimationsStorage = null;
       this.backgroundsStorage = null;
       this.titleScreenStorage = null;
+      this.picturesStorage = null;
       this.scoreFontStorage = null;
       this.squishCustomScoreFontStorage = null;
       this.scoreFontEditsStorage = null;

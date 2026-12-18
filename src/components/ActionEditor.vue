@@ -31,6 +31,7 @@ import '../blocks/input';
 import '../blocks/loops';
 import '../blocks/math';
 import '../blocks/music';
+import '../blocks/picture';
 import '../blocks/random';
 import '../blocks/score';
 import '../blocks/sound';

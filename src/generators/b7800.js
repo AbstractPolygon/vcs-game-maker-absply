@@ -33,6 +33,7 @@ import installSpriteEffects from './b7800/sprite-effects';
 import installPfDraw, {PF_DRAW_TYPES_7800} from './b7800/pf-draw';
 import installTitle from './b7800/titlescreen';
 import installBands from './b7800/bands';
+import installPictures from './b7800/pictures';
 
 const B7800 = new Blockly.Generator('B7800');
 B7800.addReservedWords(RESERVED_NAMES_7800.join(','));
@@ -133,6 +134,10 @@ B7800.init = function(workspace) {
   this.direction8 = new Set();
   this.keypadIds = new Set();
   this.keypadsUsed = new Set();
+  // The ports the controller blocks read (b7800/blocks.js input_controller_get): port -> {kinds, reads}.
+  this.controllersUsed = new Map();
+  // What the build has plugged into the ports, {port: kind}, for the emulator (public/index.html's setControllers7800).
+  this.controllerKinds = {};
   this.lists = new Map();
   // The bytes at the start of the cartridge's RAM ($4000) a part of the program dimmed itself (the map kept in RAM: b7800/background.js);
   // the variables that go to the cartridge's RAM come after them (see variableDims).
@@ -148,9 +153,13 @@ B7800.init = function(workspace) {
   this.spriteGraphicsMade = null;
   this.graphicFiles = {};
   // The ROM bytes of each item of the project this build put in (the tabs show them beside the IDs, see utils/graphic-bytes.js):
-  // {kind: {id: bytes}}, kind sprites, backgrounds, data, sounds, songs, text or title (by "page:card"); titleGraphics the title's pictures.
-  // (titleCode: the labels each title card's code is between, [{ref, start, end}], which the build measures.)
-  this.romBytes = {sprites: {}, backgrounds: {}, data: {}, sounds: {}, songs: {}, text: {}, title: {}, titleGraphics: 0, titleCode: []};
+  // {kind: {id: bytes}}, kind sprites, backgrounds, data, sounds, songs, text, title (by "page:card") or pictures (the Pictures tab's);
+  // titleGraphics the title's pictures. (titleCode: the labels each title card's code is between, [{ref, start, end}], which the build
+  // measures.)
+  this.romBytes = {sprites: {}, backgrounds: {}, data: {}, sounds: {}, songs: {}, text: {}, title: {}, pictures: {}, titleGraphics: 0, titleCode: []};
+  // The pictures the Picture blocks show (ids), and the Pictures tab's pictures, read once (see b7800/pictures.js).
+  this.picturesUsed = new Set();
+  this.pictureList = null;
   // The box test of the collision blocks, and the pairs of sprites the overlap blocks watch (see b7800/sprites.js).
   this.hitUsed = false;
   this.boxTablesUsed = false;
@@ -337,7 +346,7 @@ B7800.frameLines = function(game = false) {
   // (First the game's colors back after the title's: see b7800/titlescreen.js.)
   return [...this.titleRestoreLine(), ...(this.pfTransition ? ['gosub _bgtrframe'] : []), ...(this.colorFxUsed || this.spriteFades.size || this.spriteRainbows.size ? ['gosub _sprcolors'] : []),
     ...(this.pfDrawUsed ? ['gosub _pfdframe'] : []), this.bg.used ? 'gosub _bgframe' : 'clearscreen', ...(game && this.scoreData().shown ? ['gosub _scoreplot'] : []),
-    ...(this.textUsed ? ['gosub _txtplot'] : []), 'gosub commongamelogic', 'drawscreen'];
+    ...(this.textUsed ? ['gosub _txtplot'] : []), ...(this.picturesUsed.size ? ['gosub _picplot'] : []), 'gosub commongamelogic', 'drawscreen'];
 };
 
 B7800.addGameEvent = function(eventName, code) {
@@ -523,6 +532,66 @@ B7800.variableDims = function(userNames) {
   return dims;
 };
 
+// The controllers the controller blocks read (asked 2026-12-17; b7800/blocks.js input_controller_get): changecontrol for each port, and
+// 7800basic's options for them: both paddles of a port read (paddlepair), only X of a trak-ball or a mouse read (trakxonly, mousexonly:
+// less time a frame). A port has one controller: one read as two kinds, as a keypad too, or the right one while the AtariVox is in it, is
+// an error.
+const CONTROLLER_NAMES_7800 = {paddle: 'paddles', driving: 'a driving controller', trakball: 'a trak-ball', stmouse: 'an ST mouse',
+  amigamouse: 'an Amiga mouse'};
+B7800.controllerSetup = function() {
+  const options = [];
+  const setup = [];
+  const ports = [...this.controllersUsed.keys()].sort();
+  ports.forEach((port) => {
+    const {kinds} = this.controllersUsed.get(port);
+    const side = port === '1' ? 'right' : 'left';
+    if (kinds.size > 1) {
+      throw new Error(`The controller blocks read the ${side} port (${port}) as ${[...kinds].map((kind) => CONTROLLER_NAMES_7800[kind]).join(' and ')}: ` +
+        'a port has one controller.');
+    }
+    const [kind] = [...kinds];
+    if (this.keypadsUsed.has(port)) throw new Error(`The ${side} port (${port}) is read as a keypad and as ${CONTROLLER_NAMES_7800[kind]}: a port has one controller.`);
+    if (port === '1' && this.speech && (this.speech.used || this.speech.memory)) {
+      throw new Error(`The right port (1) is read as ${CONTROLLER_NAMES_7800[kind]}, but the AtariVox blocks use it: put the controller in the left port (0).`);
+    }
+    setup.push(`changecontrol ${port} ${kind}`);
+    this.controllerKinds[port] = kind;
+  });
+  const reads = ports.flatMap((port) => [...this.controllersUsed.get(port).reads]);
+  if (reads.includes('paddleB')) options.push('set paddlepair on');
+  const trakXOnly = reads.includes('trakballX') && !reads.includes('trakballY');
+  if (trakXOnly) options.push('set trakxonly on');
+  // (A driving controller is read by the mouse routine, its X alone.)
+  const mouseXOnly = !reads.some((read) => /mouse.*Y$/.test(read));
+  if (reads.some((read) => /mouse|driving/.test(read)) && mouseXOnly) options.push('set mousexonly on');
+  // 7800basic reads these controllers in its interrupt at the top of the screen, the right port's and then the left's, each for a time
+  // in 64-cycle steps (paddles: paddlerange + 11, 171; trak-balls and the mouse routine: 180, or 100 with X alone). Reads that go on past
+  // the bottom of the screen meet the next interrupt there and the program stops, so when they take longer than the screen's lines (less
+  // 16 and the top band's) the times are cut to fit, all by the same share: traktime, mousetime and paddlerange (a paddle then reads up to
+  // its range).
+  const kinds = ports.map((port) => [...this.controllersUsed.get(port).kinds][0]);
+  const steps = {paddle: 171, trakball: trakXOnly ? 100 : 180, mouse: mouseXOnly ? 100 : 180};
+  const stepsOf = (kind) => (kind === 'paddle' ? steps.paddle : kind === 'trakball' ? steps.trakball : steps.mouse);
+  const total = kinds.reduce((sum, kind) => sum + stepsOf(kind), 0);
+  let topLines = 0;
+  try {
+    topLines = Math.max(0, ...this.bandConfigs().configs.map((config) => config.top || 0)) * this.options.zoneHeight;
+  } catch (e) {
+    topLines = 0;
+  }
+  const budget = Math.floor(((this.options.screenHeight - 16 - topLines) * 114) / 64);
+  if (total > budget) {
+    const share = budget / total;
+    const cut = (value) => Math.max(20, Math.floor(value * share));
+    if (kinds.includes('paddle')) options.push(`set paddlerange ${cut(steps.paddle) - 11}`);
+    if (kinds.includes('trakball')) options.push(`set traktime ${cut(steps.trakball)}`);
+    if (kinds.some((kind) => /mouse|driving/.test(kind))) options.push(`set mousetime ${cut(steps.mouse)}`);
+    this.warnings.push(`The controllers in both ports take longer to read than the screen has lines (${total} steps of 64 cycles, the screen ` +
+      `${budget}): their read times are cut to fit${kinds.includes('paddle') ? ', and the paddles read up to ' + (cut(steps.paddle) - 11) : ''}.`);
+  }
+  return {options, setup};
+};
+
 B7800.finish = function(code) {
   // (The events, subroutines and functions were collected while their blocks were made; what is left is the blocks outside them.)
   const body = code;
@@ -552,14 +621,16 @@ B7800.finish = function(code) {
   const text = this.textProgram(chars ? chars.glyphBase : 0);
   const sound = this.soundProgram();
   const speech = this.speechProgram();
+  // (The pictures' graphics go on from the sprites' last graphics block.)
+  const pictures = this.pictureProgram(sprites ? sprites.blockUsed : undefined);
   const common = [this.commonGameLogic(), ...(sprites ? sprites.common : []), ...this.soundFrameLines(), ...this.speechFrameLines()].join('\n');
   // (The blocks of the graphics before the title's: whether the title's fit with them, see titleGraphics.)
-  this.otherGraphicBlocks = graphicBlocks([...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : [])]).length;
+  this.otherGraphicBlocks = graphicBlocks([...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : []), ...(pictures ? pictures.graphics : [])]).length;
   const title = this.titleProgram();
   const bands = this.bandsProgram();
   // (The bands' interrupts in the last bank when the title's pages are in separate banks: bank 1 is not there while one shows.)
   const lastBankCode = [...(title ? title.lastBankCode : []), ...(bands && title && title.interruptsInLastBank ? [bands.subroutines] : [])];
-  this.graphicFiles = {...(chars ? chars.files : {}), ...(sprites ? sprites.files : {}), ...(title ? title.files : {})};
+  this.graphicFiles = {...(chars ? chars.files : {}), ...(sprites ? sprites.files : {}), ...(pictures ? pictures.files : {}), ...(title ? title.files : {})};
   const subroutines = [...this.subroutines.entries()].map(([name, lines]) => [`@${name}`, lines, 'return'].join('\n'));
   this.drawFrames.forEach((game) => subroutines.push([`@${game ? '_drawframe' : '_drawframetitle'}`, ...this.frameLines(game), 'return'].join('\n')));
   if (background) subroutines.push(background.subroutines);
@@ -572,6 +643,7 @@ B7800.finish = function(code) {
   const triggers = this.triggerProgram();
   if (triggers) subroutines.push(triggers);
   if (sprites) subroutines.push(sprites.subroutines.join('\n'));
+  if (pictures) subroutines.push(pictures.subroutines);
   if (colors) subroutines.push(colors.subroutines.join('\n'));
   const functions = [...this.functions.values()];
   for (let i = this.preambleSlotsUsed; i > 0; i--) this.devVar(`_pv${i - 1}`);
@@ -592,8 +664,9 @@ B7800.finish = function(code) {
   if (bands) tables.push(bands.tables);
   const options = this.options;
   const keypadSetup = [...this.keypadsUsed].sort().map((port) => `changecontrol ${port} keypad`);
+  const controllers = this.controllerSetup();
   // (The characters first: they start a graphics block, see b7800/background.js.)
-  const graphics = [...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : []), ...(title ? title.graphics : [])];
+  const graphics = [...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : []), ...(pictures ? pictures.graphics : []), ...(title ? title.graphics : [])];
   // A bankswitched size: the graphics go in the last bank, which is always there (MARIA reads them while any bank is in), and the
   // program fills bank 1, which is never switched out: the layout of 32k, its code at $8000 and its graphics from $C000. In bank 1 the
   // graphics took the whole bank (two blocks of 8K with 16-line zones) and left no room for the program. The blocks the last bank has no
@@ -619,6 +692,7 @@ B7800.finish = function(code) {
     // (The Options tab's Pause button and Zone protection, see hooks/rom-7800.js.)
     ...(options.pausesGame ? [] : ['set pauseroutine off']),
     ...(options.zoneProtection ? ['set zoneprotection on'] : []),
+    ...controllers.options,
     `displaymode ${options.displayMode}`,
     '',
     ...dims,
@@ -627,9 +701,10 @@ B7800.finish = function(code) {
     ...(lastBank ? [] : lastBankGraphics),
     '',
     ...keypadSetup,
+    ...controllers.setup,
     `BACKGRND = ${this.startScreenColor}`,
     // (The palettes: the sprites', the tiles' and the score's.)
-    ...(sprites || chars ? palettes7800Of(this.config).flatMap((palette, p) => palette.map((color, c) =>
+    ...(sprites || chars || pictures ? palettes7800Of(this.config).flatMap((palette, p) => palette.map((color, c) =>
       `P${p}C${c + 1} = $${color.toString(16).toUpperCase().padStart(2, '0')}`)) : []),
     ...(colors ? colors.setup : []),
     ...(background ? background.setup : []),
@@ -731,6 +806,7 @@ installSpriteEffects(Blockly, B7800);
 installPfDraw(Blockly, B7800);
 installTitle(Blockly, B7800);
 installBands(Blockly, B7800);
+installPictures(Blockly, B7800);
 
 // Whether a 7800 project has the block (it has code here): the toolbox of a 7800 project shows only these (see filterToolboxFor7800).
 export const supports7800 = (type) => typeof B7800.forBlock[type] === 'function';

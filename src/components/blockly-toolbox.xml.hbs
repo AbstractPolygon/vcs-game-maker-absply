@@ -172,6 +172,42 @@
                 <field name="KEYPAD">1</field>
             </block>
         </category>
+        {{#if tiles7800On}}
+        <category name="Controllers" colour="green">
+            <block type="input_controller_get">
+                <field name="PORT">0</field>
+                <field name="READ">paddleA</field>
+            </block>
+            <block type="input_controller_get">
+                <field name="PORT">0</field>
+                <field name="READ">paddleB</field>
+            </block>
+            <block type="input_controller_get">
+                <field name="PORT">0</field>
+                <field name="READ">driving</field>
+            </block>
+            <block type="input_controller_get">
+                <field name="PORT">0</field>
+                <field name="READ">trakballX</field>
+            </block>
+            <block type="input_controller_get">
+                <field name="PORT">0</field>
+                <field name="READ">trakballY</field>
+            </block>
+            <block type="input_controller_get">
+                <field name="PORT">0</field>
+                <field name="READ">stmouseX</field>
+            </block>
+            <block type="input_controller_get">
+                <field name="PORT">0</field>
+                <field name="READ">stmouseY</field>
+            </block>
+            <block type="input_controller_get">
+                <field name="PORT">1</field>
+                <field name="READ">paddleA</field>
+            </block>
+        </category>
+        {{/if}}
         <category name="Utility" colour="green">
             <block type="distance_x_get"></block>
             <block type="distance_y_get"></block>
@@ -815,6 +851,12 @@
             {{/if}}
         </category>
     </category>
+    {{#if tiles7800On}}
+    <category name="Pictures" colour="#e53935">
+        <block type="picture_show"><value name="X"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="Y"><shadow type="math_number"><field name="NUM">0</field></shadow></value></block>
+        <block type="picture_hide"></block>
+    </category>
+    {{/if}}
     <category name="Playfield" colour="rgb(255, 152, 0)">
         <block type="background_select"></block>
         <block type="background_set">

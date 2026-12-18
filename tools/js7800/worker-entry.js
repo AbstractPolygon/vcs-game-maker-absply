@@ -9,6 +9,10 @@
 //        {type: 'key', code, down}          a keyboard press or release, mapped by setKeyMapping
 //        {type: 'setting', name, value}     palette7800: which of JS7800's palettes the picture is in (0 to 6, see
 //                                           Region.js: 0 ProSystem's, 1 to 3 Cool, Warm and Hot dark, 4 to 6 light)
+//        {type: 'pointer', x, y, dx, dy, buttons}   the mouse over the picture (see setControllers below): x and y where
+//                                           it is (0 to 1 across and down), dx and dy how far it moved since the last
+//                                           one (dx in pixels, 160 across, dy in lines, 240 down), buttons the ones held
+//                                           (1 the left, 2 the right)
 //   out: {type: 'ready'}, {type: 'tickDone'}, {type: 'blank', width, height, aspect},
 //        {type: 'frame', width, height, aspect, pixels}   RGBA, 320 pixels wide
 //        {type: 'audio', frequency, samples}              mono float32 in -1..1
@@ -163,14 +167,143 @@ const postAudio = () => {
   post({type: 'audio', frequency: state.sampleRate, samples: samples.buffer}, [samples.buffer]);
 };
 
+// ---- Paddles, driving controllers, trak-balls and mice -------------------------------------------------
+// What is plugged into each port (setControllers: the build says what the program reads, see generators/b7800.js controllerSetup),
+// driven by the mouse over the picture (the page's 'pointer' messages), as 7800basic reads them (its std_routines.asm):
+//   paddles: the capacitor of paddle A (B) of the left port charges on INPT0 (INPT1), of the right port on INPT2 (INPT3), from the moment
+//     the program stops dumping it (VBLANK bit 7 off); 7800basic counts the time it takes in INTIM's 64-cycle steps (its timer starts at
+//     171 and stops at 10, less 10: about 160 when charged by its first read, 0 when not charged by the end). Paddle A follows the mouse
+//     across (right: charged soonest, the largest number), paddle B the mouse down. A capacitor takes POT_MIN_CYCLES at least, so the
+//     first read sees it charging. Their buttons are the left port's SWCHA bits 7 and 6 (the right port's 3 and 2), held to 0: the left
+//     mouse button holds paddle A's (the program's Fire), the right one paddle B's (Fire 2).
+//   driving controller: a 2-bit Gray code on SWCHA bits 5 and 4 (the right port's 1 and 0), a step for each 4 pixels across;
+//   trak-ball: X on bits 5 and 4 (bit 4 the way, bit 5 changing at each step), Y on bits 7 and 6 (bit 6 the way); 7800basic counts 2
+//     for each step;
+//   ST mouse: the 2-bit Gray codes of X (bits 5, 4) and Y (bits 7, 6); Amiga mouse: the same lines in another order.
+// A trak-ball and a mouse take a step for each pixel across and each 2 lines down (a pixel is about 2 lines wide; 7800basic doubles a
+// mouse's Y steps, so its Y follows the lines).
+// The steps reach the lines one a read of SWCHA, and one each STEP_CYCLES at most (7800basic's loops read the lines several times in
+// that time), so every step is seen: two at once would turn a 2-bit code back to where it was. And only while 7800basic reads that port:
+// each of its reads of paddles, trak-balls and the mouse routine starts by setting the RIOT's timer (SETTIM64T, the only writer of
+// TIM64T), the right port's before the left's, so the timer writes of a frame tell which port is being read. The left mouse button is the button of
+// the driving controller and the trak-ball (the joystick's fire line, pin 6) and the mouse's left button; a mouse's right button is on
+// pin 9 (INPT1 or INPT3, 0 while it is held): 7800basic reads it as the program's Fire and the left button as Fire 2.
+const POT_RANGE_CYCLES = 161 * 64;
+const POT_MIN_CYCLES = 100;
+const STEP_CYCLES = 128;
+// The +1 order of a 2-bit Gray code, as 7800basic's rotationalcompare counts it (old 00, new 10: +1).
+const GRAY = [0, 2, 3, 1];
+const RELATIVE = ['driving', 'trakball', 'stmouse', 'amigamouse'];
+const newPort = (kind) => ({kind, x: {target: 0, at: 0, last: 0, way: 0}, y: {target: 0, at: 0, last: 0, way: 0}});
+const ports = [newPort('joystick'), newPort('joystick')];
+const pointer = {x: 0.5, y: 0.5, left: false, right: false};
+// The ports read in turn this frame (their indexes, the right port first), the one being read (its place in that list, -1 before the
+// first), and the cycle of the last timer write (writes close together are one setting).
+const reading = {order: [], at: -1, lastTimer: -Infinity};
+const TIMER_GAP_CYCLES = 200;
+const startFrameReads = () => {
+  reading.order = [1, 0].filter((index) => ports[index].kind === 'paddle' || RELATIVE.includes(ports[index].kind));
+  reading.at = -1;
+  reading.lastTimer = -Infinity;
+};
+// The paddles' capacitors: the cycle the dump stopped (null while it dumps).
+const pots = {released: null};
+
+// A step of an axis toward where the mouse took it, when the last was STEP_CYCLES ago or more; its way (1 for +1) is the trak-ball's
+// direction line, which changes only with a step (7800basic counts any change of the lines as a step, and starts from 0).
+const stepAxis = (axis, cycle) => {
+  if (axis.at === axis.target || cycle - axis.last < STEP_CYCLES) return;
+  axis.way = axis.target > axis.at ? 1 : 0;
+  axis.at += axis.way ? 1 : -1;
+  axis.last = cycle;
+};
+// A port's four lines (as the left port's SWCHA bits 7 to 4, 1 when not pulled down), or null when it leaves them alone.
+const portLines = (port, index, cycle) => {
+  if (port.kind === 'paddle') return 0xF & ~(pointer.left ? 8 : 0) & ~(pointer.right ? 4 : 0);
+  if (!RELATIVE.includes(port.kind)) return null;
+  if (reading.order[reading.at] === index) {
+    stepAxis(port.x, cycle);
+    stepAxis(port.y, cycle);
+  }
+  const x = GRAY[port.x.at & 3];
+  const y = GRAY[port.y.at & 3];
+  switch (port.kind) {
+    case 'driving':
+      return 0xC | x;
+    case 'trakball':
+      return ((port.y.at & 1) << 3) | (port.y.way << 2) | ((port.x.at & 1) << 1) | port.x.way;
+    case 'stmouse':
+      return (y << 2) | x;
+    default: {
+      // (The Amiga mouse's lines, as 7800basic's amigatoataribits puts them back: bit 3 the X code's low bit, 2 the Y code's low bit, 1 the
+      // X code's high bit, 0 the Y code's high bit.)
+      return ((x & 1) << 3) | ((y & 1) << 2) | (x & 2) | ((y >> 1) & 1);
+    }
+  }
+};
+const controllerSwcha = (value) => {
+  const cycle = Riot.GetCycles();
+  let out = value;
+  ports.forEach((port, index) => {
+    const lines = portLines(port, index, cycle);
+    if (lines === null) return;
+    const shift = index ? 0 : 4;
+    out &= ~(0xF << shift) | (lines << shift);
+  });
+  return out & 0xFF;
+};
+Memory.SetPotHook({
+  vblank: (value, cycle) => {
+    if (value & 0x80) pots.released = null;
+    else if (pots.released === null) pots.released = cycle;
+  },
+  // Whether paddle n's capacitor has charged; a mouse's pin 9 line (INPT1, INPT3: its right button, 0 while held) and pin 5 (not
+  // grounded); null for the others, INPTn as JS7800 has it.
+  pot: (n, cycle) => {
+    const port = ports[n >> 1];
+    if (/mouse/.test(port.kind)) return n & 1 ? !pointer.right : true;
+    if (port.kind !== 'paddle') return null;
+    if (pots.released === null) return false;
+    const position = n & 1 ? pointer.y : pointer.x;
+    return cycle - pots.released >= POT_MIN_CYCLES + Math.round((1 - Math.max(0, Math.min(1, position))) * POT_RANGE_CYCLES);
+  },
+});
+// The mouse moved: the steps of the driving controllers, trak-balls and mice, and the left button (the joystick's fire line for them; a
+// paddle's button is on its lines).
+const handlePointer = (message) => {
+  pointer.x = Number(message.x) || 0;
+  pointer.y = Number(message.y) || 0;
+  const buttons = Number(message.buttons) || 0;
+  pointer.left = !!(buttons & 1);
+  pointer.right = !!(buttons & 2);
+  ports.forEach((port, index) => {
+    if (!RELATIVE.includes(port.kind)) return;
+    const per = port.kind === 'driving' ? 4 : 1;
+    port.x.carry = (port.x.carry || 0) + (Number(message.dx) || 0) / per;
+    port.y.carry = (port.y.carry || 0) + (Number(message.dy) || 0) / 2;
+    const dx = Math.trunc(port.x.carry);
+    const dy = Math.trunc(port.y.carry);
+    port.x.carry -= dx;
+    port.y.carry -= dy;
+    port.x.target += dx;
+    port.y.target += dy;
+    state.input[INPUT.fire + PORT_OFFSET[index ? 'right' : 'left']] = pointer.left;
+  });
+};
+
 // ---- AtariVox ----------------------------------------------------------------------------------------
 // The program's writes to SWCHA and CTLSWA are the serial line to the speech chip and the memory's bus, and a read of SWCHA shows the chip's
-// READY line on bit 1 and the memory's data line on bit 2 (see tools/js7800/build.js, which has the core call the hook).
+// READY line on bit 1 and the memory's data line on bit 2 (see tools/js7800/build.js, which has the core call the hook); then the lines of a
+// driving controller, trak-ball or mouse (above).
 Memory.SetPortHook({
   write: (register, value, cycle) => {
     if (state.atariVox) state.atariVox.write(register, value, cycle);
   },
-  read: (value) => (state.atariVox ? state.atariVox.read(value) : value),
+  read: (value) => controllerSwcha(state.atariVox ? state.atariVox.read(value) : value),
+  timer: (address, cycle) => {
+    if (cycle - reading.lastTimer > TIMER_GAP_CYCLES) reading.at++;
+    reading.lastTimer = cycle;
+  },
 });
 
 // A new AtariVox for the console that has just started (the chip loads in the background; what the program sends meanwhile waits). Its
@@ -240,6 +373,7 @@ const start = () => {
 };
 
 const stepFrame = () => {
+  startFrameReads();
   ProSystem.ExecuteFrame(state.input);
   Sound.Store();
   postAtariVox();
@@ -322,6 +456,14 @@ const CALLS = {
     if (!enabled) state.atariVox = null;
     else if (state.running && !state.atariVox) plugAtariVox();
   },
+  // What is plugged into the ports: {0: kind, 1: kind} (the left and right port), each 'paddle', 'driving', 'trakball', 'stmouse',
+  // 'amigamouse' or a joystick for anything else (see above).
+  setControllers: (kinds) => {
+    [0, 1].forEach((index) => {
+      const kind = kinds && kinds[index];
+      ports[index] = newPort(['paddle', ...RELATIVE].includes(kind) ? kind : 'joystick');
+    });
+  },
   setKeyMapping: (mapping) => {
     state.keyMapping = Array.isArray(mapping) ? mapping : [];
   },
@@ -355,6 +497,9 @@ const handle = (message) => {
     }
     case 'key':
       handleKey(message.code, message.down);
+      break;
+    case 'pointer':
+      handlePointer(message);
       break;
     case 'setting':
       if (message.name === 'palette7800') {

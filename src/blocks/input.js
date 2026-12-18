@@ -342,6 +342,40 @@ Blockly.defineBlocksWithJsonArray([
   },
 ]);
 
+// The other controllers of an Atari 7800 project (asked 2026-12-17): what one in a joystick port reads, as 7800basic reads it
+// (generators/b7800/blocks.js): a block that reads one sets that port to it. The buttons are the Joystick blocks' Fire of the port
+// (a second paddle's is the port's Right).
+export const CONTROLLER_PORT_OPTIONS = [['Left (0)', '0'], ['Right (1)', '1']];
+export const CONTROLLER_READ_OPTIONS = [
+  ['Paddle A position', 'paddleA'],
+  ['Paddle B position', 'paddleB'],
+  ['Driving controller position', 'driving'],
+  ['Trak-ball X', 'trakballX'],
+  ['Trak-ball Y', 'trakballY'],
+  ['ST mouse X', 'stmouseX'],
+  ['ST mouse Y', 'stmouseY'],
+  ['Amiga mouse X', 'amigamouseX'],
+  ['Amiga mouse Y', 'amigamouseY'],
+];
+Blockly.defineBlocksWithJsonArray([
+  {
+    'type': 'input_controller_get',
+    'message0': `${JOYSTICK_ICON} Controller in port %1 %2`,
+    'args0': [
+      {'type': 'field_dropdown', 'name': 'PORT', 'options': CONTROLLER_PORT_OPTIONS},
+      {'type': 'field_dropdown', 'name': 'READ', 'options': CONTROLLER_READ_OPTIONS},
+    ],
+    'inputsInline': true,
+    'output': 'Number',
+    'colour': 'red',
+    'tooltip': 'What a paddle, driving controller, trak-ball or mouse in a joystick port reads (a port has one kind of controller: using this ' +
+      'block sets it). Paddles: 0 to about 160 from one end of the turn to the other (two paddles share a port, A and B). Driving controller: ' +
+      'counts up and down as the wheel turns, 16 steps a turn. Trak-ball and mice: count up and down as they move (0 to 255, going round). ' +
+      'Their buttons are the Joystick block\'s Fire and Fire 2 for that port: Paddle A\'s Fire and Paddle B\'s Fire 2; a driving ' +
+      'controller\'s and a trak-ball\'s Fire; a mouse\'s right button Fire and its left button Fire 2.',
+  },
+]);
+
 registerDropdownFieldSyncExtension('input_keypad_field_sync', 'KEYPAD',
     (value) => `keypad${value === '1' ? '1' : '0'}`);
 

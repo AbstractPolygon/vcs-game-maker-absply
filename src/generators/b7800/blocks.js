@@ -677,6 +677,29 @@ export default (Blockly, B) => {
     return [B.devVar(`_keypad${port}`), B.ORDER_ATOMIC];
   };
 
+  // The other controllers (asked 2026-12-17): 7800basic's variables for the controller in a port; the port's changecontrol in finish(),
+  // where a port read as two kinds is an error (see controllerSetup in b7800.js).
+  const CONTROLLER_READS = {
+    paddleA: ['paddle', (port) => `paddleposition${port === '1' ? 2 : 0}`],
+    paddleB: ['paddle', (port) => `paddleposition${port === '1' ? 3 : 1}`],
+    driving: ['driving', (port) => `drivingposition${port}`],
+    trakballX: ['trakball', (port) => `trakballx${port}`],
+    trakballY: ['trakball', (port) => `trakbally${port}`],
+    stmouseX: ['stmouse', (port) => `mousex${port}`],
+    stmouseY: ['stmouse', (port) => `mousey${port}`],
+    amigamouseX: ['amigamouse', (port) => `mousex${port}`],
+    amigamouseY: ['amigamouse', (port) => `mousey${port}`],
+  };
+  forBlock['input_controller_get'] = function(block) {
+    const port = block.getFieldValue('PORT') === '1' ? '1' : '0';
+    const read = CONTROLLER_READS[block.getFieldValue('READ')] ? block.getFieldValue('READ') : 'paddleA';
+    const [kind, variable] = CONTROLLER_READS[read];
+    if (!B.controllersUsed.has(port)) B.controllersUsed.set(port, {kinds: new Set(), reads: new Set()});
+    B.controllersUsed.get(port).kinds.add(kind);
+    B.controllersUsed.get(port).reads.add(read);
+    return [variable(port), B.ORDER_ATOMIC];
+  };
+
   // ---------------------------------------------------------------- Screen
   // Draw screen: one more frame drawn there, as the main loop draws one (its work of the frame too: the sprites' animations and
   // behaviors, the sound), by a subroutine made at the end (B7800.finish: what a frame draws is known once every block is made); the

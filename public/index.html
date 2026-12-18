@@ -416,6 +416,7 @@
           if (gopher2600KeypadMode[port]) call('setKeypadMode', [port, true]);
         });
         if (atariVoxWanted()) call('setAtariVox', [true]);
+        if (gopher2600RunningBackend === 'js7800') call('setControllers', [controllers7800]);
         if (gopher2600Replay.colorMode !== undefined) call('setColorMode', [gopher2600Replay.colorMode]);
         Object.keys(gopher2600Replay.difficulty).forEach((port) =>
           call('setDifficulty', [port, gopher2600Replay.difficulty[port]]));
@@ -480,6 +481,34 @@
         gopher2600AtariVoxRequired = !!required;
         gopher2600Worker.postMessage({type: 'call', name: 'setAtariVox', args: [atariVoxWanted()]});
       };
+
+      // What a 7800 program reads in its ports, {port: kind} (see loadInEmulator in src/hooks/rom-7800.js): paddles, a driving
+      // controller, a trak-ball or a mouse, which the JS7800 worker plugs in (its setControllers) and the mouse over the picture drives
+      // (the 'pointer' messages below; see tools/js7800/worker-entry.js). Kept for a replacement worker.
+      let controllers7800 = {};
+      const controllers7800Plugged = () => gopher2600RunningBackend === 'js7800' && Object.keys(controllers7800).length > 0;
+      window.gopher2600.setControllers7800 = (kinds) => {
+        controllers7800 = kinds && typeof kinds === 'object' ? {...kinds} : {};
+        if (gopher2600RunningBackend === 'js7800') gopher2600Worker.postMessage({type: 'call', name: 'setControllers', args: [controllers7800]});
+      };
+      // The mouse over the picture: where it is (0 to 1 across and down), how far it moved (dx in the 7800's 160 pixels across, dy
+      // in its 240 lines down) and its buttons (1 the left, 2 the right); leaving the picture lets go of the buttons. The right
+      // button is a controller's while one is plugged in, so the picture has no menu then.
+      const sendPointer7800 = (event, buttons) => {
+        if (!controllers7800Plugged() || !gopher2600Ready) return;
+        const rect = gopher2600ScreenElement.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        gopher2600Worker.postMessage({type: 'pointer',
+          x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height,
+          dx: ((event.movementX || 0) * 160) / rect.width, dy: ((event.movementY || 0) * 240) / rect.height,
+          buttons: buttons === undefined ? event.buttons & 3 : buttons});
+      };
+      ['pointermove', 'pointerdown', 'pointerup'].forEach((type) =>
+        gopher2600ScreenElement.addEventListener(type, (event) => sendPointer7800(event)));
+      gopher2600ScreenElement.addEventListener('pointerleave', (event) => sendPointer7800(event, 0));
+      gopher2600ScreenElement.addEventListener('contextmenu', (event) => {
+        if (controllers7800Plugged()) event.preventDefault();
+      });
 
       // The Emulator settings dialog's side: which emulator, and 6502.ts's CPU accuracy and
       // screen effects. See EMULATOR_SETTINGS_DEFAULTS for the fields.

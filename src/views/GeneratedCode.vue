@@ -2,11 +2,11 @@
   <div>
     <v-card class="editor-container">
       <v-card-title>
-        Generated bBasic code
+        Generated {{ languageShort }} code
       </v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message generated-code-intro-paragraph">
-          The batari Basic source this project compiles down to, from its last "Update ROM" build -
+          The {{ languageName }} source this project compiles down to, from its last "Update ROM" build -
           useful for debugging a compile error, or just seeing what your blocks actually produce.
           Save it to a file or copy it to the clipboard below.
         </p>
@@ -99,6 +99,8 @@ import {component as VueCodeHighlight} from 'vue-code-highlight';
 import 'vue-code-highlight/themes/duotone-sea.css';
 
 import {useGeneratedBasic, ensureGeneratedCode} from '../hooks/generated';
+import {useConfigurationStorage} from '../hooks/project';
+import {is7800} from '../utils/console';
 import {getDateInfix} from '../utils/date';
 
 export default defineComponent({
@@ -106,6 +108,11 @@ export default defineComponent({
   components: {VueCodeHighlight},
   setup() {
     const generatedBasic = useGeneratedBasic();
+    // The language the code is in (asked 2026-12-17): 7800basic on the second console, batari Basic on the 2600.
+    const configurationStorage = useConfigurationStorage();
+    const console7800 = computed(() => is7800(configurationStorage.value));
+    const languageShort = computed(() => (console7800.value ? '7800basic' : 'bBasic'));
+    const languageName = computed(() => (console7800.value ? '7800basic' : 'batari Basic'));
     // Display-only - never touches generatedBasic itself, so saving/exporting
     // (see handleSaveGeneratedCode) and compiling both still see the exact
     // same plain text they always have, with no line numbers mixed in.
@@ -137,7 +144,7 @@ export default defineComponent({
     const copyButtonTitle = ref('Copy Generated Code');
     const handleSaveGeneratedCode = () => {
       const textBlob = new Blob([generatedBasic.value], {type: 'text/plain'});
-      saveAs(textBlob, `generated-bBasic-${getDateInfix()}.bas`);
+      saveAs(textBlob, `generated-${languageShort.value}-${getDateInfix()}.bas`);
     };
     const handleCopyGeneratedCode = async () => {
       try {
@@ -397,7 +404,7 @@ export default defineComponent({
     watch(searchQuery, () => runSearch(true));
 
     return {
-      isToolbarScrolled,
+      isToolbarScrolled, languageShort, languageName,
       generatedBasic, lineNumbersText, copyButtonTitle, handleSaveGeneratedCode, handleCopyGeneratedCode,
       searchQuery, matchCount, currentMatchIndex, searchCountText, goToMatch,
       handleSearchEnter,

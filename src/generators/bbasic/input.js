@@ -689,6 +689,18 @@ export default (Blockly) => {
   // varN bbasic.js's pre-scan actually reserved for it. Same shape/
   // order as logic_compare's "EQ" case, since that's exactly what this
   // is.
+  // The second console's paddle, driving, trak-ball and mouse block (blocks/input.js): not in the 2600 toolbox; a project moved to the 2600
+  // with one reads 0 there.
+  Blockly.BBasic['input_controller_get'] = function() {
+    return ['0', Blockly.BBasic.ORDER_ATOMIC];
+  };
+  // The second console's Picture blocks (blocks/picture.js): not in the 2600 toolbox either; they do nothing there.
+  Blockly.BBasic['picture_show'] = function() {
+    return ' rem Show picture: only on the second console\n';
+  };
+  Blockly.BBasic['picture_hide'] = function() {
+    return ' rem Hide picture: only on the second console\n';
+  };
   Blockly.BBasic['input_keypad_get'] = function(block) {
     // (No keypad on PXE: see keypad0Used in generators/bbasic.js.)
     if (isPxe((useConfigurationStorage() || {}).value)) return ['0', Blockly.BBasic.ORDER_ATOMIC];
