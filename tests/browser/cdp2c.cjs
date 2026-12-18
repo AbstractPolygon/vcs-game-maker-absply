@@ -50,6 +50,7 @@ process.on('exit', closeChrome);
     if (data.method === 'HeapProfiler.addHeapSnapshotChunk') global.__chunks.push(data.params.chunk);
     if (data.method === 'Tracing.dataCollected') (global.__trace = global.__trace || []).push(...data.params.value);
     if (data.method === 'Tracing.tracingComplete') global.__traceDone = true;
+    if (data.method === 'Input.dragIntercepted') global.__dragIntercepted = data.params.data;
     if (data.method === 'Runtime.exceptionThrown') console.log('PAGE EXCEPTION', JSON.stringify(data.params.exceptionDetails).slice(0, 1500));
     if (data.method === 'Runtime.consoleAPICalled' && (data.params.type === 'error' || data.params.type === 'warning')) console.log('PAGE ' + data.params.type, data.params.args.map((a) => a.value || a.description || '').join(' ').slice(0, 1500));
     if (data.id && pending.has(data.id)) {

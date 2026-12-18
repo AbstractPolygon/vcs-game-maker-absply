@@ -35,9 +35,12 @@ const build = (dir, size) => {
   fs.cpSync(dir, work, {recursive: true});
   const source = fs.readFileSync(path.join(work, 'game.bas'), 'latin1');
   const sized = /^\s*set romsize /m.test(source) ? source.replace(/^(\s*)set romsize \S+/m, `$1set romsize ${size}`) : ` set romsize ${size}\n${source}`;
-  // A program made for a banked size has one bank line, the last bank, before its graphics: move it to the last bank of this size.
+  // A program made for a banked size has a bank line for the last bank, before its graphics (the last bank line; those before it are
+  // the title's pages in separate banks, from bank 2): move it to the last bank of this size.
   const lastBank = parseInt(size, 10) > 48 ? parseInt(size, 10) / 16 : null;
-  const banked = lastBank ? sized.replace(/^(\s*)bank \d+\s*$/m, `$1bank ${lastBank}`) : sized;
+  const bankLines = [...sized.matchAll(/^(\s*)bank \d+\s*$/gm)];
+  const last = bankLines[bankLines.length - 1];
+  const banked = lastBank && last ? sized.slice(0, last.index) + `${last[1]}bank ${lastBank}` + sized.slice(last.index + last[0].length) : sized;
   fs.writeFileSync(path.join(work, 'game.bas'), banked, 'latin1');
   const pre = run(work, '7800preprocess', [], banked);
   if (pre.code !== 0) return {ok: false, text: pre.out + pre.err};
@@ -69,5 +72,7 @@ fs.readdirSync(dump).filter((name) => fs.existsSync(path.join(dump, name, 'game.
     const left = (text.match(/-?\d+ bytes of ROM space left[^\n]*/g) || []).map((line) => line.replace(/ bytes of ROM space left (in )?(the )?/, ' ')).join('; ');
     const error = ok ? '' : ' | ' + ((text.match(/[^\n]*error[^\n]*/i) || [text.trim().split('\n').pop()])[0]).trim();
     console.log(`${name} ${size} ${ok ? 'OK' : 'FAIL'} ${left}${error}`);
+    // (SPACE=1: every line 7800basic tells the room left in, as the app's ROM space panel reads them.)
+    if (process.env.SPACE) (text.match(/[^\n]*(bytes (of ROM space )?left|zone memory|stack allowance)[^\n]*/g) || []).forEach((line) => console.log('  ' + line.trim()));
   });
 });
