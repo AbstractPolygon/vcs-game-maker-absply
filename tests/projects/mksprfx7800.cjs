@@ -8,8 +8,8 @@
 // Each frame fc counts, f0 = Player 0's frame, fa = Player 0's fade active; the fade's "has finished" sets fd to fc.
 //   fc 5: ROM noise on Player 2, no offset (the frame counter), 24 rows (2 zones); fc 10: Player 0 paused (f0 stays); fc 20: Player 0
 //   fades to $46 over 32 frames (8 a step: palette 1's colors reach $46 by fc ~52, fd then); fc 30: Player 0 plays again;
-//   fc 40: Player 1 rainbow colors, no offset, 64 to 96; fc 50 to 52: the playfield scrolls up a row a frame and at fc 55 down a row
-//   (Player 3's y goes up the screen 16 a row the view moved, 100 to 52, then 68; Player 2's stays); fc 60: Player 2's noise stops; fc 70: Player 1's rainbow stops (palette 0
+//   fc 40: Player 1 rainbow colors, no offset, 64 to 96; fc 50 to 52: the playfield scrolls up a line a frame and at fc 55 down a line
+//   (Player 3's y goes up the screen a line for each line the view moved, 100 to 97, then 98; Player 2's stays); fc 60: Player 2's noise stops; fc 70: Player 1's rainbow stops (palette 0
 //   back to the project's); fc 80: Player 3 rainbow colors, offset 5, all colors (the ROM's bytes).
 // Read _sprs, _sprf, _sprz, _spry, _palcol and _bgsy with js7800/ramwatch.cjs, and the pictures with js7800/framepng.cjs.
 const fs = require('fs');

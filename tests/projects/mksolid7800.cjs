@@ -13,6 +13,11 @@
 // Read them with js7800/ramwatch.cjs.
 // node tests/projects/mksolid7800.cjs 160B -> solid160b_7800.vcsgm: the same in 160B, whose tiles are 4 clocks wide: the tile 4 pixels wide,
 // the map 40 by 11, the wall in column 30 (x 120 to 123 again). The same values, but pc 10 (player 2's x 40 is column 10 there).
+// node tests/projects/mksolid7800.cjs fine -> solidfine_7800.vcsgm: the 160A one with the map 14 high (the border's bottom row 13) and the
+// view 5 lines down into its top row (Gameplay start scrolls Up 5 times: smooth scrolling, generators/b7800/background.js), so the
+// tiles are 5 lines higher on the screen: the floor y 139 to 154, the wall y 75 to 138. Player 0 lands at y 131 (p0), the ball at 137
+// (by), my 5 less (96); p1 112, cp 1, cq 0, pc 5, pr 9 (the map's row), mx 120 as before. ty: row 9 as a sprite's y (139); tr: y 139 as a row (9), tq:
+// y 138 as a row (8).
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
@@ -52,14 +57,20 @@ const state = (player, what) => `<block type="sprite_platformer_state"><field na
 const undo = '<block type="collision_check_position"><field name="PLAYER">1</field><field name="FRAMES">1</field><field name="BOXMODE">whole</field></block>';
 const find = `<block type="background_collision_pixel_direction"><field name="SPRITE">player2</field><value name="DIRECTION">${num(4)}</value></block>`;
 
-const format = process.argv[2] || '160A';
+const fine = process.argv[2] === 'fine';
+const format = fine ? '160A' : process.argv[2] || '160A';
+if (fine) names.push('ty', 'tr', 'tq');
+const toSprite = (row) => `<block type="background_pixel_to_sprite"><field name="AXIS">Y</field><value name="COORD">${num(row)}</value></block>`;
+const toRow = (y) => `<block type="background_sprite_to_pixel"><field name="AXIS">Y</field><value name="COORD">${num(y)}</value></block>`;
+const scrollUp = '<block type="background_scroll"><field name="DIRECTION">up</field><field name="STOPATEDGE">FALSE</field>' +
+  '<field name="COLORS">FALSE</field><field name="BKCOLORS">FALSE</field></block>';
 const narrow = format === '160B';
 const fill = (char, width, height) => Array.from({length: height}, () => char.repeat(width)).join('\n');
 const animations = [{id: 0, name: 'Box', frames: [{id: 1, duration: 1, pixels: fill('3', 8, 8)}], previewWidthScale: 1}];
 const tiles7800 = [{id: 1, palette7800: 0, solid: true, pixels: fill('1', narrow ? 4 : 8, 16)}];
 const width = narrow ? 40 : 20;
 const wallColumn = narrow ? 30 : 15;
-const height = 11;
+const height = fine ? 14 : 11;
 const cells = Array.from({length: height}, (_, y) => Array.from({length: width}, (__, x) => {
   if (y === 0 || x === 0 || x === width - 1 || y === height - 1 || y === 9) return 1;
   if (x === wallColumn && y >= 5 && y <= 8) return 1;
@@ -75,6 +86,7 @@ doc.backgrounds = {
 };
 const start = [
   '<block type="background_set_select"><field name="VAR">1</field></block>',
+  ...(fine ? Array(5).fill(scrollUp) : []),
   set('my', num(255)),
   pset('0', 'x', num(20)), pset('0', 'y', num(20)),
   pset('1', 'x', num(100)), pset('1', 'y', num(120)),
@@ -95,14 +107,15 @@ const update = [
   find, set('pc', '<block type="background_collision_pixel_column"></block>'), set('pr', '<block type="background_collision_pixel_row"></block>'),
   ifThen(and(collided('missile0', 'playfield'), compare('EQ', get('mx'), num(0))), [set('mx', mget('x'))]),
   set('by', bget('y')),
+  ...(fine ? [set('ty', toSprite(9)), set('tr', toRow(139)), set('tq', toRow(138))] : []),
 ];
 const event = (eventId, name, list, y) => `<block type="event_block" id="${eventId}" x="20" y="${y}"><field name="EVENT">${name}</field>` +
   `<statement name="DO">${chain(list)}</statement></block>`;
 doc['blockly-workspace'] = '<xml xmlns="https://developers.google.com/blockly/xml">' +
   `<variables>${names.map((name) => `<variable id="v_${name}">${name}</variable>`).join('')}</variables>` +
   event('ev0', 'gameplay_start', start, 20) + event('ev1', 'gameplay_update', update, 600) + '</xml>';
-doc.configuration.projectTitle = narrow ? 'Solid tiles 160B 7800' : 'Solid tiles 7800';
+doc.configuration.projectTitle = fine ? 'Solid tiles smooth scroll 7800' : narrow ? 'Solid tiles 160B 7800' : 'Solid tiles 7800';
 doc.configuration.console = '7800';
 doc.configuration.sprites7800 = 8;
-fs.writeFileSync(path.join(dir, narrow ? 'solid160b_7800.vcsgm' : 'solid_7800.vcsgm'), yaml.dump(doc, {lineWidth: -1}));
+fs.writeFileSync(path.join(dir, fine ? 'solidfine_7800.vcsgm' : narrow ? 'solid160b_7800.vcsgm' : 'solid_7800.vcsgm'), yaml.dump(doc, {lineWidth: -1}));
 console.log('ok');
