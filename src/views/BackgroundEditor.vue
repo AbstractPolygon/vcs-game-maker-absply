@@ -161,9 +161,10 @@
           </template>
         </graphic-editor-toolbar>
         <div v-if="tilemapOn" class="tiles-section" :style="{'--tiles-sticky-top': `${folderToolbarHeight + graphicToolbarHeight}px`}">
-          <!-- A line above (the toolbar's line is over the Quick colors when they show) and one under, like the Text tab's font editor. -->
-          <v-divider v-if="pfColorsEnabled || bkColorsEnabled" class="tiles-divider" />
-          <div class="option-section-header" @click="toggleTilesCollapsed(tilesEntry)">
+          <!-- A line above (the toolbar's line is over the Quick colors when they show) and one under, like the Text tab's font editor. The line
+               above is the section's first pixel: pinned, the toolbar's line is drawn over it (one line, no space between). -->
+          <v-divider v-if="pfColorsEnabled || bkColorsEnabled" class="tiles-divider tiles-divider-top" />
+          <div class="option-section-header" @click="toggleTilesInPlace">
             <v-btn
               icon
               small
@@ -287,7 +288,8 @@
             </div>
             <!-- Cards like the backgrounds' below: click to select (Shift for a range, Ctrl to add one), drag the top strip to move them (their
                  numbers follow the order), the corner buttons delete (with the same confirmation), copy and stamp the tile. Zoomed out below 100%
-                 they are a tile sheet: the pictures side by side with no cards, IDs or buttons (the number shows when the mouse is over one). -->
+                 they are a tile sheet: the pictures side by side with no cards, IDs or buttons (the number shows when the mouse is over one). With the Move
+                 tool chosen and no pixels selected a tile is dragged by its picture too (any other tool draws). -->
             <div class="tiles-row" :class="{'tiles-sheet': tilesSheet}">
               <!-- One card a tile: the pixel editor's, with the ID and the corner buttons in it (as a frame of the Sprite tab). -->
               <div
@@ -297,7 +299,8 @@
                 :class="[tileDragCardClass(number), {'tile-card-selected': selectedTileIds.includes(tile.id)}]"
                 :style="tileCardStyle"
                 :title="tilesSheet ? `Tile ${number}` : undefined"
-                v-on="tileDragTargetListeners(number)"
+                v-bind="tileCardDragAttrs(number)"
+                v-on="tileCardListeners(number)"
                 @click.stop="handleSelectTile(tile.id, $event)"
               >
                 <pixel-editor
@@ -702,7 +705,7 @@
                       :width="pfWidth"
                       :guide-columns="pfWidth > 40 ? 40 : 0"
                       :tile-grid="tileGridFor(background)"
-                      :stamp="stampFor()"
+                      :stamp="cellStampFor(background) || stampFor()"
                       :height="background.pixels.length"
                       :aspectRatio="backgroundAspectRatio(background)"
                       :name="background.name || 'background'"
@@ -719,6 +722,7 @@
                       :hideToolbar="true"
                       :outsideHistory="tilemapOn && !!background.tileMap"
                       @input="(pixels) => handleBackgroundPixelsInput(background, pixels)"
+                      @stamp-cells="(cells) => handleStampCells(background, cells)"
                       @clear="() => handleClearRowColors(background)"
                       @clear-colors="() => handleClearPlayfieldRowColors(background)"
                       @clear-bk-colors="() => handleClearBkRowColors(background)"
@@ -797,10 +801,10 @@ import Vue from 'vue';
 import {computed, defineComponent, getCurrentInstance, onBeforeUnmount, onMounted, ref} from '@vue/composition-api';
 import {max} from 'lodash';
 
-import {useCollapsedIds} from '../hooks/collapse';
+import {toggleKeepingInPlace, useCollapsedIds} from '../hooks/collapse';
 import {recordReorder} from '../hooks/reorder-history';
 import {recordFieldsChange, recordRowColorsChange} from '../utils/row-color-history';
-import {useDragReorder} from '../hooks/drag-reorder';
+import {useDragReorder, useMoveToolCardDrag} from '../hooks/drag-reorder';
 import {insertCardAfter, removeCards} from '../utils/card-refs';
 import {useCardSelection} from '../hooks/card-selection';
 import {useCardFolders} from '../hooks/card-folders';
@@ -1153,6 +1157,13 @@ export default defineComponent({
         getSelectedTileIndices,
         {sideBySide: true},
     );
+    // (With the Move tool and no pixels selected a tile is dragged by its picture too: the tile sheet's have no strip.)
+    const {cardAttrs: tileCardDragAttrs, cardListeners: tileCardListeners} = useMoveToolCardDrag(
+        {dragAttrs: tileDragAttrs, dragHandleListeners: tileDragHandleListeners, dragTargetListeners: tileDragTargetListeners},
+        () => Object.keys(instance.proxy.$refs).filter((key) => key.startsWith('tileEditor_')).some((key) => {
+          const editor = [].concat(instance.proxy.$refs[key])[0];
+          return !!(editor && editor.selection && editor.selection.size);
+        }));
     // The tile the Stamp tool places is the one selected last (the first tile until one is): selecting a background card with the Stamp on keeps it selected.
     // (The toolbar then acts on the tile selected, not only on the tile drawn in last: see effectiveEditor.)
     const handleSelectTile = (id, event) => {
@@ -1229,6 +1240,46 @@ export default defineComponent({
       if (!tile) return null;
       const pixels = cellPixels(tile.pixels || [], 0, 0, tileRows.value, tileWidthPx.value);
       return {rows: tileRows.value, width: tileWidthPx.value, pixels: stampFlip.value ? flipRows(pixels) : pixels, id: stampFlip.value ? -tile.id : tile.id};
+    };
+    // A background kept as tile numbers takes tiles with every drawing tool (asked 2026-12-17), as a second console map does: the tile
+    // selected (the first until one is; flipped with Flip), the Eraser the empty tile (made when there is none). Its cells' tile ids
+    // go with it, for the Fill. (A background kept as pixels draws pixels, and the Stamp stamps on it.)
+    const emptyTileId = () => {
+      const blank = tileSet.value.tiles.find((tile) => cellPixels(tile.pixels || [], 0, 0, tileRows.value, tileWidthPx.value).every((row) => row.every((bit) => !bit)));
+      return blank ? blank.id : 'empty';
+    };
+    const cellStampFor = (background) => {
+      if (!tilemapOn.value || !background.tileMap) return null;
+      const tiles = tileSet.value.tiles;
+      const tile = tiles.find((other) => other.id === stampTileId.value) || tiles[0];
+      const pixels = tile ? cellPixels(tile.pixels || [], 0, 0, tileRows.value, tileWidthPx.value) : [];
+      const id = tile ? (stampFlip.value ? -tile.id : tile.id) : emptyTileId();
+      return {rows: tileRows.value, width: tileWidthPx.value, pixels: stampFlip.value ? flipRows(pixels) : pixels, id, eraseId: emptyTileId(),
+        map: background.tileMap};
+    };
+    // The cells a tool put tiles in (one Undo step for a stroke): the map and the pixels drawn again from it.
+    const handleStampCells = (background, {cells, key}) => {
+      const before = tileSnapshot();
+      const tiles = tileSet.value.tiles.slice();
+      let emptyId = null;
+      const idOf = (id) => {
+        if (id !== 'empty') return id;
+        if (emptyId === null) {
+          emptyId = nextTileId(tiles);
+          tiles.push({id: emptyId, pixels: blankRows(tileRows.value)});
+        }
+        return emptyId;
+      };
+      const map = background.tileMap.map((row) => row.slice());
+      cells.forEach(({x, y, id}) => {
+        if (!map[y]) map[y] = new Array(32 / tileWidthPx.value).fill(null);
+        map[y][x] = idOf(id);
+      });
+      background.tileMap = map;
+      background.pixels = pixelsOfMap(map, tileRows.value, tiles, background.pixels.length, tileWidthPx.value);
+      shownMappedPixels.set(background.id, background.pixels.map((row) => [...row]));
+      saveTileSet({...tileSet.value, tiles});
+      recordTiles(before, key);
     };
     // A tile drawn in the shape it has on the playfield: its pixels of the playfield's width by the rows of a tile of the project's row height.
     const tileAspectRatio = computed(() => {
@@ -1698,6 +1749,8 @@ export default defineComponent({
     const {isCollapsed, toggleCollapsed, collapseAll, remapIds: remapCollapsedIds} = useCollapsedIds('background', true);
     // The Tiles section opens or closes like the Text tab's font editor (one fixed entry under its name).
     const {isCollapsed: isTilesCollapsed, toggleCollapsed: toggleTilesCollapsed} = useCollapsedIds('background-tiles');
+    // The Tiles section opened or closed by its header (event: the click) without a jump of the tab (hooks/collapse.js).
+    const toggleTilesInPlace = (event) => toggleKeepingInPlace(event.currentTarget.closest('.tiles-section'), () => toggleTilesCollapsed({id: 'tiles'}));
     collapseAll();
 
     // Card reordering (see hooks/drag-reorder.js). .background-list is a CSS grid (see its comment: two or more cards can sit side by
@@ -2016,11 +2069,11 @@ export default defineComponent({
       testingId, buildInProgress, handleTestBackground,
       selectedQuickColor, quickColorPalette,
       handleRowColorsInput, handleMoveRows, handleFlipRowColors, handleClearRowColors, handleClearPlayfieldRowColors, handleClearBkRowColors, editorRowColors, editorBkRowColors, isCollapsed, toggleCollapsed,
-      DEFAULT_BK_ROW_COLOR, zoom, showPixelGrid, showPixelGridLabels, tilemapOn, showTiles, tileGridFor, isTilesCollapsed, toggleTilesCollapsed, tilesEntry: {id: 'tiles'}, tileSet, tileRows, handleAddTile,
+      DEFAULT_BK_ROW_COLOR, zoom, showPixelGrid, showPixelGridLabels, tilemapOn, showTiles, tileGridFor, isTilesCollapsed, toggleTilesInPlace, tilesEntry: {id: 'tiles'}, tileSet, tileRows, handleAddTile,
       tilesMessage, mappedBackgroundCount, makeTilesVisible, makeTilesReplace, makeTilesWidth, makeTilesHeight, makeTilesHeightItems, makeTilesNarrow, showNarrowTilesOption,
       makeTilesSizeLocked, openMakeTiles, handleMakeTiles, backToPixelsVisible, backToPixelsDeleteTiles, openBackToPixels, TILE_WIDTHS, MAX_TILE_ROWS, tileWidthPx, handleConvertToTileNumbers, handleConvertToPixels,
       handleDeleteTile, handleDuplicateTile, copiedTilePixels, handleCopyTile, handlePasteTile, handleTileInput, selectedTileId, selectedTileIds, deselectTile, handleSelectTile, tileDeleteQuestion,
-      tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners, stampOn, setStampOn, stampFor, handleSelectBackgroundCard, handleDeselectCards, tileAspectRatio, tileCardStyle, tileZoom, tilesSheet, TILE_ZOOM_LEVELS, stampFlip, setStampFlip, cardColumns, editorWidth, pfWidth, backgroundRows, pfColorsEnabled, bkColorsEnabled, handleBkRowColorsInput,
+      tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners, tileCardDragAttrs, tileCardListeners, stampOn, setStampOn, stampFor, cellStampFor, handleStampCells, handleSelectBackgroundCard, handleDeselectCards, tileAspectRatio, tileCardStyle, tileZoom, tilesSheet, TILE_ZOOM_LEVELS, stampFlip, setStampFlip, cardColumns, editorWidth, pfWidth, backgroundRows, pfColorsEnabled, bkColorsEnabled, handleBkRowColorsInput,
       dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners,
       visibleEntries, foldersOf, openFolderId, openFolder, refresh, handleAddFolder, handleDeleteFolder, handleDropCards, draggingCardIndex, cardHandleListeners,
       folderToolbar, folderToolbarHeight, folderToolbarPinned, graphicToolbarHeight,
@@ -2069,6 +2122,11 @@ export default defineComponent({
 .tiles-divider {
   margin: 8px -16px;
   max-width: none;
+}
+
+/* The line above the section: at its top edge (the section's margin is the room above it). */
+.tiles-divider-top {
+  margin-top: 0;
 }
 
 .option-section-header {
@@ -2323,9 +2381,6 @@ export default defineComponent({
 
 .playfield-folder-toolbar + .graphic-editor-toolbar {
   padding-top: 8px;
-}
-.playfield-folder-toolbar + .graphic-editor-toolbar.graphic-editor-toolbar-scrolled {
-  padding-top: 11px;
 }
 
 .desaturate-app-colors .playfield-folder-toolbar {

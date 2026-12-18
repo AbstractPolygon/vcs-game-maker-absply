@@ -41,6 +41,7 @@ const workFolderOf = (result) => {
   return work;
 };
 
+const ROOM_LINE = /bytes (of ROM space )?left/;
 const lastLines = (text, count) => text.split(/\r?\n/).map((line) => line.trimEnd()).filter((line) => line.trim()).slice(-count);
 
 // 7800basic and its preprocessor report a problem as "(line) message" or "... line N ..."; DASM as
@@ -109,7 +110,9 @@ export const compile7800basic = async (source, files, log) => {
   const filtered = await runWasi(tool('7800filter'), [], dasm.stdout, {}, say);
   const dasmText = filtered.stdout + dasm.stderr;
   if (!dasm.rawFiles[`./${name}.bin`] || dasm.exitCode !== 0) throw compileError('Errors while assembling.', dasmText);
-  lastLines(dasmText, 6).forEach((line) => say(line));
+  // (Every line telling the room left, a bank's each, then the last lines: a size with many banks has more than those.)
+  const roomLines = lastLines(dasmText, 1000).filter((line) => ROOM_LINE.test(line));
+  [...roomLines, ...lastLines(dasmText, 6).filter((line) => !ROOM_LINE.test(line))].forEach((line) => say(line));
   work = workFolderOf(dasm);
 
   const sign = await run('7800sign', ['-w', `${name}.bin`]);

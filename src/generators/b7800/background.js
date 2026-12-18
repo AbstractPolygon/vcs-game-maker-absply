@@ -23,7 +23,8 @@ import Blockly from 'blockly/core';
 import {useBackgroundsStorage, useConfigurationStorage} from '../../hooks/project';
 import {processBackgroundStorageDefaults} from '../../blocks/background';
 import {encodeIndexedPng} from '../../utils/png-indexed';
-import {FORMATS_7800, clampValue, incgraphicColors, pngIndexOf} from '../../utils/sprite-7800';
+import {FORMATS_7800, backgroundPaletteColor7800, backgroundScreenColor7800Of, clampValue, incgraphicColors, palettes7800Of,
+  pngIndexOf} from '../../utils/sprite-7800';
 import {ensureTiles7800, mapRowsOf, scoreShown7800, screenTilesAcrossOf, tileClocksOf, tileFormatOf, tileWidthOf}
 from '../../utils/tiles-7800';
 
@@ -315,7 +316,22 @@ export default (BlocklyArg, B) => {
     return this.charGraphicsMade;
   };
 
-  // The program's background parts: {subroutines, asmTables, dims}; null when no block uses a background. (The tiles' graphic is
+  // The palette colors a background's card sets (b7800/background.js _bgselect puts them in): [p, c] (c from 0) of each color one sets,
+  // and where the game keeps the color that is in (the color registers cannot be read): _palcol's byte with the color blocks, else a
+  // byte for it (_bgpc), which the title screen's and the bands' restores read (b7800/titlescreen.js titleGameColorWrites).
+  B.bgPaletteColors = function() {
+    if (this.bgPaletteColorsMade) return this.bgPaletteColorsMade;
+    const backgrounds = this.bg.used ? this.backgroundData().backgrounds : [];
+    this.bgPaletteColorsMade = Array.from({length: 24}, (_, i) => [Math.floor(i / 3), i % 3])
+        .filter(([p, c]) => backgrounds.some((background) => backgroundPaletteColor7800(background, p, c) !== null));
+    return this.bgPaletteColorsMade;
+  };
+  B.bgPaletteRam = function(p, c) {
+    if (!this.bgPaletteColors().some(([bp, bc]) => bp === p && bc === c)) return null;
+    return this.colorFxUsed ? `${this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24)}+${p * 3 + c}` : this.devVar(`_bgpc${p}${c + 1}`);
+  };
+
+  // The program's background parts: {subroutines, asmTables, dims, setup}; null when no block uses a background. (The tiles' graphic is
   // characterGraphics'.)
   B.backgroundProgram = function() {
     if (!this.bg.used) return null;
@@ -353,11 +369,22 @@ export default (BlocklyArg, B) => {
     // (Adds a 16-bit value's low byte to the pointer in temp6/temp7 or temp8/temp9.)
     const addTo = (lo, hi, what, label) => ['clc', `lda ${lo}`, `adc ${what}`, `sta ${lo}`, `bcc ${label}`, `inc ${hi}`, `@${label}`];
     const subroutines = [];
+    // (The screen colors, when a background's card sets one: _bgscr by id, the project's for the others and for none. Kept where
+    // Background set color keeps it: _palcol's 25th byte with a fade of it, else _ttgbk with a title screen, for after the title.)
+    const screenColors = data.backgrounds.some((background) => backgroundScreenColor7800Of(background) !== null);
+    const hexByte = (n) => '$' + n.toString(16).toUpperCase().padStart(2, '0');
+    const screenStores = !screenColors ? [] : ['lda _bgscr,x', 'sta BACKGRND',
+      ...(backgroundFaded() ? [`sta ${this.devVar('_palcol', 25)}+24`] : this.title ? [`sta ${v('_ttgbk')}`] : [])];
+    // (The palette colors a card sets: _bgp by color and id, the project's for the others; each kept where the game keeps it.)
+    const paletteColors = this.bgPaletteColors();
+    const paletteStores = paletteColors.flatMap(([p, c]) => [`lda _bgp${p}${c + 1},x`, `sta P${p}C${c + 1}`, `sta ${this.bgPaletteRam(p, c)}`]);
+    const projectPalettes = palettes7800Of(this.config);
+    const setup = this.colorFxUsed ? [] : paletteColors.map(([p, c]) => `${this.bgPaletteRam(p, c)} = ${hexByte(projectPalettes[p][c])}`);
     // Choosing a background (_bgnew its id): its size and cells (copied into RAM when the blocks change tiles), the view at the top
-    // left, and its status bands (b7800/bands.js). An id that is no background's shows none.
+    // left, its screen color, its palette colors and its status bands (b7800/bands.js). An id that is no background's shows none.
     subroutines.push('@_bgselect', ...asm([
       `ldx ${nw}`, `cpx #${maxId + 1}`, 'bcc _bgselect1', 'ldx #0', '@_bgselect1', 'lda _bgwid,x', 'bne _bgselect2', 'ldx #0',
-      '@_bgselect2', `stx ${cur}`, 'lda _bgwid,x', `sta ${w}`, 'lda _bghgt,x', `sta ${h}`, 'lda _bgptrlo,x', `sta ${bl}`,
+      '@_bgselect2', `stx ${cur}`, ...screenStores, ...paletteStores, 'lda _bgwid,x', `sta ${w}`, 'lda _bghgt,x', `sta ${h}`, 'lda _bgptrlo,x', `sta ${bl}`,
       'lda _bgptrhi,x', `sta ${bh}`, 'lda #0', `sta ${sxl}`, `sta ${sxh}`, `sta ${sy}`, ...setBit('dirty'),
       ...(ram ? [
         `lda ${cur}`, 'beq _bgselectdone', `lda ${bl}`, 'sta temp6', `lda ${bh}`, 'sta temp7', `lda #<${ram}`, 'sta temp8', `sta ${bl}`,
@@ -582,6 +609,14 @@ export default (BlocklyArg, B) => {
     };
     const asmTables = asm([
       ...byteRows('_bgptrlo', lo), ...byteRows('_bgptrhi', hi), ...byteRows('_bgwid', wid), ...byteRows('_bghgt', hgt),
+      ...(screenColors ? byteRows('_bgscr', Array.from({length: maxId + 1}, (_, id) => {
+        const color = byId.has(id) ? backgroundScreenColor7800Of(byId.get(id)) : null;
+        return color === null ? this.startScreenColor : hexByte(color);
+      })) : []),
+      ...paletteColors.flatMap(([p, c]) => byteRows(`_bgp${p}${c + 1}`, Array.from({length: maxId + 1}, (_, id) => {
+        const color = byId.has(id) ? backgroundPaletteColor7800(byId.get(id), p, c) : null;
+        return hexByte(color === null ? projectPalettes[p][c] : color);
+      }))),
       // (By character, a tile's at 2 times its number: the run loop of _bgframefull reads it so.)
       ...(onePalette ? [] : byteRows('_tilepalc', [0, 0, ...data.palettes.flatMap((palette) => [palette << 5, 0])])),
       ...byteRows('_tilesolid', [0, ...data.tiles.map((tile) => (tile.solid ? 1 : 0))]),
@@ -590,6 +625,6 @@ export default (BlocklyArg, B) => {
       // (The tiles start a graphics block: a tile's character is its place in it.)
       `if <${graphics.name} != 0`, 'echo "The tiles do not start a graphics block"', 'err', 'endif',
     ]).join('\n');
-    return {subroutines: subroutines.join('\n'), asmTables, dims};
+    return {subroutines: subroutines.join('\n'), asmTables, dims, setup};
   };
 };

@@ -1,6 +1,7 @@
 import {ref} from '@vue/composition-api';
 import {recordReorder, sameItems} from './reorder-history';
 import {renumberCards} from '../utils/card-refs';
+import {usePixelTool} from './pixel-tool';
 
 // Click-and-drag reordering for a list of cards, built to be reusable
 // across any tab that renders one - TextEditor.vue and SoundFXEditor.vue
@@ -206,4 +207,34 @@ export const useDragReorder = (getItems, setItems, getSelectedIndices = () => []
   });
 
   return {dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, applyOrder};
+};
+
+// Cards whose pictures are drawn in (the Playfield tab's tiles): the whole card is dragged, besides its strip, only while the Move tool is
+// chosen and no pixels are selected (any other tool draws; with a selection the Move tool moves the selected pixels). Takes what
+// useDragReorder gave and hasSelection, () => whether a picture has pixels selected; gives cardAttrs(index) and cardListeners(index) for
+// the card.
+export const useMoveToolCardDrag = ({dragAttrs, dragHandleListeners, dragTargetListeners}, hasSelection) => {
+  const tool = usePixelTool();
+  const moving = () => tool.value === 'move';
+  // (draggable false, not left out, with another tool: Vue 2 leaves an enumerated attribute such as draggable in place when a binding drops
+  // it, so a card stayed draggable after the Move tool was put down.)
+  const cardAttrs = (index) => (moving() ? dragAttrs(index) : {draggable: false});
+  const cardListeners = (index) => {
+    if (!moving()) return dragTargetListeners(index);
+    const handle = dragHandleListeners(index);
+    return {
+      ...dragTargetListeners(index),
+      dragstart: (event) => {
+        // (A drag of the strip has started already.)
+        if (event.target !== event.currentTarget) return;
+        if (hasSelection()) {
+          event.preventDefault();
+          return;
+        }
+        handle.dragstart(event);
+      },
+      dragend: handle.dragend,
+    };
+  };
+  return {cardAttrs, cardListeners};
 };

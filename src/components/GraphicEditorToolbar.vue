@@ -106,7 +106,7 @@
             small
             title="Move (V, hold-drag a selection to relocate it)"
             value="move"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('move')"
             @click="toggleTool('move')"
           >
             <v-icon>mdi-cursor-move</v-icon>
@@ -137,7 +137,7 @@
             title="Fill (G)"
             value="fill"
             class="get-fill-button"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('fill')"
             @click="toggleTool('fill')"
           >
             <v-icon>mdi-format-color-fill</v-icon>
@@ -158,7 +158,7 @@
             small
             title="Line (L)"
             value="line"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('line')"
             @click="toggleTool('line')"
           >
             <svg class="v-icon get-shape-icon" viewBox="0 0 24 24">
@@ -170,7 +170,7 @@
             small
             title="Rectangle (R, hold Shift for a square)"
             value="rectangle"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('rectangle')"
             @click="toggleTool('rectangle')"
           >
             <svg class="v-icon get-shape-icon" viewBox="0 0 24 24">
@@ -182,7 +182,7 @@
             small
             title="Oval (O, hold Shift for a circle)"
             value="oval"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('oval')"
             @click="toggleTool('oval')"
           >
             <svg class="v-icon get-shape-icon" viewBox="0 0 24 24">
@@ -206,7 +206,7 @@
             small
             title="Rectangle select (M, hold Shift to add to the selection)"
             value="rect-select"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('rect-select')"
             @click="toggleTool('rect-select')"
           >
             <svg class="v-icon get-shape-icon get-marquee-icon" viewBox="0 0 24 24">
@@ -218,7 +218,7 @@
             small
             title="Circle select (C, hold Shift to add to the selection)"
             value="circle-select"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('circle-select')"
             @click="toggleTool('circle-select')"
           >
             <svg class="v-icon get-shape-icon get-marquee-icon" viewBox="0 0 24 24">
@@ -230,7 +230,7 @@
             small
             title="Polygon select (P, click to place points, double-click to close, hold Shift to add to the selection)"
             value="polygon-select"
-            :disabled="!activeEditor"
+            :disabled="toolDisabled('polygon-select')"
             @click="toggleTool('polygon-select')"
           >
             <svg class="v-icon get-shape-icon get-marquee-icon get-polygon-icon" viewBox="0 0 24 24">
@@ -584,8 +584,15 @@ export default {
       }
       // Grid/XY work with no card selected at all (see above); everything
       // below acts on the currently selected card/frame, so there's nothing
-      // to do without one.
-      if (!this.activeEditor) return;
+      // to do without one. (The keys of the tools a tab uses without a canvas, its tile maps' tools, still pick them.)
+      if (!this.activeEditor) {
+        const tool = TOOL_HOTKEYS[key.toLowerCase()];
+        if (!event.shiftKey && tool && this.toolsWithoutCanvas.includes(tool)) {
+          event.preventDefault();
+          this.toggleTool(tool);
+        }
+        return;
+      }
 
       // Clears any active selection (and discards an in-progress, not-yet-
       // closed polygon - see PolygonSelect's cancel()), matching every
@@ -766,7 +773,6 @@ export default {
   background-color: #fff;
   padding-top: 4px;
   padding-bottom: 4px;
-  transition: padding 0.15s ease;
 }
 
 /* The line under the row of tools, always there (and the same on the Sound and Music tabs): the full width of the pinned toolbar around it. */
@@ -848,17 +854,15 @@ export default {
    begins underneath it, once there's actually something scrolled under it
    to separate from - matches every tab's darkened outlined-card border
    color (App.vue's shared rule), not Vuetify's fainter default divider.
-   Taller once actually pinned, for a bit more visual weight/breathing room
-   than the flush, unscrolled-at-the-top state needs. */
+   The same height scrolled or not (asked 2026-12-17: the Playfield tab's Tiles section, pinned under it, moved when the tab began to scroll,
+   when this was taller once scrolled): the line is a shadow inside its bottom edge, not a border, and the padding does not change. */
 .graphic-editor-toolbar-scrolled {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
-  padding-top: 10px;
-  padding-bottom: 10px;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.24);
 }
 
-  /* The line at the bottom of the pinned toolbar takes the place of the toolbar's last divider (no double line). */
+/* The line at the bottom of the pinned toolbar takes the place of the toolbar's last divider (no double line); it keeps its room. */
 .graphic-editor-toolbar-scrolled .get-divider-last {
-  display: none;
+  visibility: hidden;
 }
 
 /* Separates the caller's "before-tools" controls (zoom, pixel grid

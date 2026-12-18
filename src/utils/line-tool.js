@@ -9,7 +9,7 @@ import {useShiftKey} from '../hooks/shift-key';
 // classes/types are - see its index.js), so reaching into dist/utils
 // directly would be relying on an internal path a dependency update could
 // move or remove without warning.
-const plotLine = (x0, y0, x1, y1, color) => {
+export const plotLine = (x0, y0, x1, y1, color) => {
   const points = [];
   const dx = x1 - x0;
   const dy = y1 - y0;
@@ -41,10 +41,12 @@ const plotLine = (x0, y0, x1, y1, color) => {
 };
 
 // Snaps (x1, y1) to whichever multiple of 45 degrees around (x0, y0) it's
-// closest to, at the same distance the unsnapped point was - so holding
-// Shift constrains the line to a perfect horizontal/vertical/diagonal
-// instead of whatever exact angle the pointer happens to be at.
-const snapEndpoint = (x0, y0, x1, y1) => {
+// closest to, as many cells along as the unsnapped point was on its longer
+// axis - so holding Shift constrains the line to a perfect horizontal/
+// vertical/diagonal instead of whatever exact angle the pointer happens to be at.
+// (A diagonal goes that many cells on both axes: cos 45 degrees times the
+// length made it about 0.7 times as long, a drag of 2 by 2 drew 1 by 1.)
+export const snapEndpoint = (x0, y0, x1, y1) => {
   const dx = x1 - x0;
   const dy = y1 - y0;
   if (!dx && !dy) return {x: x1, y: y1};
@@ -52,8 +54,8 @@ const snapEndpoint = (x0, y0, x1, y1) => {
   const angle = Math.round(Math.atan2(dy, dx) / step) * step;
   const length = Math.max(Math.abs(dx), Math.abs(dy));
   return {
-    x: x0 + Math.round(Math.cos(angle) * length),
-    y: y0 + Math.round(Math.sin(angle) * length),
+    x: x0 + Math.round(Math.cos(angle)) * length,
+    y: y0 + Math.round(Math.sin(angle)) * length,
   };
 };
 

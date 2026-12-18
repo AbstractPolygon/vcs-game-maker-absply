@@ -276,6 +276,9 @@ export default (Blockly, B) => {
     const literal = B.literalOf(direction);
     if (literal !== null) return findLines(block, [`${order} = ${literal >= 0 && literal < 8 ? DIRECTION_ORDER[literal] : 0}`]);
     B.solidDirectionTable = true;
+    // (An object's Fire angle in its mode, see b7800/motion.js.)
+    const fireOrder = B.findOrderLines(block.getInputTargetBlock('DIRECTION'), order);
+    if (fireOrder) return findLines(block, fireOrder);
     // (Any other number is the last entry, 0.)
     return findLines(block, [`${order} = ${direction}`, `if ${order} > 8 then ${order} = 8`, `${order} = _pforder[${order}]`]);
   };

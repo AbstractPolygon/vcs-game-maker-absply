@@ -23,5 +23,8 @@ module.exports = {
   'rules': {
     'linebreak-style': 0,
     'max-len': 'off',
+    // A key twice in one object (a component's watch list too) keeps only the last: a second toggledTool watcher in PixelEditor.vue took the
+    // place of the first, and other canvases kept their old tool.
+    'no-dupe-keys': 'error',
   },
 };

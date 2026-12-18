@@ -1,0 +1,73 @@
+{
+  "name": "js7800-palettes",
+  "displayName": "Atari 7800 (JS7800) Palettes",
+  "description": "The NTSC and PAL palettes the JS7800 emulator in VCS Game Maker draws (ProSystem's, the one its editors show, and the Cool, Warm and Hot ones of its Emulator settings), with each color named by its Atari 7800 color byte.",
+  "version": "1.0",
+  "author": {
+    "name": "VCS Game Maker"
+  },
+  "publisher": "vcs-game-maker",
+  "categories": [
+    "Palettes"
+  ],
+  "contributes": {
+    "palettes": [
+      {
+        "id": "Atari 7800 NTSC ProSystem default (JS7800)",
+        "path": "./js7800-ntsc-0-prosystem-default.gpl"
+      },
+      {
+        "id": "Atari 7800 NTSC Cool (dark) (JS7800)",
+        "path": "./js7800-ntsc-1-cool-dark.gpl"
+      },
+      {
+        "id": "Atari 7800 NTSC Warm (dark) (JS7800)",
+        "path": "./js7800-ntsc-2-warm-dark.gpl"
+      },
+      {
+        "id": "Atari 7800 NTSC Hot (dark) (JS7800)",
+        "path": "./js7800-ntsc-3-hot-dark.gpl"
+      },
+      {
+        "id": "Atari 7800 NTSC Cool (light) (JS7800)",
+        "path": "./js7800-ntsc-4-cool-light.gpl"
+      },
+      {
+        "id": "Atari 7800 NTSC Warm (light) (JS7800)",
+        "path": "./js7800-ntsc-5-warm-light.gpl"
+      },
+      {
+        "id": "Atari 7800 NTSC Hot (light) (JS7800)",
+        "path": "./js7800-ntsc-6-hot-light.gpl"
+      },
+      {
+        "id": "Atari 7800 PAL ProSystem default (JS7800)",
+        "path": "./js7800-pal-0-prosystem-default.gpl"
+      },
+      {
+        "id": "Atari 7800 PAL Cool (dark) (JS7800)",
+        "path": "./js7800-pal-1-cool-dark.gpl"
+      },
+      {
+        "id": "Atari 7800 PAL Warm (dark) (JS7800)",
+        "path": "./js7800-pal-2-warm-dark.gpl"
+      },
+      {
+        "id": "Atari 7800 PAL Hot (dark) (JS7800)",
+        "path": "./js7800-pal-3-hot-dark.gpl"
+      },
+      {
+        "id": "Atari 7800 PAL Cool (light) (JS7800)",
+        "path": "./js7800-pal-4-cool-light.gpl"
+      },
+      {
+        "id": "Atari 7800 PAL Warm (light) (JS7800)",
+        "path": "./js7800-pal-5-warm-light.gpl"
+      },
+      {
+        "id": "Atari 7800 PAL Hot (light) (JS7800)",
+        "path": "./js7800-pal-6-hot-light.gpl"
+      }
+    ]
+  }
+}

@@ -1234,7 +1234,12 @@ export default {
     // conversation.
     romCapacitySummary() {
       const capacity = this.romCapacity;
-      if (!capacity || capacity.console7800) return '';
+      if (capacity && capacity.console7800) {
+        // (A bankswitched 7800 size: the program goes in bank 1's main area only, whatever the size.)
+        return capacity.banked && capacity.program ?
+          `${capacity.program.freeBytes.toLocaleString()} bytes free for the program (the main area of bank 1, where the game's code goes)` : '';
+      }
+      if (!capacity) return '';
       const totalUsed = capacity.total.usableBytes - capacity.total.freeBytes;
       const bank1Used = capacity.bank1.usableBytes - capacity.bank1.freeBytes;
       return `${totalUsed.toLocaleString()} of ${capacity.total.usableBytes.toLocaleString()} bytes used ` +
@@ -1337,7 +1342,9 @@ export default {
     romCapacityLow() {
       const capacity = this.romCapacity;
       if (!capacity || !capacity.total.usableBytes) return false;
-      return capacity.total.freeBytes / capacity.total.usableBytes < ROM_CAPACITY_LOW_THRESHOLD;
+      // (A 7800 build runs out where the program goes first: bank 1's main area in a bankswitched size.)
+      const room = capacity.console7800 && capacity.program ? capacity.program : capacity.total;
+      return room.freeBytes / room.usableBytes < ROM_CAPACITY_LOW_THRESHOLD;
     },
     // Three-tier: red once genuinely close to full (romCapacityLow - same
     // threshold/text the "bytes free" line itself already turns red at),
@@ -1849,7 +1856,8 @@ export default {
       const container = document.getElementById('gopher2600-target-container');
       if (!container || !container.requestFullscreen) return;
       this.syncFullscreenAspect();
-      container.requestFullscreen().catch(() => {});
+      // (A refusal is told in the console: the browser says why.)
+      container.requestFullscreen().catch((error) => console.warn('The emulator could not go full screen:', error && error.message));
     },
     // The picture's width over its height, for the full screen rules to fit it to the display.
     syncFullscreenAspect() {
@@ -3970,7 +3978,11 @@ input[type='checkbox']:not(:checked) ~ .v-input--switch__thumb {
 }
 
 /* Dividers and outlines that were a dark line on white. */
-.dark-mode.v-application .graphic-editor-toolbar-scrolled,
+/* (The graphic tabs' pinned toolbar draws its line as a shadow inside its bottom edge: GraphicEditorToolbar.vue.) */
+.dark-mode.v-application .graphic-editor-toolbar-scrolled {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.24) !important;
+}
+
 .dark-mode.v-application .data-toolbar-scrolled,
 .dark-mode.v-application .scene-toolbar-scrolled,
 .dark-mode.v-application .generated-code-toolbar-scrolled,
@@ -4018,6 +4030,9 @@ input[type='checkbox']:not(:checked) ~ .v-input--switch__thumb {
 .dark-mode.v-application .app-logo-version,
 .dark-mode.v-application .sidebar-logo-version,
 .dark-mode.v-application .quick-color-section-label,
+.dark-mode.v-application .palettes-7800-section-label,
+.dark-mode.v-application .palettes-7800-set-count,
+.dark-mode.v-application .palettes-7800-band-label,
 .dark-mode.v-application .music-section-label,
 .dark-mode.v-application .generated-code-search-count,
 .dark-mode.v-application .titlescreen-add-limit-note,
@@ -4028,6 +4043,15 @@ input[type='checkbox']:not(:checked) ~ .v-input--switch__thumb {
 .dark-mode.v-application .copy-paste-color-badge {
   background: #1e1e1e;
   color: rgba(255, 255, 255, 0.7);
+}
+
+/* The second console's palette cards and Draw squares (components/Palettes7800.vue): outlined in light grey, not dark. */
+.dark-mode.v-application .palette-7800:not(.palette-7800-selected) {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.dark-mode.v-application .draw-value-7800 {
+  border-color: rgba(255, 255, 255, 0.4);
 }
 
 /* The thin scrollbars and resize handles. */

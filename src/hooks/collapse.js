@@ -1,3 +1,4 @@
+import Vue from 'vue';
 import {ref} from '@vue/composition-api';
 import {REMOVED} from '../utils/card-refs';
 
@@ -158,4 +159,33 @@ export const useCollapsedIds = (name, defaultCollapsed = false) => {
     localStorage.setItem(keyOf(name), JSON.stringify(stored.value));
   };
   return {isCollapsed, toggleCollapsed, ensureExpanded, setCollapsed, collapseAll, remapIds, remapKeys};
+};
+
+// A section pinned under a tab's toolbar (the Playfield tab's Tiles section) opened or closed without a jump: change() opens or closes it,
+// section is its element. With the browser's scroll anchoring the tab scrolled by the section's height when it opened or closed below the
+// top (the section jumped up into its pinned place, or the cards below it moved), so it is off while the section changes. Then the cards
+// under the section keep their place on the screen if the section stays where it is (pinned); if that would move the section (the tab
+// cannot scroll that far), the section keeps its place and the cards move instead.
+export const toggleKeepingInPlace = (section, change) => {
+  const scroller = section && section.closest('.editor-container');
+  if (!scroller) {
+    change();
+    return;
+  }
+  const below = section.nextElementSibling;
+  const topOf = (element) => element.getBoundingClientRect().top;
+  const sectionTop = topOf(section);
+  const belowTop = below ? topOf(below) : 0;
+  scroller.style.overflowAnchor = 'none';
+  change();
+  Vue.nextTick(() => {
+    if (below) {
+      const scrollTop = scroller.scrollTop;
+      scroller.scrollTop += topOf(below) - belowTop;
+      if (Math.abs(topOf(section) - sectionTop) > 0.5) scroller.scrollTop = scrollTop;
+    }
+    requestAnimationFrame(() => {
+      scroller.style.overflowAnchor = '';
+    });
+  });
 };

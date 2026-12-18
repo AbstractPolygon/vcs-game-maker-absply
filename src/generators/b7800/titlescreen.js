@@ -25,6 +25,7 @@ import {titlePlayerSizeCode} from '../../utils/title-player-size';
 import {encodeIndexedPng} from '../../utils/png-indexed';
 import {NTSC_7800_COLORS} from '../../utils/palette-7800';
 import {palettes7800Of} from '../../utils/sprite-7800';
+import {lastBank7800} from '../../hooks/rom-7800';
 
 const FADE_STEPS = 4;
 const FADE_INCREMENT = 4;
@@ -618,26 +619,15 @@ export default (Blockly, B) => {
     const zone = this.options.zoneHeight;
     const screenHeight = this.options.screenHeight;
     const group = Number(this.config.titlePalettes7800) === 0 ? 0 : 4;
-    const lines = ['newblock'];
     const files = {};
-    const byContent = new Map();
-    let blockUsed = 0;
     let made = 0;
-    // (A picture's ROM bytes, its bytes across on each line of a zone, are counted with the card that has it first: see romBytes.)
-    const named = (picture, width, height, bytes, ref) => {
-      const key = `${width}x${height}:${picture.join(',')}`;
-      if (byContent.has(key)) return byContent.get(key);
-      if (blockUsed + bytes > BLOCK_BYTES) {
-        lines.push('newblock');
-        blockUsed = 0;
-      }
-      blockUsed += bytes;
-      this.addRomBytes('title', ref, bytes * zone);
-      this.romBytes.titleGraphics += bytes * zone;
+    // A picture's name and PNG (its ROM bytes, its bytes across on each line of a zone, counted with the card that has it first: see
+    // romBytes).
+    const nameOf = (item) => {
       const name = this.nameDB_.getName(`ttg${made++}`, Blockly.Names.DEVELOPER_VARIABLE_TYPE).replace(/[^A-Za-z0-9]/g, '');
-      files[`gfx/${name}.png`] = encodeIndexedPng(width, height, picture, PNG_PALETTE.slice(0, SLOTS + 1));
-      lines.push(`incgraphic gfx/${name}.png 160B ${INCGRAPHIC_160B}`);
-      byContent.set(key, name);
+      files[`gfx/${name}.png`] = encodeIndexedPng(item.width, item.height, item.pixels, PNG_PALETTE.slice(0, SLOTS + 1));
+      this.addRomBytes('title', item.ref, item.bytes * zone);
+      this.romBytes.titleGraphics += item.bytes * zone;
       return name;
     };
     const pages = t.pages.map((page) => {
@@ -766,9 +756,11 @@ export default (Blockly, B) => {
       const writes = [...slots.map((token, k) => [`P${group + Math.floor(free[k] / 3)}C${(free[k] % 3) + 1}`,
         token.startsWith('f:') ? `#${hex(Number(token.slice(2)))}` : `${v('_ttcol', t.varKeys.size)}+${t.varKeys.get(token.slice(2)).index}`]),
       ...this.titleGameColorWrites(reserved)];
-      // Each graphic's pieces: across, at most OBJECT_BYTES; down, as many zones as fit in a graphics block (and on the screen).
-      const cards = placed.map(({ref, top: y, anchor, special, zones, pictures, frames, modes, frameHeight, lpr, scroll}) => {
-        if (special) return {ref, top: y, anchor, special, zones, pieces: [], across: 0, anim: -1, boxAt: -1, scroll: null};
+      // Each graphic's size across: its pieces at most OBJECT_BYTES across each.
+      const sized = placed.map(({ref, top: y, anchor, special, zones, pictures, frames, modes, frameHeight, lpr, scroll}) => {
+        const base = {ref, top: y, anchor, special: special || null, zones, anim: special ? -1 : animIndex(ref),
+          boxAt: special ? -1 : t.boxModeRefs.indexOf(ref), frames, modes, across: 0, scroll: scroll ? {...scroll, rows: frameHeight, lpr} : null};
+        if (special) return {base: {...base, scroll: null}};
         let minX = SCREEN_WIDTH;
         let maxX = -1;
         pictures.forEach((picture) => picture.forEach((line) => line.forEach((token, x) => {
@@ -777,14 +769,10 @@ export default (Blockly, B) => {
             maxX = Math.max(maxX, x);
           }
         })));
-        const result = {ref, top: y, anchor, anim: animIndex(ref), boxAt: t.boxModeRefs.indexOf(ref), frames, modes, pieces: [], across: 0,
-          scroll: scroll ? {...scroll, rows: frameHeight, lpr} : null};
-        if (maxX < 0) return result;
+        if (maxX < 0) return {base};
         minX -= minX % 2;
         const totalBytes = Math.ceil((maxX + 1 - minX) / 2);
         const across = Math.ceil(totalBytes / OBJECT_BYTES);
-        result.across = across;
-        const pieceBytes = Math.ceil(totalBytes / across);
         let height = pictures[0].length;
         if (scroll) {
           if (pictures.length * across * scroll.slices > 256) {
@@ -796,35 +784,202 @@ export default (Blockly, B) => {
             'the lines past it are left out.');
           height = Math.max(0, screenHeight - y);
         }
-        const zonesDown = Math.ceil(height / zone);
-        const perPiece = Math.max(1, Math.floor(BLOCK_BYTES / pieceBytes));
-        for (let a = 0; a < across; a++) {
+        return {base: {...base, across}, pictures, minX, totalBytes, pieceBytes: Math.ceil(totalBytes / across), height};
+      });
+      // A graphic's pieces: down, as many zones as fit in a graphics block (and on the screen), or a zone each (oneZone: the pages in
+      // banks, whose blocks the pieces then fill tighter), each one a zone of the screen (shift: the lines over the graphic in its first
+      // zone), so the display reads no line past a piece: the first block of a bank is at $8000, and what is under it is no DMA hole
+      // (the program's bank 1 at 144k, 272k and 528k). A scrolling graphic's slices go anywhere down: they go in a later block (spans).
+      // A piece's items are its pictures, a frame and mode each ({key, pixels, width, height, bytes, spans}), named when they are placed
+      // (see below).
+      const cut = (oneZone) => sized.map(({base, pictures, minX, totalBytes, pieceBytes, height}) => {
+        const result = {...base, pieces: []};
+        if (!pictures) return result;
+        const shift = oneZone && !base.scroll ? base.top % zone : 0;
+        const zonesDown = Math.ceil((height + shift) / zone);
+        const perPiece = oneZone ? 1 : Math.max(1, Math.floor(BLOCK_BYTES / pieceBytes));
+        for (let a = 0; a < base.across; a++) {
           const startX = minX + a * pieceBytes * 2;
           const bytes = Math.min(pieceBytes, totalBytes - a * pieceBytes);
           for (let first = 0; first < zonesDown; first += perPiece) {
             const slices = Math.min(perPiece, zonesDown - first);
             const lineCount = slices * zone;
-            const names = pictures.map((picture) => {
+            const items = pictures.map((picture) => {
               const pixels = [];
               for (let row = 0; row < lineCount; row++) {
-                const at = first * zone + row;
-                const line = at < height ? picture[at] : null;
+                const at = first * zone + row - shift;
+                const line = at >= 0 && at < height ? picture[at] : null;
                 for (let x = 0; x < bytes * 2; x++) {
                   const token = line ? line[startX + x] : null;
                   pixels.push(token ? slotOf.get(token) + 1 : 0);
                 }
               }
-              return named(pixels, bytes * 2, lineCount, bytes * slices, ref);
+              return {key: `${bytes * 2}x${lineCount}:${pixels.join(',')}`, pixels, width: bytes * 2, height: lineCount, bytes: bytes * slices,
+                ref: base.ref, spans: !!(oneZone && base.scroll)};
             });
-            result.pieces.push({a, first, x: startX, y: y + first * zone, bytes, slices, names});
+            result.pieces.push({a, first, x: startX, y: base.top - shift + first * zone, bytes, slices, items});
           }
         }
         return result;
       });
-      return {page, writes, cards, color: Number(page.backgroundColor) || 0};
+      return {page, writes, cut, color: Number(page.backgroundColor) || 0};
     });
-    this.titleGraphicsMade = {lines, files, pages, group};
+    // Where the pictures go. As they come, in blocks after the sprites' (a picture the same as one before is that one): the last bank
+    // has room for perBank blocks, and bank 1 for what is left of 8K after the program. When they do not fit there with the other
+    // graphics (otherGraphicBlocks, see generators/b7800.js), a bankswitched size puts the pages in separate banks from bank 2 (see
+    // placeInBanks), and _ttshow switches the page's bank in while the page is shown.
+    const perBank = Math.floor(16384 / (zone * 512));
+    const spill = Math.floor(8192 / (zone * 512));
+    const others = this.otherGraphicBlocks || 0;
+    const romSize = this.options.romSize;
+    const lastBank = lastBank7800(romSize);
+    const inOrder = pages.map(({cut}) => cut(false));
+    let blocksInOrder = 0;
+    let used = BLOCK_BYTES;
+    const seen = new Set();
+    inOrder.forEach((cards) => cards.forEach(({pieces}) => pieces.forEach(({items}) => items.forEach(({key, bytes}) => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (used + bytes > BLOCK_BYTES) {
+        blocksInOrder++;
+        used = 0;
+      }
+      used += bytes;
+    }))));
+    const banked = blocksInOrder > 0 && others + blocksInOrder > perBank + spill;
+    if (!banked || !lastBank) {
+      if (banked && (others + blocksInOrder) * zone * 512 > parseInt(romSize, 10) * 1024) {
+        throw new Error(`The title screen's graphics take ${blocksInOrder} graphics blocks of ${zone / 2}K and the game's ${others}: ` +
+          `${(blocksInOrder + others) * zone / 2}K with the gaps between the blocks, more than the ${romSize} ROM size has, which does not ` +
+          `switch banks (sizes up to 48k keep every graphic in place). ${this.titleBankAdvice(this.titlePlaceInBanks(pages.map(({cut}) => cut(true)), perBank).banks.length)}`);
+      }
+      const lines = ['newblock'];
+      const byContent = new Map();
+      let blockUsed = 0;
+      const pagesMade = pages.map(({page, writes, color}, p) => ({page, writes, color, bank: null, split: -1, cards: inOrder[p].map((card) => ({
+        ...card, pieces: card.pieces.map((piece) => ({...piece, names: piece.items.map((item) => {
+          if (byContent.has(item.key)) return byContent.get(item.key);
+          if (blockUsed + item.bytes > BLOCK_BYTES) {
+            lines.push('newblock');
+            blockUsed = 0;
+          }
+          blockUsed += item.bytes;
+          const name = nameOf(item);
+          lines.push(`incgraphic gfx/${name}.png 160B ${INCGRAPHIC_160B}`);
+          byContent.set(item.key, name);
+          return name;
+        })})),
+      }))}));
+      this.titleGraphicsMade = {lines, banks: [], files, pages: pagesMade, group, banked: false};
+      return this.titleGraphicsMade;
+    }
+    const cutPages = pages.map(({cut}) => cut(true));
+    const {banks, pageBanks} = this.titlePlaceInBanks(cutPages, perBank);
+    if (banks.length > lastBank - 2) {
+      throw new Error(`The title screen's pages take ${banks.length} banks of 16K, and the ${romSize} ROM size has ${lastBank - 2} for ` +
+        `them. ${this.titleBankAdvice(banks.length)}`);
+    }
+    // (The names, bank by bank: a picture in a bank is named once there.)
+    const bankLines = [];
+    const names = banks.map((bank, b) => {
+      const named = new Map();
+      bankLines.push('', `bank ${b + 2}`);
+      bank.blocks.filter((block) => block.items.length).forEach((block, k) => {
+        if (k) bankLines.push('newblock');
+        block.items.forEach((item) => {
+          const name = nameOf(item);
+          named.set(item.key, name);
+          bankLines.push(`incgraphic gfx/${name}.png 160B ${INCGRAPHIC_160B}`);
+        });
+      });
+      return named;
+    });
+    // (The bank a page is in, or the one each picture of its split graphic is in; the other graphics are in each of them at the same
+    // place, named in the first.)
+    const pagesMade = pages.map(({page, writes, color}, p) => {
+      const {first, split, byPicture} = pageBanks[p];
+      return {page, writes, color, bank: first + 2, split, bankByPicture: byPicture.map((b) => b + 2), cards: cutPages[p].map((card, c) => ({
+        ...card, pieces: card.pieces.map((piece) => ({...piece, names: piece.items.map((item, i) =>
+          names[c === split ? byPicture[i] : first].get(item.key))})),
+      }))};
+    });
+    this.titleGraphicsMade = {lines: [], banks: bankLines, files, pages: pagesMade, group, banked: true};
     return this.titleGraphicsMade;
+  };
+
+  // The pages' pictures in banks of perBank blocks: a page in a separate bank, or, when a graphic of it has frames or picture
+  // background modes, that graphic's pictures (the split graphic: the one of the most bytes) in as many banks as they need, a picture's
+  // items together, and the page's other graphics in each of those banks, first (so at the same place in each); a page that fits a
+  // bank another page left room in goes there. A bank: {blocks: [{used, items}], keys}; pageBanks: [{first (a bank's index), split (the
+  // split graphic's index on the page, -1 none), byPicture (the bank of each of its pictures)}].
+  B.titlePlaceInBanks = function(cutPages, perBank) {
+    const banks = [];
+    const newBank = () => {
+      const bank = {blocks: Array.from({length: perBank}, () => ({used: 0, items: []})), keys: new Set()};
+      banks.push(bank);
+      return bank;
+    };
+    // (All the items in the bank, or none: whether they went in.)
+    const put = (bank, items) => {
+      const used = bank.blocks.map((block) => block.used);
+      const added = new Map();
+      for (const item of items) {
+        if (bank.keys.has(item.key) || added.has(item.key)) continue;
+        const at = used.findIndex((bytes, k) => bytes + item.bytes <= BLOCK_BYTES && !(item.spans && k === 0));
+        if (at === -1) return false;
+        used[at] += item.bytes;
+        added.set(item.key, {at, item});
+      }
+      added.forEach(({at, item}, key) => {
+        bank.blocks[at].used += item.bytes;
+        bank.blocks[at].items.push(item);
+        bank.keys.add(key);
+      });
+      return true;
+    };
+    const tooBig = (page) => new Error(`Title screen page "${page.page.name}": its graphics do not fit a bank of 16K on the Atari 7800; ` +
+      'make them smaller or take some out.');
+    const pageBanks = cutPages.map((cards, p) => {
+      const itemsOf = (list, picture = null) => list.flatMap(({pieces}) => pieces.flatMap(({items}) => (picture === null ? items : [items[picture]])));
+      const indexed = cards.map((card, c) => c).filter((c) => (cards[c].anim !== -1 || cards[c].boxAt !== -1) && cards[c].pieces.length);
+      const bytesOf = (c) => itemsOf([cards[c]]).reduce((sum, item) => sum + item.bytes, 0);
+      const split = indexed.length ? indexed.reduce((best, c) => (bytesOf(c) > bytesOf(best) ? c : best)) : -1;
+      const shared = itemsOf(cards.filter((card, c) => c !== split));
+      const page = {page: this.title.pages[p]};
+      if (split === -1) {
+        let at = banks.findIndex((bank) => put(bank, shared));
+        if (at === -1) {
+          if (!put(newBank(), shared)) throw tooBig(page);
+          at = banks.length - 1;
+        }
+        return {first: at, split, byPicture: []};
+      }
+      // (The whole page in a bank another left room in, when it fits.)
+      const pictures = cards[split].pieces[0].items.length;
+      const whole = banks.findIndex((candidate) => put(candidate, [...shared, ...itemsOf([cards[split]])]));
+      if (whole !== -1) return {first: whole, split, byPicture: Array(pictures).fill(whole)};
+      let bank = newBank();
+      const first = banks.length - 1;
+      if (!put(bank, shared)) throw tooBig(page);
+      const byPicture = cards[split].pieces[0].items.map((item, i) => {
+        const group = itemsOf([cards[split]], i);
+        if (!put(bank, group)) {
+          bank = newBank();
+          if (!put(bank, shared) || !put(bank, group)) throw tooBig(page);
+        }
+        return banks.indexOf(bank);
+      });
+      return {first, split, byPicture};
+    });
+    return {banks, pageBanks};
+  };
+
+  // Which ROM size to choose for title pages that take that many separate banks (banks; the first and the last bank are the program's and the
+  // graphics' that are always there).
+  B.titleBankAdvice = function(banks) {
+    const size = ['128k', '256k', '512k'].find((candidate) => lastBank7800(candidate) - 2 >= banks);
+    return size ? `Choose ${size} or larger in the Atari 7800 Options: there the title screen's pages go in separate banks (${banks} banks ` +
+      'of 16K).' : `The pages would take ${banks} banks of 16K, more than the largest size has: make the title screen's graphics smaller.`;
   };
 
   // The loop of Title screen update when a Draw title screen block draws there (as on the 2600): every frame the frame's work, the
@@ -970,14 +1125,15 @@ export default (Blockly, B) => {
       return animation ? [animation.palette, ...animation.framePalettes.filter((palette) => palette !== 255)] : [];
     });
   };
-  // The game's colors of palettes, as [register, source] (as _ttrest puts them back: _palcol's or the project's, the score's and the
-  // text's colors when a block keeps them).
+  // The game's colors of palettes, as [register, source] (as _ttrest puts them back: _palcol's or the project's, or the byte a color a
+  // background sets is kept in, the score's and the text's colors when a block keeps them).
   B.titleGameColorWrites = function(palettes) {
     if (!palettes.length) return [];
     const palcol = this.colorFxUsed ? this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24) : null;
     const projectPalettes = palettes7800Of(this.config);
+    // (A color a background's card sets is kept in RAM: b7800/background.js bgPaletteRam.)
     const writes = palettes.flatMap((palette) => [0, 1, 2].map((c) => [`P${palette}C${c + 1}`,
-      palcol ? `${palcol}+${palette * 3 + c}` : `#${hex((projectPalettes[palette] || [])[c] || 0)}`]));
+      palcol ? `${palcol}+${palette * 3 + c}` : this.bgPaletteRam(palette, c) || `#${hex((projectPalettes[palette] || [])[c] || 0)}`]));
     const inPalettes = (register) => palettes.includes(Number((/^P(\d)C/.exec(register || '') || [])[1]));
     if (this.scoreColorUsed && inPalettes(this.scoreData().register)) writes.push([this.scoreData().register, this.devVar('_scorecol')]);
     const textRegister = this.textColorUsed ? this.characterPaint(this.config.textPalette7800).register : null;
@@ -1059,9 +1215,22 @@ export default (Blockly, B) => {
     const tables = [];
     const asmLines = [];
     // (Each page: its colors and background, then its graphics, each piece a plotsprite and one more for each zone it goes down.)
-    graphics.pages.forEach(({page, writes, cards, color}, p) => {
+    // (A page in a separate bank: the bank _ttshow switches in, the split graphic's picture's from its table; see titleGraphics. While
+    // it is in, bank 1 is not, except where the first bank is always there (144k, 272k and 528k): a Text card's message, read from
+    // bank 1, is left out.)
+    const romAt4k = /^(144|272|528)k/.test(this.options.romSize);
+    const bankValue = (bank) => bank - (romAt4k ? 2 : 1);
+    graphics.pages.forEach(({page, writes, cards, color, bank, split, bankByPicture}, p) => {
       const lines = [];
       writes.forEach(([register, source]) => lines.push(`lda ${source}`, `sta ${register}`));
+      if (graphics.banked) lines.push(`lda #${bankValue(bank)}`, `sta ${v('_ttbnk')}`);
+      // (The game's graphics past the last bank's room are in bank 1, which is not in while the page shows.)
+      if (graphics.banked && !romAt4k && (this.otherGraphicBlocks || 0) > Math.floor(16384 / (this.options.zoneHeight * 512)) &&
+          cards.some((card) => card.special && card.special.kind !== 'text')) {
+        this.warnings.push(`Title screen page "${page.name}": its score or player card may show the wrong graphics on the Atari 7800 at the ` +
+          `${this.options.romSize} ROM size: the game's graphics take more than the last bank, and the rest are in bank 1, which is not in ` +
+          'while the page shows (at 144k, 272k and 528k it is).');
+      }
       if (t.bgUsed) {
         const bg = /^(.*)\{(\d+)\}$/.exec(flag('bg'));
         lines.push(`lda ${bg[1]}`, `and #${1 << Number(bg[2])}`, `beq _ttbk${p}`, `lda ${v('_ttbg')}`, `jmp _ttbj${p}`, `@_ttbk${p}`,
@@ -1078,6 +1247,11 @@ export default (Blockly, B) => {
         const label = `_tt${p}c${c}`;
         lines.push(`@_ttq${p}c${c}`);
         this.romBytes.titleCode.push({ref: card.ref, start: `_ttq${p}c${c}`, end: c + 1 < cards.length ? `_ttq${p}c${c + 1}` : `_ttq${p}e`});
+        if (card.special && card.special.kind === 'text' && graphics.banked && !romAt4k) {
+          this.warnings.push(`Title screen page "${page.name}": its text card is left out on the Atari 7800 at the ${this.options.romSize} ` +
+            'ROM size, where the title screen\'s pages are in separate banks (at 144k, 272k and 528k it is shown).');
+          return;
+        }
         if (card.special) {
           lines.push(...this.titleSpecialLines(card, label, anchored ? next() : null, playerParts));
           return;
@@ -1096,6 +1270,10 @@ export default (Blockly, B) => {
           }
           if (card.boxAt !== -1) lines.push('txa', 'clc', `adc ${v(`_ttbx${card.boxAt}`)}`, 'tax');
           lines.push(`stx ${v('_ttix')}`);
+          if (graphics.banked && c === split) {
+            tables.push(`@${label}bk`, `.byte ${bankByPicture.map(bankValue).join(',')}`);
+            lines.push(`lda ${label}bk,x`, `sta ${v('_ttbnk')}`);
+          }
         }
         if (card.scroll) {
           lines.push(...this.titleScrollLines(card, label, tables, anchored ? next() : null));
@@ -1129,7 +1307,7 @@ export default (Blockly, B) => {
     const pagePick = t.multiPage ? graphics.pages.map(({page}, p) => `if ${pageVar()} = ${page.id} then gosub _ttp${p}`) : ['gosub _ttp0'];
     // (The status bands off while it is drawn, and on again in _ttrest: see b7800/bands.js.)
     routines.unshift('@_ttdraw', ...(game320 ? ['displaymode 160A'] : []), `${flag('pal')} = 1`, ...this.bandSwitchLines(false), 'clearscreen',
-        ...pagePick, 'drawscreen', 'return');
+        ...pagePick, ...(graphics.banked ? ['asm', 'jsr _ttshow', 'end'] : ['drawscreen']), 'return');
     // The game's colors back: the four palettes the title took (the colors of the sprite color blocks' _palcol when it is there, else the
     // project's), the score's and the text's colors when a block keeps them, and the background's (_ttgbk, or _palcol's 25th byte).
     // (And the score's zone back at the bottom, after a Score card.)
@@ -1163,9 +1341,17 @@ export default (Blockly, B) => {
     // (The title's code between _ttcode_s and _ttcode_e, which the build measures for the Title tab's total.)
     routines.unshift('@_ttcode_s');
     routines.push('@_ttcode_e');
-    const setup = [`${this.devVar('_ttgbk')} = $${this.emptyProject ? 'C4' : '00'}`,
+    const setup = [`${this.devVar('_ttgbk')} = ${this.startScreenColor}`,
       ...(this.titleScoreCard ? [`${v('_scorez')} = ${this.scoreData().zone}`] : []), ...this.titleStartLines()];
-    return {graphics: graphics.lines, files: graphics.files, subroutines: routines.join('\n'), tables: asmLines.join('\n'), setup};
+    // _ttshow (in the last bank, which is always there): the page's bank in for the frame (drawscreen returns near the start of the
+    // screen), then, where bank 1 is the program's, the screen's end waited for and bank 1 back in: the program's work of a frame (the
+    // title's blocks, the music) runs off the screen. The bank switched in as 7800basic's loadrombank does it.
+    const select = (source) => [`lda ${source}`, 'ifconst BANKRAM', 'sta currentbank', 'ora currentrambank', 'endif', 'ifconst MCPDEVCART',
+      'ora #$18', 'sta $3000', 'else', 'sta $8000', 'endif'];
+    const lastBankCode = graphics.banked ? ['asm', '@_ttshow', ...select(v('_ttbnk')), 'jsr drawscreen',
+      ...(romAt4k ? [] : ['jsr drawwait', ...select('#0')]), 'rts', 'end'] : [];
+    return {graphics: graphics.lines, banks: graphics.banks, files: graphics.files, subroutines: routines.join('\n'), tables: asmLines.join('\n'),
+      setup, lastBankCode, interruptsInLastBank: graphics.banked && !romAt4k};
   };
 };
 

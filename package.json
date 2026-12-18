@@ -19,6 +19,7 @@
     "install:7800basic": "node tools/7800basic/install.js",
     "build:samplefit": "node tools/samplefit/build.js",
     "build:palettes": "node tools/stellerator/palettes.js",
+    "build:palettes7800": "node tools/js7800/palettes.js",
     "electron:run": "electron .",
     "electron:start": "electron-forge start",
     "electron:package": "electron-forge package",

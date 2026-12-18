@@ -16,6 +16,17 @@ const squareEndpoint = (x0, y0, x1, y1) => {
   return {x: x0 + sx * size, y: y0 + sy * size};
 };
 
+// The outline of the box [xStart,yStart]-[xEnd,yEnd] (also the tile maps' Rectangle, components/TileMapCanvas.vue).
+export const rectangleOutline = (xStart, yStart, xEnd, yEnd, color) => {
+  const pixels = [];
+  for (let y = yStart; y <= yEnd; y++) {
+    for (let x = xStart; x <= xEnd; x++) {
+      if (x === xStart || x === xEnd || y === yStart || y === yEnd) pixels.push({x, y, color});
+    }
+  }
+  return pixels;
+};
+
 /**
  * A rectangle-outline tool matching @curtishughes/pixel-editor's Tool
  * interface (handlePointerDown/handlePointerMove/handlePointerUp - see its
@@ -62,15 +73,7 @@ export default class Rectangle {
     const xEnd = Math.max(this.startPosition.x, endPosition.x);
     const yEnd = Math.max(this.startPosition.y, endPosition.y);
 
-    const pixels = [];
-    for (let y = yStart; y <= yEnd; y++) {
-      for (let x = xStart; x <= xEnd; x++) {
-        if (x === xStart || x === xEnd || y === yStart || y === yEnd) {
-          pixels.push({x, y, color: this.color});
-        }
-      }
-    }
     editor.undo();
-    editor.set(pixels);
+    editor.set(rectangleOutline(xStart, yStart, xEnd, yEnd, this.color));
   }
 }

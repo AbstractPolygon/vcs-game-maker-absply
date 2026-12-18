@@ -277,6 +277,12 @@ export default (Blockly, B) => {
       // (0 to 2 steps + 1 from a random number, less the steps: -steps to steps.)
       lines.push(`${t.A} = rand & 15`, `@${again}`, `if ${t.A} >= ${2 * steps + 1} then ${t.A} = ${t.A} - ${2 * steps + 1} : goto ${again}`,
           `${angle} = ${angle} + ${t.A} * ${size} - ${steps * size}`, ...(count < 256 ? [`${angle} = ${angle} & ${count - 1}`] : []));
+      // Never straight up, down, left or right (a multiple of a quarter turn), as on the 2600: a heading like that can bounce between two
+      // walls for ever. It is turned a step either way instead.
+      const straightDone = B.newLabel('spread');
+      lines.push(`${t.A} = ${angle} & ${count / 4 - 1}`, `if ${t.A} then goto ${straightDone}`, `${angle} = ${angle} - ${size}`,
+          `${t.A} = rand & 1`, `if ${t.A} then ${angle} = ${angle} + ${2 * size}`, ...(count < 256 ? [`${angle} = ${angle} & ${count - 1}`] : []),
+          `@${straightDone}`);
       const half = block.getFieldValue('HEMISPHERE');
       const quarter = count / 4;
       const mirrorY = [`${angle} = ${count / 2} - ${angle}`, ...(count < 256 ? [`${angle} = ${angle} & ${count - 1}`] : [])];
@@ -296,6 +302,87 @@ export default (Blockly, B) => {
     }
     if (!lines.length && block.getFieldValue('MANUAL') !== 'TRUE') return [];
     return [...lines, `${t.A} = ${angle}`, ...fireVelocityLines(name, slot, mode, v(`_fspd${name}`))];
+  };
+  // What a Bounce block bounces off: 'playfield', or the sprite, that a collision test of an If (or a Collide block) the block is in names
+  // with the object (also inside an "and"), searched outward; null when there is none.
+  const bounceTargetOf = (block, name) => {
+    const otherOf = (test) => {
+      const [first, second] = [test.getFieldValue('VAR0'), test.getFieldValue('VAR1')];
+      const other = first === name ? second : second === name ? first : null;
+      return other === 'playfield' || /^(player\d+|missile[01]|ball)$/.test(other || '') ? other : null;
+    };
+    const inCondition = (condition) => {
+      if (!condition) return null;
+      if (condition.type === 'collision_get') return otherOf(condition);
+      if (condition.type === 'logic_operation' && condition.getFieldValue('OP') === 'AND') {
+        return inCondition(condition.getInputTargetBlock('A')) || inCondition(condition.getInputTargetBlock('B'));
+      }
+      return null;
+    };
+    for (let node = block; node;) {
+      let top = node;
+      while (top.getPreviousBlock() && top.getPreviousBlock().getNextBlock() === top) top = top.getPreviousBlock();
+      const parent = top.getParent();
+      if (!parent) return null;
+      const input = parent.getInputWithBlock(top);
+      const match = parent.type === 'controls_if' && input && /^DO(\d+)$/.exec(input.name);
+      const found = match ? inCondition(parent.getInputTargetBlock(`IF${match[1]}`)) :
+        parent.type === 'collision_when' && input && input.name === 'DO' ? otherOf(parent) : null;
+      if (found) return found;
+      node = parent;
+    }
+    return null;
+  };
+  // The first frame of a bounce: the object put back along x (then along y) by the most it moved; when it is then out of what it hit along
+  // one axis only, that axis is the one turned, else both (a corner). With nothing to test (no collision test round the block), x.
+  // The axes left as they were go in bits 4 and 5 of `stuck`, for the fourth frame; the way it was going when it hit in bits 6 (down) and
+  // 7 (right), for Find playfield pixel while the bounce goes on (see B.findOrderLines).
+  const firstBounceLines = (block, name, slot, stuck, target) => {
+    const t = temps();
+    const [save, axes] = [t.SL, t.SH];
+    const heading = motion().velocity.has(name) ? 'v' : 'g';
+    const [notRight, notDown] = [B.newLabel('bounce'), B.newLabel('bounce')];
+    const lines = ['asm', `ldx #${slot}`, `lda ${v(`_${heading}xh`)},x`, `bmi ${notRight}`, `ora ${v(`_${heading}xl`)},x`, `beq ${notRight}`,
+      `lda ${stuck}`, 'ora #128', `sta ${stuck}`, `@${notRight}`, `lda ${v(`_${heading}yh`)},x`, `bmi ${notDown}`, `ora ${v(`_${heading}yl`)},x`,
+      `beq ${notDown}`, `lda ${stuck}`, 'ora #64', `sta ${stuck}`, `@${notDown}`, 'end'];
+    if (!target) lines.push(`${axes} = 2`);
+    else {
+      motion().back = true;
+      if (target === 'playfield') B.useSolid();
+      else B.hitUsed = true;
+      const hitLines = target === 'playfield' ? ['asm', `ldx #${slot}`, 'lda #0', `sta ${v('_sbfeet')}`, 'jsr _sprsolid', 'end'] :
+        [`${v('_sprw')} = ${slot}`, `${v('_sprv')} = ${B.slotOfName(block, target)}`, 'gosub _sprhit'];
+      const hit = target === 'playfield' ? v('_sbhit') : B.flagBit('hit', 'result');
+      ['x', 'y'].forEach((axis, i) => lines.push('asm', `ldx #${slot}`, `lda ${v(`_spr${axis}`)},x`, `sta ${save}`, `jsr mvback${axis}`,
+          `sta ${v(`_spr${axis}`)},x`, 'end', ...hitLines, i ? `if ${hit} then ${axes} = ${axes} | 2` : `${axes} = 0`,
+          ...(i ? [] : [`if ${hit} then ${axes} = 1`]), `${at(`_spr${axis}`, slot)} = ${save}`));
+    }
+    const [onlyY, turned] = [B.newLabel('bounce'), B.newLabel('bounce')];
+    return [...lines, `if ${axes} = 1 then goto ${onlyY}`, ...turnLines(name, slot, 'x', 'flip'), `if ${axes} = 2 then goto ${turned}`,
+      `@${onlyY}`, ...turnLines(name, slot, 'y', 'flip'), `@${turned}`,
+      // (Turned x only: y is left (bit 5); y only: x (bit 4); both: neither.)
+      `if ${axes} = 1 then ${stuck} = ${stuck} | 16`, `if ${axes} = 2 then ${stuck} = ${stuck} | 32`];
+  };
+  // Find playfield pixel's lines for a direction that is an object's Fire angle (null for any other): the order the cells are looked at in
+  // (_pforder's, see b7800/solid.js) from the angle in 8 directions, or, while a bounce of the object goes on (one ran this frame), from the
+  // way it was going when it hit (the angle points away from what it hit by then), as on the 2600.
+  B.findOrderLines = function(dirBlock, order) {
+    if (!dirBlock || dirBlock.type !== 'sprite_fire_angle_get' || !dirBlock.isEnabled()) return null;
+    const name = nameOfValue(dirBlock.getFieldValue('MISSILE'));
+    if (!/^(player\d+|missile[01]|ball)$/.test(name)) return null;
+    const count = MODE_COUNT[fireModeOf(name)];
+    const angle = v(`_fang${name}`);
+    // (The nearest of 8 directions.)
+    const lines = count === 8 ? [`${order} = ${angle} & 7`] : [`${order} = ${angle} + ${count / 16}`, `${order} = ${order} / ${count / 8}`,
+      `${order} = ${order} & 7`];
+    lines.push(`${order} = _pforder[${order}]`);
+    const bounced = B.workspace.getAllBlocks(false).some((other) => other.type === 'object_bounce' && other.isEnabled() &&
+      other.getFieldValue('EDGES') !== 'TRUE' && nameOfValue(other.getFieldValue('OBJECT')) === name);
+    if (bounced) {
+      const done = B.newLabel('pforder');
+      lines.push(`if ${v(`_bnf${name}`)} <> ${v('_frame')} then goto ${done}`, `${order} = ${v(`_bnc${name}`)} / 64`, `@${done}`);
+    }
+    return lines;
   };
   forBlock['object_bounce'] = function(block) {
     const name = nameOf(block, 'OBJECT');
@@ -337,25 +424,35 @@ export default (Blockly, B) => {
         lines.push(`if !${turned} then goto ${end}`, `if !${bit(`fired_${name}`)} then goto ${end}`, ...spreadLines(block, name, slot));
       }
     } else {
-      // Stuck in what it hit: the first frame it bounces as off a wall at its side (x turned), the next frame as off a floor or a
-      // ceiling (x turned back, y turned), the one after as off a corner (both turned); a frame without a bounce starts again.
+      // Stuck in what it hit, as on the 2600 (its stages): the first frame it turns along the axis that took it in, the second and third
+      // wait for it to come out, the fourth turns it right round from the way it was going when it hit; a frame without a bounce starts
+      // again. _bnc: the frames (bits 0 to 2) and the axes the first frame left as they were (bit 4 x, bit 5 y).
       const last = v(`_bnf${name}`);
       const stuck = v(`_bnc${name}`);
-      const [second, third, turnedDone] = ['bounce', 'bounce', 'bounce'].map((kind) => B.newLabel(kind));
-      lines.push(`${t.A} = ${last} + 1`, `if ${t.A} <> ${v('_frame')} then ${stuck} = 0`, `${last} = ${v('_frame')}`,
-          `if ${stuck} >= 3 then goto ${turnedDone}`, `${stuck} = ${stuck} + 1`,
-          `if ${stuck} = 2 then goto ${second}`, `if ${stuck} = 3 then goto ${third}`,
-          ...turnLines(name, slot, 'x', 'flip'), `goto ${turnedDone}`,
-          `@${second}`, ...turnLines(name, slot, 'x', 'flip'), ...turnLines(name, slot, 'y', 'flip'), `goto ${turnedDone}`,
-          `@${third}`, ...turnLines(name, slot, 'x', 'flip'),
-          `@${turnedDone}`);
+      // (A subroutine for the object and what it bounces off, made once: the Bounce blocks of the object call it.)
+      const target = bounceTargetOf(block, name);
+      const routine = `_bounce${name}_${target || 'none'}`;
+      if (!B.subroutines.has(routine)) {
+        const [first, fourth, fourthX] = ['bounce', 'bounce', 'bounce'].map((kind) => B.newLabel(kind));
+        B.subroutines.set(routine, [`${t.A} = ${last} + 1`, `if ${t.A} <> ${v('_frame')} then ${stuck} = 0`, `${last} = ${v('_frame')}`,
+          `${t.A} = ${stuck} & 7`, `if ${t.A} >= 4 then return`, `${stuck} = ${stuck} + 1`,
+          `if ${t.A} = 3 then goto ${fourth}`, `if !${t.A} then goto ${first}`, 'return',
+          `@${first}`, ...firstBounceLines(block, name, slot, stuck, target), 'return',
+          `@${fourth}`, `${t.A} = ${stuck} & 48`, `if ${t.A} = 16 then goto ${fourthX}`, `if ${t.A} <> 32 then return`,
+          ...turnLines(name, slot, 'y', 'flip'), 'return',
+          `@${fourthX}`, ...turnLines(name, slot, 'x', 'flip')].join('\n'));
+      }
+      lines.push(`gosub ${routine}`);
       if (fired) {
         const spread = spreadLines(block, name, slot);
         if (spread.length) {
           const manual = block.getFieldValue('MANUAL') === 'TRUE' ?
             [`${v(`_fang${name}`)} = ${value(block, 'ANGLE', B.ORDER_ASSIGNMENT) || '0'}`,
               ...(MODE_COUNT[fireModeOf(name)] < 256 ? [`${v(`_fang${name}`)} = ${v(`_fang${name}`)} & ${MODE_COUNT[fireModeOf(name)] - 1}`] : [])] : [];
-          lines.push(`if !${bit(`fired_${name}`)} then goto ${end}`, ...manual, ...spread);
+          // (A new angle is set on every frame of the bounce, as on the 2600: the fourth would turn it round. A spread alone turns it on
+          // the first frame only.)
+          const firstOnly = manual.length ? [] : [`${t.A} = ${stuck} & 7`, `if ${t.A} <> 1 then goto ${end}`];
+          lines.push(`if !${bit(`fired_${name}`)} then goto ${end}`, ...firstOnly, ...manual, ...spread);
         }
       }
     }
@@ -524,6 +621,20 @@ export default (Blockly, B) => {
             'lda #1', `sta ${t.B}`, ...(kind === 'g' ? ['jsr mvkeep' + axis] : []), `@${n}d`, 'rts');
       });
     }));
+    if (m.back) {
+      // mvbackx, mvbacky: where sprite X was before its last move along the axis, at most (its velocity and its gravity's, a part of a
+      // pixel counted as a whole one), in A.
+      ['x', 'y'].forEach((axis) => {
+        const n = `mvback${axis}`;
+        const parts = [...(m.velocity.size ? ['v'] : []), ...(m.gravity.size ? ['g'] : [])];
+        asmLines.push(`@${n}`, ...(parts.length ? [] : ['lda #0', `sta ${t.DL}`, `sta ${t.DH}`]),
+            ...parts.flatMap((kind, i) => (i ? ['clc', `lda ${t.DL}`, `adc ${v(`_${kind}${axis}l`)},x`, `sta ${t.DL}`, `lda ${t.DH}`,
+              `adc ${v(`_${kind}${axis}h`)},x`, `sta ${t.DH}`] : [`lda ${v(`_${kind}${axis}l`)},x`, `sta ${t.DL}`, `lda ${v(`_${kind}${axis}h`)},x`,
+                `sta ${t.DH}`])),
+            // (Going the other way, or a whole number of pixels: back by the whole part; else by one more.)
+            'sec', `lda ${t.DH}`, `bmi ${n}1`, `lda ${t.DL}`, `beq ${n}1`, 'clc', `@${n}1`, `lda ${v(`_spr${axis}`)},x`, `sbc ${t.DH}`, 'rts');
+      });
+    }
     if (m.turns.size && m.gravity.size) {
       ['x', 'y'].forEach((axis) => {
         const [lo, hi] = [v(`_g${axis}l`), v(`_g${axis}h`)];

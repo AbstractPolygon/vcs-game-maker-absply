@@ -2,7 +2,10 @@
   <!-- A 7800 background map: its tiles drawn in a grid (see utils/tiles-7800.js). Click or drag paints the brush given (a tile, or a
        block of tiles; tile 0 erases); a drag places it side by side from where it started. A right click (or Alt+click) picks the tile
        under the pointer, a right drag (or Alt+drag) the block of tiles it covers. The cells under the pointer show what a click puts
-       there, boxed (as the 2600 Playfield tab's Stamp shows its tile), on a canvas over the map. -->
+       there, boxed (as the 2600 Playfield tab's Stamp shows its tile), on a canvas over the map. With the toolbar's Fill, a click fills
+       the cells joined to the one clicked that have its tile; with the Line, Rectangle or Oval a drag draws the shape in tiles, shown as
+       it is dragged (Shift: 45 degree lines, squares, circles). They repeat the brush from the cell they start on (utils/tile-shapes.js).
+       The selection tools select cells (tinted), and the Move tool drags the tiles of the selected cells. -->
   <div class="tile-map-canvas-wrap" :style="{width: `${map.width * cellWidth}px`}">
     <canvas
       ref="canvas"
@@ -25,6 +28,8 @@
 
 <script>
 import {defineComponent, onBeforeUnmount, onMounted, ref, watch} from '@vue/composition-api';
+import {useShiftKey} from '../hooks/shift-key';
+import {TILE_SELECTION_TOOLS, TILE_SHAPE_TOOLS, TileSelection, tileFillCells, tileShapeCells} from '../utils/tile-shapes';
 
 export default defineComponent({
   name: 'TileMapCanvas',
@@ -42,11 +47,16 @@ export default defineComponent({
     screenWidth: {type: Number, default: 0},
     screenHeight: {type: Number, default: 0},
     showGrid: {type: Boolean, default: true},
+    // The color behind the tiles (the screen's background color).
+    background: {type: String, default: '#000'},
     // Rows drawn with other pictures (the status bands' palettes): [{from, to (rows, both in), tileColors}].
     rowColors: {type: Array, default: () => []},
+    // The toolbar's tool: the Pencil and Eraser paint the brush (paint), the Fill, Line, Rectangle and Oval put tiles in cells (cells).
+    tool: {type: String, default: 'pencil'},
   },
-  // paint: the cell the brush's top left corner goes on; pick: {x, y, width, height}, the cells a right click or drag covered.
-  emits: ['paint', 'pick', 'stroke-end'],
+  // paint: the cell the brush's top left corner goes on; cells: [{x, y, id}], the cells a Fill or a shape puts a tile in, one change;
+  // pick: {x, y, width, height}, the cells a right click or drag covered.
+  emits: ['paint', 'cells', 'pick', 'stroke-end'],
   setup(props, {emit}) {
     const canvas = ref(null);
     const overlay = ref(null);
@@ -56,6 +66,15 @@ export default defineComponent({
     let picking = null;
     // The cell under the pointer, or null.
     let hover = null;
+    // A Line, Rectangle or Oval being dragged: the cell it started on and the one under the pointer.
+    let shaping = null;
+    const shiftHeld = useShiftKey();
+    const shapeCells = () => tileShapeCells(props.tool, props.map, props.brush, shaping.start, shaping.end, shiftHeld.value);
+    // (The pointer shows the whole brush only where a click puts it all: the Pencil and Eraser.)
+    const placesBrush = () => !TILE_SHAPE_TOOLS.includes(props.tool) && props.tool !== 'fill';
+    // The selection tools' cells and the Move's drag (selecting: a press of one of them is going on).
+    const selection = new TileSelection(() => drawHover());
+    let selecting = false;
 
     // The pictures the tiles of a row are drawn with.
     const colorsOfRow = (y) => (props.rowColors.find((band) => y >= band.from && y <= band.to) || {tileColors: props.tileColors}).tileColors;
@@ -76,7 +95,7 @@ export default defineComponent({
       if (!el) return;
       const ctx = el.getContext('2d');
       const {width, height, cells} = props.map;
-      ctx.fillStyle = '#000';
+      ctx.fillStyle = props.background;
       ctx.fillRect(0, 0, el.width, el.height);
       for (let y = 0; y < height; y++) {
         const colors = colorsOfRow(y);
@@ -142,12 +161,50 @@ export default defineComponent({
         drawBox(ctx, x * props.cellWidth, y * props.cellHeight, width * props.cellWidth, height * props.cellHeight);
         return;
       }
+      // (The selected cells tinted, the polygon's points, and a Move's tiles at their new places over their emptied cells.)
+      const cw = props.cellWidth;
+      const ch = props.cellHeight;
+      const preview = selection.movePreview();
+      if (preview) {
+        ctx.fillStyle = props.background;
+        preview.from.forEach(({x, y}) => ctx.fillRect(x * cw, y * ch, cw, ch));
+        preview.to.forEach(({x, y, id}) => {
+          ctx.fillStyle = props.background;
+          ctx.fillRect(x * cw, y * ch, cw, ch);
+          drawPicture(ctx, colorsOfRow(y)[id], x * cw, y * ch);
+        });
+      }
+      if (selection.selection && !preview) {
+        ctx.fillStyle = 'rgba(33, 150, 243, 0.35)';
+        selection.selection.forEach((key) => {
+          const [x, y] = key.split(',').map(Number);
+          ctx.fillRect(x * cw, y * ch, cw, ch);
+        });
+      }
+      if (selection.polygon) {
+        ctx.fillStyle = 'rgba(33, 150, 243, 0.9)';
+        selection.polygon.forEach(({x, y}) => ctx.fillRect(x * cw + cw / 3, y * ch + ch / 3, cw / 3, ch / 3));
+      }
+      if (selecting || preview) return;
+      if (shaping) {
+        shapeCells().forEach(({x, y, id}) => {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+          ctx.fillRect(x * props.cellWidth, y * props.cellHeight, props.cellWidth, props.cellHeight);
+          drawPicture(ctx, colorsOfRow(y)[id], x * props.cellWidth, y * props.cellHeight);
+        });
+        return;
+      }
       if (!hover) return;
       const at = snapped(hover);
       const {map, brush} = props;
-      const width = Math.min(brush.width, map.width - at.x);
-      const height = Math.min(brush.height, map.height - at.y);
+      const width = placesBrush() ? Math.min(brush.width, map.width - at.x) : 1;
+      const height = placesBrush() ? Math.min(brush.height, map.height - at.y) : 1;
       if (width <= 0 || height <= 0) return;
+      // (The selection tools put nothing: the cell boxed only.)
+      if (TILE_SELECTION_TOOLS.includes(props.tool)) {
+        drawBox(ctx, at.x * props.cellWidth, at.y * props.cellHeight, props.cellWidth, props.cellHeight);
+        return;
+      }
       for (let by = 0; by < height; by++) {
         for (let bx = 0; bx < width; bx++) {
           const left = (at.x + bx) * props.cellWidth;
@@ -181,6 +238,22 @@ export default defineComponent({
         return;
       }
       if (event.button !== 0) return;
+      if (TILE_SELECTION_TOOLS.includes(props.tool)) {
+        selecting = selection.down(props.tool, cell, props.map, 0);
+        drawHover();
+        return;
+      }
+      if (props.tool === 'fill') {
+        const cells = tileFillCells(props.map, props.brush, cell);
+        if (cells.length) emit('cells', cells);
+        emit('stroke-end');
+        return;
+      }
+      if (TILE_SHAPE_TOOLS.includes(props.tool)) {
+        shaping = {start: cell, end: cell};
+        drawHover();
+        return;
+      }
       painting = {start: cell, last: cell};
       emit('paint', cell);
       drawHover();
@@ -190,6 +263,18 @@ export default defineComponent({
       if (picking) {
         if (cell && (cell.x !== picking.end.x || cell.y !== picking.end.y)) {
           picking.end = cell;
+          drawHover();
+        }
+        return;
+      }
+      if (selecting) {
+        setHover(cell);
+        if (cell) selection.move(cell);
+        return;
+      }
+      if (shaping) {
+        if (cell && (cell.x !== shaping.end.x || cell.y !== shaping.end.y)) {
+          shaping.end = cell;
           drawHover();
         }
         return;
@@ -204,13 +289,30 @@ export default defineComponent({
     };
     const handleLeave = () => {
       setHover(null);
-      if (!picking) handleUp();
+      if (!picking && !shaping && !selecting) handleUp();
     };
     const handleUp = () => {
       if (picking) {
         const region = pickRegion();
         picking = null;
         emit('pick', region);
+        drawHover();
+        return;
+      }
+      if (selecting) {
+        selecting = false;
+        const cells = selection.up();
+        if (cells) {
+          emit('cells', cells);
+          emit('stroke-end');
+        }
+        return;
+      }
+      if (shaping) {
+        const cells = shapeCells().filter(({x, y, id}) => ((props.map.cells[y] || [])[x] || 0) !== id);
+        shaping = null;
+        if (cells.length) emit('cells', cells);
+        emit('stroke-end');
         drawHover();
         return;
       }
@@ -226,9 +328,18 @@ export default defineComponent({
     });
     onBeforeUnmount(() => window.removeEventListener('mouseup', handleUp));
     watch(() => [props.map, props.tileColors, props.rowColors, props.cellWidth, props.cellHeight, props.showGrid, props.screenWidth,
-      props.screenHeight], () => setTimeout(draw, 0), {deep: true});
+      props.screenHeight, props.background], () => setTimeout(draw, 0), {deep: true});
     // (A new brush, or new pictures or sizes: the cells under the pointer show it.)
-    watch(() => [props.brush, props.tileColors, props.rowColors, props.cellWidth, props.cellHeight], () => setTimeout(drawHover, 0));
+    watch(() => [props.brush, props.tileColors, props.rowColors, props.cellWidth, props.cellHeight, props.tool], () => setTimeout(drawHover, 0));
+    // (Shift pressed or let go during a drag: the shape changes at once.)
+    watch(shiftHeld, () => {
+      if (shaping) drawHover();
+    });
+    // (Another tool than the selection tools takes the selection away; so does a map of another size.)
+    watch(() => props.tool, (tool) => {
+      if (!TILE_SELECTION_TOOLS.includes(tool) && (selection.selection || selection.polygon)) selection.clear();
+    });
+    watch(() => [props.map.width, props.map.height], () => selection.clear());
 
     return {canvas, overlay, handleDown, handleMove, handleUp, handleLeave, draw};
   },

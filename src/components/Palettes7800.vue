@@ -2,8 +2,10 @@
   <!-- The 8 palettes of an Atari 7800 project (3 colors each, P0C1 to P7C3), in the toolbar of the Sprites and Playfield tabs. A click
        on a card picks that palette (the tab gives it to what is selected); a click on a color changes the color for the whole project
        (undone with the toolbar's Undo). With a status band on (Options tab), a row of the band's 8 palettes under them: what is drawn in
-       palette 2 shows the band's palette 2 there (the selected background's, when its card sets the band). The section folds away like
-       the Quick colors of a 2600 project (components/QuickColorPalette.vue). -->
+       palette 2 shows the band's palette 2 there. On the Playfield tab, the Screen color too. The section folds away like the Quick colors of
+       a 2600 project (components/QuickColorPalette.vue).
+       With a background selected (the Playfield tab, asked 2026-12-17): its colors, each the background's or the project's, changed for it
+       alone, the bands its card sets and its Screen color, and beside the label how many colors it sets. -->
   <div class="palettes-7800-root" :class="{'palettes-7800-collapsed': collapsed}">
     <div class="palettes-7800-label-row">
       <v-btn
@@ -16,11 +18,23 @@
         <v-icon small>{{ collapsed ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
       </v-btn>
       <div class="palettes-7800-section-label">Palettes</div>
+      <!-- (With a background selected: whose colors these are, and how many it sets over the project's, seen when folded too.) -->
+      <div v-if="background" class="palettes-7800-set-count"
+        :title="`The colors of background ${background.id}: it sets ${setCount} color${setCount === 1 ? '' : 's'} of its palettes and screen; the others are the project's (select no background to change those)`">
+        background {{ background.id }}{{ setCount ? `, ${setCount} set` : '' }}
+      </div>
     </div>
     <template v-if="!collapsed">
       <div v-for="row in rows" :key="row.key" class="palettes-7800-row">
-        <div v-if="row.label" class="palettes-7800-band-label" :title="row.title">{{ row.label }}</div>
-        <div class="palettes-7800">
+        <!-- (A row with a label, when a band is on, folds away to it by itself.) -->
+        <div v-if="row.label" class="palettes-7800-band-label-row" @click="toggleRow(row)">
+          <v-btn icon x-small :title="isRowCollapsed(row) ? `Show the ${row.label} palettes` : `Hide the ${row.label} palettes`"
+            class="palettes-7800-collapse-btn">
+            <v-icon small>{{ isRowCollapsed(row) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
+          </v-btn>
+          <div class="palettes-7800-band-label" :title="row.title">{{ row.label }}</div>
+        </div>
+        <div v-if="!row.label || !isRowCollapsed(row)" class="palettes-7800">
           <div
             v-for="(colors, palette) in row.palettes"
             :key="palette"
@@ -36,8 +50,9 @@
                 :value="color"
                 atari7800
                 square
-                :allow-clear="false"
-                :title="`${row.band ? row.label + ', ' : ''}P${palette}C${c + 1}: click to change`"
+                :allow-clear="!!row.perColor"
+                clear-label="Use the project's color"
+                :title="colorTitle(row, palette, c)"
                 @input="(byte) => setColor(row, palette, c, byte)"
               />
             </span>
@@ -45,6 +60,18 @@
         </div>
       </div>
     </template>
+    <!-- The screen's background color (register BACKGRND, behind every tile and sprite), on the Playfield tab; shown folded too. -->
+    <div v-if="showScreenColor" class="draw-values-7800" :title="screenColorTitle">
+      <span class="palette-7800-label">Screen</span>
+      <color-swatch-picker
+        :value="shownScreenColor"
+        atari7800
+        square
+        clear-label="Use the default"
+        :title="screenColorTitle"
+        @input="setScreenColor"
+      />
+    </div>
     <!-- The colors to draw with (of what is worked on), shown when the palettes are folded too. -->
     <div v-if="drawColors" class="draw-values-7800" title="The color to draw with">
       <span class="palette-7800-label">Draw</span>
@@ -66,12 +93,14 @@ import Vue from 'vue';
 import {computed, defineComponent} from '@vue/composition-api';
 
 import ColorSwatchPicker from './ColorSwatchPicker.vue';
-import {useConfigurationStorage} from '../hooks/project';
+import {useConfigurationStorage, useWorkspaceStorage} from '../hooks/project';
 import {useCollapsedIds} from '../hooks/collapse';
 import {recordReorder} from '../hooks/reorder-history';
 import {BANDS_7800, backgroundBands7800} from '../utils/bands-7800';
 import {recordFieldsChange} from '../utils/row-color-history';
-import {BAND_PALETTE_FIELDS_7800, palettes7800Of} from '../utils/sprite-7800';
+import {BAND_PALETTE_FIELDS_7800, backgroundPaletteColor7800, backgroundPalettes7800Of, backgroundScreenColor7800Of, palettes7800Of,
+  screenColor7800Of, shownScreenColor7800Of} from '../utils/sprite-7800';
+
 
 // (The folded state is kept in the tab's view storage, under a fixed id just for it.)
 const ENTRY = {id: 'palettes-7800'};
@@ -90,16 +119,18 @@ export default defineComponent({
     // The colors to draw with (CSS colors, value 1 first) and the one picked (update:drawValue); no Draw row without them.
     drawColors: {type: Array, default: null},
     drawValue: {type: Number, default: 1},
-    // The background selected (Playfield tab): a band it sets on its card shows its palettes, changed for it alone (saved with
-    // saveBackground); a band it leaves to the project shows the project's.
+    // The background selected (Playfield tab): its colors, changed for it alone (saved with saveBackground); a band it sets on its card
+    // shows its palettes, a band it leaves to the project the project's.
     background: {type: Object, default: null},
     saveBackground: {type: Function, default: () => {}},
+    // The Screen color picker (the Playfield tab).
+    showScreenColor: {type: Boolean, default: false},
   },
   setup(props) {
     const configurationStorage = useConfigurationStorage();
     const palettes = computed(() => palettes7800Of(configurationStorage.value || {}));
-    // The rows of cards: the project's palettes, then the top band's and the bottom band's when they are on (the selected background's
-    // when its card sets the band: utils/bands-7800.js).
+    // The rows of cards: the project's palettes (the selected background's), then the top band's and the bottom band's when they are on
+    // (the selected background's when its card sets the band: utils/bands-7800.js).
     const rows = computed(() => {
       const config = configurationStorage.value || {};
       const bands = backgroundBands7800(config, props.background);
@@ -110,18 +141,34 @@ export default defineComponent({
           owner: set ? props.background : null, palettes: bandPalettes,
           title: `The palettes of the ${zones} zone${zones === 1 ? '' : 's'} at the ${band} of the screen (${where})`};
       };
+      const background = props.background;
       const banded = BANDS_7800.filter((band) => bands[band].zones);
-      return [{key: 'main', band: null, label: banded.length ? 'Sprite area' : null, field: 'palettes7800', owner: null,
-        palettes: palettes.value, title: 'The palettes of the screen between the bands'},
-      ...banded.map((band) => bandRow(band, band === 'top' ? 'Top band' : 'Bottom band'))];
+      // (With a background selected, its colors: each one it sets over the project's, set for it alone, see setColor.)
+      const main = background ?
+        {label: banded.length ? `Sprite area: background ${background.id}` : null, owner: background, perColor: true,
+          palettes: backgroundPalettes7800Of(config, background),
+          title: `Background ${background.id}'s palettes${banded.length ? ' between the bands' : ''}: a color changed here shows on it alone, ` +
+            'put in when a Playfield block chooses it (sprites drawn in that palette show it too while it is on screen); the others are the ' +
+            'project\'s. Select no background to change the project\'s.'} :
+        {label: banded.length ? 'Sprite area' : null, owner: null, palettes: palettes.value, title: 'The palettes of the screen between the bands'};
+      return [{key: 'main', band: null, field: 'palettes7800', ...main},
+        ...banded.map((band) => bandRow(band, band === 'top' ? 'Top band' : 'Bottom band'))];
     });
     const {isCollapsed, toggleCollapsed} = useCollapsedIds(props.collapseName);
     const collapsed = computed(() => isCollapsed(ENTRY));
     const toggle = () => toggleCollapsed(ENTRY);
+    // Each labeled row (the sprite area's and each band's) folds by itself, kept under an id for the row in the same storage.
+    const rowEntry = (row) => ({id: `palettes-7800-row-${row.key}`});
+    const isRowCollapsed = (row) => isCollapsed(rowEntry(row));
+    const toggleRow = (row) => toggleCollapsed(rowEntry(row));
     // A color changed (field: the palettes it is in, the project's or a band's), recorded for the toolbar's Undo and Redo (a run of
     // changes to one color, as the picker sends while it is dragged, is one step). The configuration is a new object after each change,
     // so the step puts the field back into whatever object is there then.
     const setColor = (row, palette, c, byte) => {
+      if (row.perColor) {
+        setBackgroundColor(row.owner, palette, c, byte);
+        return;
+      }
       if (byte == null) return;
       const {field, owner} = row;
       if (row.palettes[palette][c] === byte) return;
@@ -150,7 +197,85 @@ export default defineComponent({
         isCurrent: () => JSON.stringify((configurationStorage.value || {})[field]) === JSON.stringify(next),
       });
     };
-    return {palettes, rows, collapsed, toggle, setColor};
+    // A background's palette color (null: the project's again), one Undo step for a run of changes to it; kept as 8 palettes of 3 colors,
+    // null for the project's, taken away when it sets none.
+    const setBackgroundColor = (owner, palette, c, byte) => {
+      const next = byte == null ? null : byte;
+      if (backgroundPaletteColor7800(owner, palette, c) === next) return;
+      const colors = Array.from({length: 8}, (_, p) => [0, 1, 2].map((k) => backgroundPaletteColor7800(owner, p, k)));
+      colors[palette][c] = next;
+      recordFieldsChange([{owner, fields: ['palettes7800']}], () => {
+        if (colors.every((row) => row.every((color) => color === null))) Vue.delete(owner, 'palettes7800');
+        else Vue.set(owner, 'palettes7800', colors);
+      }, {key: `palettes7800-${owner.id}-${palette}-${c}`, afterChange: props.saveBackground});
+      props.saveBackground();
+    };
+    const colorTitle = (row, palette, c) => {
+      const name = `${row.band || row.perColor ? row.label + ', ' : ''}P${palette}C${c + 1}`;
+      if (!row.perColor) return `${name}: click to change`;
+      return backgroundPaletteColor7800(row.owner, palette, c) === null ? `${name}: the project's color; click to set one for this background` :
+        `${name}: this background's color; click to change it (Use the project's color takes it away)`;
+    };
+    // The screen's background color: with a background selected, the one its card sets (put in when a Playfield block chooses it),
+    // else the project's; the project's is the one set, else what a build starts with (green with no blocks, black with them). A change
+    // is one Undo step; Use the default takes the setting away (a background's then shows the project's).
+    const workspaceStorage = useWorkspaceStorage();
+    const shownScreenColor = computed(() => shownScreenColor7800Of(configurationStorage.value, props.background, workspaceStorage.value));
+    const screenColorTitle = computed(() => {
+      const byte = '$' + shownScreenColor.value.toString(16).toUpperCase().padStart(2, '0');
+      if (props.background) {
+        return backgroundScreenColor7800Of(props.background) === null ?
+          `Background ${props.background.id}'s screen color, behind its tiles and the sprites: ${byte}, the project's (the one with no background selected). ` +
+            'Click to set one for this background.' :
+          `Background ${props.background.id}'s screen color, behind its tiles and the sprites: ${byte}, put in when a Playfield block ` +
+            'chooses it. Click to change it; Use the default goes back to the project\'s.';
+      }
+      return screenColor7800Of(configurationStorage.value) === null ?
+        `The screen's background color for the backgrounds that do not set one (select a background to set one for it): ${byte}, the ` +
+          'default (green with no blocks, black with them). Click to set one.' :
+        `The screen's background color for the backgrounds that do not set one (select a background to set one for it): ${byte}. Click to ` +
+          'change it.';
+    });
+    const setScreenColor = (byte) => {
+      const next = byte == null ? null : byte;
+      const owner = props.background;
+      if (owner) {
+        if (backgroundScreenColor7800Of(owner) === next) return;
+        recordFieldsChange([{owner, fields: ['screenColor7800']}], () => {
+          if (next === null) Vue.delete(owner, 'screenColor7800');
+          else Vue.set(owner, 'screenColor7800', next);
+        }, {key: `screenColor7800-${owner.id}`, afterChange: props.saveBackground});
+        props.saveBackground();
+        return;
+      }
+      const before = screenColor7800Of(configurationStorage.value);
+      if (before === next) return;
+      const put = (value) => {
+        const now = {...(configurationStorage.value || {})};
+        if (value === null) delete now.screenColor7800;
+        else now.screenColor7800 = value;
+        configurationStorage.value = now;
+      };
+      put(next);
+      recordReorder({
+        key: 'screenColor7800',
+        undo: () => put(before),
+        redo: () => put(next),
+        isCurrent: () => screenColor7800Of(configurationStorage.value) === next,
+      });
+    };
+    // The colors the selected background sets over the project's: of its palettes, and its screen color (a band it sets shows in its
+    // band field).
+    const setCount = computed(() => {
+      const background = props.background;
+      if (!background) return 0;
+      let count = 0;
+      for (let p = 0; p < 8; p++) {
+        for (let c = 0; c < 3; c++) if (backgroundPaletteColor7800(background, p, c) !== null) count++;
+      }
+      return count + (backgroundScreenColor7800Of(background) === null ? 0 : 1);
+    });
+    return {palettes, rows, collapsed, toggle, setCount, isRowCollapsed, toggleRow, setColor, colorTitle, shownScreenColor, screenColorTitle, setScreenColor};
   },
 });
 </script>
@@ -183,6 +308,14 @@ export default defineComponent({
   transform: translateY(-2px);
 }
 
+/* With a background selected: whose colors, and how many it sets, beside the label. */
+.palettes-7800-set-count {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.6);
+  margin: -2px 0 2px 6px;
+  transform: translateY(-2px);
+}
+
 .palettes-7800-collapsed .palettes-7800-section-label {
   margin-bottom: 0;
 }
@@ -192,10 +325,21 @@ export default defineComponent({
 }
 
 /* A band's row: its name over its cards. */
+.palettes-7800-band-label-row .palettes-7800-collapse-btn {
+  margin-top: 0;
+}
+
+.palettes-7800-band-label-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 4px;
+  cursor: pointer;
+}
+
 .palettes-7800-band-label {
   font-size: 11px;
   color: rgba(0, 0, 0, 0.6);
-  margin-top: 6px;
 }
 
 .palette-7800-band {

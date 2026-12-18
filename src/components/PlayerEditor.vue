@@ -1823,10 +1823,6 @@ export default defineComponent({
 .sprite-folder-toolbar + .graphic-editor-toolbar {
   padding-top: 8px;
 }
-/* Pinned: the toolbar overlaps the folders by a pixel, so it has that pixel more above the icons: as far above them as below. */
-.sprite-folder-toolbar + .graphic-editor-toolbar.graphic-editor-toolbar-scrolled {
-  padding-top: 11px;
-}
 
 .desaturate-app-colors .sprite-folder-toolbar {
   background-color: #e1e1e1;

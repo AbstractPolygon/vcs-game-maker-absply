@@ -124,6 +124,59 @@ export const pngIndexOf = (format, value, x) => (format === '320D' ? (value ? 2 
 // see-through values between them).
 export const incgraphicColors = (format) => Array.from({length: format === '160B' ? 13 : format === '320A' ? 2 : 4}, (_, i) => i);
 
+// The screen's background color set on the Playfield tab (a color byte, register BACKGRND), or null when none is (the build then starts
+// the screen green without blocks, the starting game's, and black with them: generators/b7800.js).
+export const screenColor7800Of = (config) => {
+  const value = config ? config.screenColor7800 : undefined;
+  return Number.isInteger(value) && value >= 0 && value <= 255 ? value : null;
+};
+// The screen's background color a build starts with (as above, for the editors): the one set, else the starting game's green when the
+// workspace (its XML) has no enabled block and black when it has one.
+export const SCREEN_COLOR_EMPTY_PROJECT_7800 = 0xC4;
+export const startScreenColor7800Of = (config, workspaceXml) => {
+  const set = screenColor7800Of(config);
+  if (set !== null) return set;
+  return /<block(?![^>]*\bdisabled="true")[\s>]/.test(workspaceXml || '') ? 0 : SCREEN_COLOR_EMPTY_PROJECT_7800;
+};
+// How characters are drawn in a palette (0 to 7) in a format: {palette, pixel: the pixel number they are drawn with, register: the
+// color register it shows, color: its color byte in the project's palettes}. The pixel number whose color is the palette's color
+// colorSetting (1 to 3), else its color 1, else the first that shows one of its colors, else the first that shows at all (320B's and
+// 320C's palettes go by groups). The score's digits are drawn so (generators/b7800/score.js), and the Score tab's Score color is that
+// register's color.
+export const characterPaint7800 = (config, format, paletteSetting, colorSetting = 1) => {
+  const values = (FORMATS_7800[format] || FORMATS_7800['160A']).values;
+  const palette = Math.max(0, Math.min(7, Math.round(Number(paletteSetting)) || 0));
+  const candidates = Array.from({length: values}, (_, i) => i + 1).map((v) => ({v, shown: shownColor(format, palette, [v, v], 0)}))
+      .filter(({shown}) => shown && shown.color);
+  const wanted = Math.max(1, Math.min(3, Math.round(Number(colorSetting)) || 1));
+  const pick = candidates.find(({shown}) => shown.palette === palette && shown.color === wanted) ||
+    candidates.find(({shown}) => shown.palette === palette && shown.color === 1) ||
+    candidates.find(({shown}) => shown.palette === palette) || candidates[0] || {v: 1, shown: {palette, color: 1}};
+  return {palette, pixel: pick.v, register: `P${pick.shown.palette}C${pick.shown.color}`, paletteIndex: pick.shown.palette,
+    colorIndex: pick.shown.color - 1, color: palettes7800Of(config)[pick.shown.palette][pick.shown.color - 1]};
+};
+
+// A background's palette colors (asked 2026-12-17), set on the Playfield tab with its card selected (background.palettes7800: 8 palettes
+// of 3 colors, null for the project's): a color it sets, or null; and its palettes as they show, its colors over the project's. The build
+// puts them in when a Playfield block chooses it (generators/b7800/background.js).
+export const backgroundPaletteColor7800 = (background, p, c) => {
+  const value = background && Array.isArray(background.palettes7800) && background.palettes7800[p] ? background.palettes7800[p][c] : null;
+  return value !== null && value !== undefined && Number.isInteger(Number(value)) && value >= 0 && value <= 255 ? Number(value) : null;
+};
+export const backgroundPalettes7800Of = (config, background) => palettes7800Of(config).map((colors, p) => colors.map((color, c) => {
+  const set = backgroundPaletteColor7800(background, p, c);
+  return set === null ? color : set;
+}));
+
+// A background's screen color, set on the Playfield tab with its card selected (background.screenColor7800), or null when it shows the
+// project's (above). The build puts it in when a Playfield block chooses the background (generators/b7800/background.js).
+export const backgroundScreenColor7800Of = (background) => screenColor7800Of(background);
+// The screen color a background shows (null: none chosen): its card's, else the project's.
+export const shownScreenColor7800Of = (config, background, workspaceXml) => {
+  const set = backgroundScreenColor7800Of(background);
+  return set !== null ? set : startScreenColor7800Of(config, workspaceXml);
+};
+
 // The project's palettes: 8, each 3 color bytes (P0C1 to P7C3). A project without them gets these: a light and a dark shade of 8 hues
 // and white.
 export const DEFAULT_PALETTES_7800 = [0x30, 0x80, 0xC0, 0x10, 0x50, 0x20, 0xA0, 0x00].map((hue) => [hue + 4, hue + 10, 0x0F]);

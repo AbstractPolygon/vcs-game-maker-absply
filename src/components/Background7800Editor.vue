@@ -17,7 +17,7 @@
       card-columns-what="backgrounds"
       :show-color-swatch="false"
       :show-eyedropper="true"
-      :tools-without-canvas="['pencil', 'eraser']"
+      :tools-without-canvas="TILE_MAP_TOOLS"
     >
       <template v-slot:zoom>
         <editor-zoom v-model="zoom" />
@@ -26,7 +26,8 @@
         <pixel-grid-toggle v-model="showPixelGrid" />
       </template>
       <template v-slot:below-tools>
-        <!-- (The palettes of the Sprites tab too: a click on a card gives the selected tiles that palette.) -->
+        <!-- (The palettes of the Sprites tab too: a click on a card gives the selected tiles that palette. With a background selected, its
+             colors, changed for it alone: asked 2026-12-17.) -->
         <palettes-7800
           collapse-name="background-7800-palettes"
           :selected="paletteCardsSelected"
@@ -36,13 +37,16 @@
           :draw-value.sync="drawValue"
           :background="selectedBackground"
           :save-background="save"
+          show-screen-color
           @select="handleSelectPalette"
         />
       </template>
     </graphic-editor-toolbar>
 
     <div class="tiles-section" :style="{'--tiles-sticky-top': `${graphicToolbarHeight}px`}">
-      <div class="option-section-header" @click="toggleTilesCollapsed(tilesEntry)">
+      <!-- The line between the toolbar (its Palettes) and the section, its first pixel: pinned, the toolbar's line is drawn over it. -->
+      <v-divider class="tiles-divider tiles-divider-top" />
+      <div class="option-section-header" @click="toggleTilesInPlace">
         <v-btn
           icon
           small
@@ -79,7 +83,8 @@
           </v-btn>
         </div>
         <!-- Cards as the 2600's tiles: click to select (Shift for a range, Ctrl to add one), drag the top strip to move them, the corner
-             buttons delete (with the confirmation) and copy them. -->
+             buttons delete (with the confirmation) and copy them. With the Move tool chosen and no pixels selected a tile is dragged by its
+             picture too, as in the tile sheet (zoomed out below 100%), which has no strip; any other tool draws. -->
         <div class="tiles-row" :class="{'tiles-sheet': tilesSheet}">
           <div
             class="tile-card"
@@ -107,7 +112,8 @@
             :class="[tileDragCardClass(index), {'tile-card-selected': isTileSelected(tile.id)}]"
             :style="tileCardStyle"
             :title="tilesSheet ? `Tile ${index + 1}` : undefined"
-            v-on="tileDragTargetListeners(index)"
+            v-bind="tileCardDragAttrs(index)"
+            v-on="tileCardListeners(index)"
             @click.stop="handleSelectTile(tile.id, $event)"
           >
             <pixel-editor
@@ -369,13 +375,13 @@
             dense
             hide-details
             @change="(value) => handleSetBand(background, band, value)"
-            @click.native.stop
+            @click.native.stop="selectBandCard(background)"
           />
         </div>
         <div v-if="!isMapCollapsed(background)" class="map-7800-canvas">
           <tile-map-canvas
             :map="background.map7800"
-            :tile-colors="tilePictures"
+            :tile-colors="mapTilePictures[background.id] || tilePictures"
             :row-colors="mapRowColors[background.id]"
             :cell-width="tileBoxWidth"
             :cell-height="tileBoxHeight"
@@ -383,7 +389,10 @@
             :screen-width="screenColumns"
             :screen-height="screenRows"
             :show-grid="showPixelGrid"
+            :background="screenCssOf(background)"
+            :tool="pixelTool"
             @paint="(cell) => handlePaint(background, cell)"
+            @cells="(cells) => handleSetCells(background, cells)"
             @pick="(cell) => handlePick(background, cell)"
             @stroke-end="strokeKey = null"
           />
@@ -403,15 +412,16 @@ import PixelEditor from './PixelEditor.vue';
 import Palettes7800 from './Palettes7800.vue';
 import PixelGridToggle from './PixelGridToggle.vue';
 import TileMapCanvas from './TileMapCanvas.vue';
-import {useBackgroundCardColumnsStorage, useBackgroundsStorage, useConfigurationStorage, useErrorStorage} from '../hooks/project';
+import {useBackgroundCardColumnsStorage, useBackgroundsStorage, useConfigurationStorage, useErrorStorage, useWorkspaceStorage} from '../hooks/project';
 import {beginCardDelete, recordCardDelete} from '../hooks/delete-history';
 import {openFileDialogMultiple} from '../utils/file';
 import {importTmx7800} from '../utils/tmx-7800';
 import {useCardSelection} from '../hooks/card-selection';
-import {useCollapsedIds} from '../hooks/collapse';
-import {useDragReorder} from '../hooks/drag-reorder';
+import {toggleKeepingInPlace, useCollapsedIds} from '../hooks/collapse';
+import {useDragReorder, useMoveToolCardDrag} from '../hooks/drag-reorder';
 import {useEditorZoom} from '../hooks/zoom';
 import {usePixelTool} from '../hooks/pixel-tool';
+import {TILE_MAP_TOOLS} from '../utils/tile-shapes';
 import {insertCardAfter, removeCards} from '../utils/card-refs';
 import {bandZoneLimit7800, options7800Of} from '../hooks/rom-7800';
 import {BANDS_7800, backgroundBands7800, backgroundSetsBand7800} from '../utils/bands-7800';
@@ -422,8 +432,8 @@ import {buildBackgroundPreviewRom, useBuildInProgress} from '../hooks/rom';
 import {processBackgroundStorageDefaults} from '../blocks/background';
 import {recordFieldsChange} from '../utils/row-color-history';
 import {CLOCK_ASPECT} from '../utils/pixel-aspect';
-import {FORMATS_7800, FORMAT_DESCRIPTIONS_7800, cellColors7800Of, clampValue, formatsOfScreen, indexColors7800Of, palettes7800Of,
-  palettesShownOf, palettesUsableOf, shownColor, shownCss} from '../utils/sprite-7800';
+import {FORMATS_7800, FORMAT_DESCRIPTIONS_7800, backgroundPalettes7800Of, cellColors7800Of, clampValue, formatsOfScreen, indexColors7800Of,
+  palettes7800Of, palettesShownOf, palettesUsableOf, shownColor, shownCss, shownScreenColor7800Of, color7800ToCss} from '../utils/sprite-7800';
 import {MAX_MAP_HEIGHT_7800, MAX_MAP_WIDTH_7800, MAX_TILES_7800, emptyMap, ensureTiles7800, fitTilePixels,
   mapRowsOf, newMapSize7800, resizeMap, scoreShown7800, screenTileRows, screenTilesAcrossOf, solidBlockTile, tileClocksOf, tileFormatOf, tileWidthOf} from '../utils/tiles-7800';
 
@@ -438,6 +448,10 @@ export default defineComponent({
     const backgroundsStorage = useBackgroundsStorage();
     const configurationStorage = useConfigurationStorage();
     const config = computed(() => configurationStorage.value || {});
+    // The screen's background color, behind the maps' tiles (the Screen color of the palettes).
+    const workspaceStorage = useWorkspaceStorage();
+    // (A background's map shows its screen color: its card's, else the project's.)
+    const screenCssOf = (background) => color7800ToCss(shownScreenColor7800Of(config.value, background, workspaceStorage.value));
     const options = computed(() => options7800Of(config.value));
     const zoneHeight = computed(() => options.value.zoneHeight);
     const scoreShown = computed(() => scoreShown7800(config.value));
@@ -499,15 +513,18 @@ export default defineComponent({
     });
     const showPixelGrid = ref(true);
     const {isCollapsed: isTilesCollapsed, toggleCollapsed: toggleTilesCollapsed} = useCollapsedIds('background-7800-tiles');
+    // The Tiles section opened or closed by its header (event: the click) without a jump of the tab (hooks/collapse.js).
+    const toggleTilesInPlace = (event) => toggleKeepingInPlace(event.currentTarget.closest('.tiles-section'), () => toggleTilesCollapsed({id: 'tiles'}));
 
     // Drawing in the tiles: the number to draw with, its color in each tile; the tile being drawn in (for the toolbar).
     const drawValue = ref(1);
-    const indexColors = (tile) => (tile ? indexColors7800Of(format.value, tilePalette(tile), palettes.value) : []);
+    // (The tiles show the selected background's palettes, the colors its card sets over the project's: see shownPalettes.)
+    const indexColors = (tile) => (tile ? indexColors7800Of(format.value, tilePalette(tile), shownPalettes.value) : []);
     const drawColor = (tile) => {
       const colors = indexColors(tile);
       return colors[Math.min(colors.length, drawValue.value) - 1] || colors[0];
     };
-    const cellColors = (tile) => cellColors7800Of(format.value, tilePalette(tile), palettes.value, tile.pixels);
+    const cellColors = (tile) => cellColors7800Of(format.value, tilePalette(tile), shownPalettes.value, tile.pixels);
     const normalizer = (after) => after.map((row) => row.map((value) => clampValue(format.value, value)));
     const activeTileId = ref(null);
     const activeEditor = ref(null);
@@ -530,6 +547,13 @@ export default defineComponent({
       return pictures;
     };
     const tilePictures = computed(() => picturesIn(palettes.value));
+    // Each map in its background's palettes (the colors its card sets over the project's), by background id; none for one that sets none.
+    const mapTilePictures = computed(() => {
+      const byId = {};
+      backgrounds.value.filter((background) => Array.isArray(background.palettes7800))
+          .forEach((background) => byId[background.id] = picturesIn(backgroundPalettes7800Of(config.value, background)));
+      return byId;
+    });
     // The map rows in a status band of each background (the top band's zones, the bottom band's above the score line: utils/bands-7800.js),
     // drawn in the band's palettes, as the screen shows them before the map is scrolled; by background id.
     const mapRowColors = computed(() => {
@@ -560,7 +584,13 @@ export default defineComponent({
       return items;
     });
     const bandValue = (background, band) => (backgroundSetsBand7800(background, band) ? Number(background.bands7800[band]) || 0 : 'project');
+    // A band select's card is selected (if it was not the one selected last): the toolbar's palettes then show its bands' rows, which a
+    // band it sets is changed in.
+    const selectBandCard = (background) => {
+      if (selectedMapId.value !== background.id || !selectedMapIds.value.includes(background.id)) selectMap(background.id);
+    };
     const handleSetBand = (background, band, value) => change([{owner: background, fields: ['bands7800']}], () => {
+      selectBandCard(background);
       const bands = {...(background.bands7800 || {}), [band]: value === 'project' ? null : Number(value) || 0};
       if (BANDS_7800.every((each) => bands[each] === null || bands[each] === undefined)) Vue.delete(background, 'bands7800');
       else Vue.set(background, 'bands7800', bands);
@@ -621,6 +651,13 @@ export default defineComponent({
         () => tiles.value.map((tile, index) => (selectedTileIds.value.includes(tile.id) ? index : -1)).filter((index) => index >= 0),
         {sideBySide: true},
     );
+    // (With the Move tool and no pixels selected a tile is dragged by its picture too: the tile sheet's have no strip.)
+    const {cardAttrs: tileCardDragAttrs, cardListeners: tileCardListeners} = useMoveToolCardDrag(
+        {dragAttrs: tileDragAttrs, dragHandleListeners: tileDragHandleListeners, dragTargetListeners: tileDragTargetListeners},
+        () => Object.keys(instance.proxy.$refs).filter((key) => key.startsWith('tileEditor_')).some((key) => {
+          const editor = [].concat(instance.proxy.$refs[key])[0];
+          return !!(editor && editor.selection && editor.selection.size);
+        }));
 
     // The background cards: selected, collapsed and moved as the 2600 tab's, numbered by their place (utils/card-refs.js points the
     // blocks at a card's new number).
@@ -631,6 +668,7 @@ export default defineComponent({
     // (The toolbar's palettes show the band palettes of the background selected last.)
     const selectedBackground = computed(() => (selectedMapIds.value.includes(selectedMapId.value) ?
       backgrounds.value.find((background) => background.id === selectedMapId.value) || null : null));
+    const shownPalettes = computed(() => backgroundPalettes7800Of(config.value, selectedBackground.value));
     const {isCollapsed: isMapCollapsed, toggleCollapsed: toggleMapCollapsed, remapIds: remapCollapsedMapIds} =
       useCollapsedIds('background-7800');
     const renumbered = (idMap) => {
@@ -771,6 +809,13 @@ export default defineComponent({
         changes.forEach((cell) => Vue.set(cells[cell.y], cell.x, cell.id));
       }, strokeKey.value);
     };
+    // The Fill, Line, Rectangle and Oval: tiles in cells, one Undo step.
+    const handleSetCells = (background, list) => {
+      const cells = background.map7800.cells;
+      change([{owner: background, fields: ['map7800']}], () => {
+        list.forEach((cell) => Vue.set(cells[cell.y], cell.x, cell.id));
+      });
+    };
     // A right click picks the tile of the cell to draw with, a right drag the block of cells it covered; the Eraser gives way to the
     // Pencil, so the next click paints with it.
     const handlePick = (background, {x, y, width, height}) => {
@@ -901,14 +946,14 @@ export default defineComponent({
       measuredGraphicBytes, estimateBackgroundBytes7800, BACKGROUND_BYTES_ESTIMATE_TITLE_7800,
       paletteCardsSelected, paletteCardsUsable, paletteCardTitle, handleSelectPalette, testingId, buildInProgress, handleTestBackground,
       bytes, tiles, backgrounds, format, formatItems, tileWidth, zoneHeight, paletteItems, tilePalette, zoom, tileAspect, tileBoxWidth, tileBoxHeight,
-      mapCardWidth, cardColumns, tileZoom, tilesSheet, tileCardStyle, TILE_ZOOM_LEVELS, isTilesCollapsed, toggleTilesCollapsed, tilesEntry: {id: 'tiles'},
+      mapCardWidth, cardColumns, tileZoom, tilesSheet, tileCardStyle, TILE_ZOOM_LEVELS, isTilesCollapsed, toggleTilesInPlace, tilesEntry: {id: 'tiles'},
       showPixelGrid, drawValue, indexColors, drawColor, cellColors, normalizer, activeTileId, activeEditor, activeTile, handleActivate,
-      tilePictures, mapRowColors, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
-      tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners,
-      selectedMapId, selectedMapIds, selectedBackground, BANDS_7800, bandItems, bandValue, handleSetBand, selectMap, mapDeleteQuestion, isMapCollapsed, toggleMapCollapsed,
+      tilePictures, mapTilePictures, mapRowColors, screenCssOf, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
+      tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners, tileCardDragAttrs, tileCardListeners,
+      selectedMapId, selectedMapIds, selectedBackground, BANDS_7800, bandItems, bandValue, handleSetBand, selectBandCard, selectMap, mapDeleteQuestion, isMapCollapsed, toggleMapCollapsed,
       dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, handleDeselectCards, graphicToolbarHeight,
       strokeKey, save, handleSetFormat, handleAddTile, handleDuplicateTile, handleDeleteTile, handleSetTileField, copiedTilePixels,
-      handleCopyTile, handlePasteTile, handlePaint, handlePick, handleResize, sizeFieldsKey, handleSizeFocus, handleSizeInput, handleSizeBlur, handleSetBackgroundName, handleAddMap, handleDeleteMap, handleClearMap,
+      handleCopyTile, handlePasteTile, handlePaint, handleSetCells, handlePick, TILE_MAP_TOOLS, pixelTool, handleResize, sizeFieldsKey, handleSizeFocus, handleSizeInput, handleSizeBlur, handleSetBackgroundName, handleAddMap, handleDeleteMap, handleClearMap,
       handleDuplicateMap, importMenuOpenId, replaceMapOnImport, handleImportTmx,
       maxTiles: MAX_TILES_7800, maxMapWidth: MAX_MAP_WIDTH_7800, maxMapHeight: MAX_MAP_HEIGHT_7800,
       screenColumns,
@@ -995,6 +1040,11 @@ export default defineComponent({
 .tiles-divider {
   margin: 8px -16px;
   max-width: none;
+}
+
+/* The line above the section: at its top edge (the section's margin is the room above it). */
+.tiles-divider-top {
+  margin-top: 0;
 }
 
 /* A tile is the pixel editor's card (its width set from the Tiles zoom). */

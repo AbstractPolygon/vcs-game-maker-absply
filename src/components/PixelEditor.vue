@@ -29,7 +29,7 @@
               'editor-canvas-tool-stamp': !!stamp,
               'editor-canvas-no-drawing': noDrawing && !stamp,
             }"
-            @mousedown="(e) => { handleStrokeStart(); handleMouse(e); handleWindowDown(e); handleStampDown(e); }"
+            @mousedown="(e) => { if (!stampsCells) handleStrokeStart(); handleMouse(e); handleWindowDown(e); handleStampDown(e); }"
             @mouseup="(e) => { handleStrokeEnd(); handleMouse(e); }"
             @mouseenter="(e) => { handleMouse(e); handleHover(e); }"
             @mouseleave="handleMouseLeave"
@@ -41,7 +41,7 @@
             class="editor-canvas backdrop-canvas"
           />
           <canvas
-            v-if="showGrid || selection || polygonPreview || hoverCell || hasGuides"
+            v-if="showGrid || selection || polygonPreview || hoverCell || hasGuides || cellSelected"
             ref="gridOverlay"
             class="grid-overlay-canvas"
           />
@@ -108,7 +108,9 @@ import {saveAs} from 'file-saver';
 
 import Bucket from '../utils/bucket-tool';
 import Eyedropper from '../utils/eyedropper-tool';
-import Line from '../utils/line-tool';
+import Line, {plotLine} from '../utils/line-tool';
+import {TILE_SELECTION_TOOLS, TILE_SHAPE_TOOLS, TileSelection, tileFillCells, tileShapeCells} from '../utils/tile-shapes';
+import {useShiftKey} from '../hooks/shift-key';
 import Rectangle from '../utils/rectangle-tool';
 import Oval from '../utils/oval-tool';
 import Move from '../utils/move-tool';
@@ -167,6 +169,10 @@ export default {
     tileGrid: {type: Object, default: null},
     // A tile to stamp (the Tiles section of the Playfield tab): {rows: the tile's rows, width: its columns (8 when not given), pixels: its rows}.
     // While it is set a click puts the tile into the cell under the mouse (its columns by its rows, from the top left) instead of drawing.
+    // With map (a background kept as tile numbers: rows of the cells' tile ids), id (the tile's) and eraseId (the empty tile's), the toolbar's
+    // tools put tiles in cells instead (see handleCellDown): the Pencil and the Eraser where the mouse goes, the Fill, Line, Rectangle and
+    // Oval as on a second console map (utils/tile-shapes.js); the cells are sent as "stamp-cells" ({cells: [{x, y, id}], key: the same
+    // object for a whole stroke}), for the tab to change the map.
     stamp: {type: Object, default: null},
     // The editor's undo is not used: what it draws is undone through the tab's history (hooks/reorder-history.js), which the tab writes
     // (the Tiles section's tiles and the backgrounds kept as tiles, whose changes reach each other).
@@ -272,12 +278,21 @@ export default {
       hoverCell: null,
       // The window being dragged with the Move tool: where in the window it was grabbed, and the first row last sent.
       windowDrag: null,
+      // A drag putting tiles in cells (stamp with a map): {tool, key, last: the cell the Pencil or Eraser was last in, start and end: a
+      // shape's cells}.
+      cellDrag: null,
+      // Whether the selection tools have cells selected (or a polygon's points) with a stamp with a map (see cellSelection).
+      cellSelected: false,
     };
   },
   computed: {
     // The tool the cursor over the picture shows: none with a stamp (it places the tile) or with no drawing (a click selects the card).
     cursorTool() {
       return this.stamp || this.noDrawing ? null : this.toggledTool;
+    },
+    // Whether the tools put tiles in cells (a stamp with a map).
+    stampsCells() {
+      return !!(this.stamp && this.stamp.map);
     },
     // Whether the overlay canvas has guides to draw (the columns of a wide playfield, the window of a scrolling graphic).
     hasGuides() {
@@ -330,6 +345,13 @@ export default {
       },
     },
   },
+  created() {
+    // The selection tools' cells and the Move's drag with a stamp with a map (utils/tile-shapes.js): not reactive, the overlay shows them.
+    this.cellSelection = new TileSelection(() => {
+      this.cellSelected = !!(this.cellSelection.selection || this.cellSelection.polygon || this.cellSelection.moving);
+      this.drawGridOverlay();
+    });
+  },
   mounted() {
     this.initEditor(this.value.length, this.value);
     // (For copy and paste between canvases: utils/pixel-clipboard.js.)
@@ -345,6 +367,8 @@ export default {
     unregisterPixelEditor(this);
     window.removeEventListener('mouseup', this.handleWindowMouseUp);
     this.handleWindowDragEnd();
+    window.removeEventListener('mousemove', this.handleCellDragMove);
+    window.removeEventListener('mouseup', this.handleCellDragEnd);
     this.teardownGridOverlay();
     if (this.backdropObserver) this.backdropObserver.disconnect();
   },
@@ -377,8 +401,12 @@ export default {
     // setTool()'d with, so clicking Eraser on frame A then clicking INTO
     // frame B still drew with frame B's stale Pencil until Eraser was
     // clicked again there too - exactly the bug being fixed here.
+    // (One watcher of the tool: a second toggledTool key in this list took the place of this one, and the canvases other than the one last
+    // used kept the tool they had, the Eraser of a tile drawing with the Pencil's color, asked 2026-12-17.)
     toggledTool(toolName, previousToolName) {
       if (this.editor) this.editor.tool = (this.stamp || this.noDrawing) ? this.noTool : this.toolFor(toolName);
+      // (Another tool than the selection tools takes the cells' selection away.)
+      if (this.cellSelected && !TILE_SELECTION_TOOLS.includes(toolName)) this.cellSelection.clear();
       if (this.hoverCell && this.gridResizeObserver) this.$nextTick(() => this.drawGridOverlay());
       // Leaving the selection tools and Move for a drawing tool drops the
       // selection (and a half-made polygon). Moving between the selection tools
@@ -515,6 +543,15 @@ export default {
     // previous hover) takes the cheap drawGridOverlay()-only branch; only
     // the very first hover (or one starting after everything else that
     // keeps the overlay mounted has cleared) pays for a real setup.
+    // (The overlay is there while cells are selected: see hoverCell below.)
+    cellSelected(value) {
+      if (value) {
+        this.$nextTick(() => {
+          if (!this.gridResizeObserver) this.setupGridOverlay();
+          else this.drawGridOverlay();
+        });
+      }
+    },
     hoverCell(value) {
       if (value || this.showGrid || this.selection || this.polygonPreview || this.hasGuides) {
         this.$nextTick(() => {
@@ -942,15 +979,68 @@ export default {
       // actual selection - just a cursor-following highlight.
       // With a stamp, the tile as it would go in: its pixels in the cell under the mouse (8 columns by its rows, as handleStampDown places
       // it), lit ones in the drawing color and the others dark, with a box round the cell.
-      if (this.hoverCell && this.stamp) {
+      // (With a stamp with a map: the selected cells tinted, a polygon's points, a Move's tiles at their new places over their emptied cells.)
+      const movePreview = this.stampsCells ? this.cellSelection.movePreview() : null;
+      if (this.stampsCells && (this.cellSelected || movePreview)) {
+        const rows = Math.max(1, this.stamp.rows);
+        const wide = this.stamp.width || 8;
+        const box = (x, y) => [x * wide * cellWidth, y * rows * cellHeight, Math.min(wide, this.width - x * wide) * cellWidth,
+          Math.min(rows, this.height - y * rows) * cellHeight];
+        if (movePreview) {
+          const pixels = this.getPixels();
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+          movePreview.from.forEach(({x, y}) => ctx.fillRect(...box(x, y)));
+          movePreview.to.forEach(({x, y, fromX, fromY}) => {
+            for (let k = 0; k < rows && y * rows + k < this.height; k++) {
+              for (let i = 0; i < wide && x * wide + i < this.width; i++) {
+                const lit = (pixels[fromY * rows + k] || [])[fromX * wide + i];
+                ctx.fillStyle = lit ? 'rgba(255, 165, 0, 0.85)' : 'rgba(0, 0, 0, 0.6)';
+                ctx.fillRect((x * wide + i) * cellWidth, (y * rows + k) * cellHeight, cellWidth, cellHeight);
+              }
+            }
+          });
+        } else if (this.cellSelection.selection) {
+          ctx.fillStyle = 'rgba(33, 150, 243, 0.35)';
+          this.cellSelection.selection.forEach((key) => {
+            const [x, y] = key.split(',').map(Number);
+            ctx.fillRect(...box(x, y));
+          });
+        }
+        if (this.cellSelection.polygon) {
+          ctx.fillStyle = 'rgba(33, 150, 243, 0.9)';
+          this.cellSelection.polygon.forEach(({x, y}) => {
+            const [left, top, w, h] = box(x, y);
+            ctx.fillRect(left + w / 3, top + h / 3, w / 3, h / 3);
+          });
+        }
+      }
+      // (A Line, Rectangle or Oval of tiles being dragged: the tile in each of its cells.)
+      if (movePreview) {
+        // (Nothing more over a Move's tiles.)
+      } else if (this.cellDrag && this.cellDrag.start) {
+        const rows = Math.max(1, this.stamp.rows);
+        const wide = this.stamp.width || 8;
+        this.cellShape().forEach(({x, y, id}) => {
+          const pixels = id === this.stamp.id ? this.stamp.pixels || [] : [];
+          for (let k = 0; k < rows && y * rows + k < this.height; k++) {
+            for (let i = 0; i < wide && x * wide + i < this.width; i++) {
+              ctx.fillStyle = (pixels[k] || [])[i] ? 'rgba(255, 165, 0, 0.85)' : 'rgba(0, 0, 0, 0.6)';
+              ctx.fillRect((x * wide + i) * cellWidth, (y * rows + k) * cellHeight, cellWidth, cellHeight);
+            }
+          }
+        });
+      } else if (this.hoverCell && this.stamp) {
         const rows = Math.max(1, this.stamp.rows);
         const wide = this.stamp.width || 8;
         const left = Math.floor(this.hoverCell.x / wide) * wide;
         const top = Math.floor(this.hoverCell.y / rows) * rows;
         const shown = Math.min(rows, this.height - top);
-        for (let k = 0; k < shown; k++) {
+        // (The Eraser of a map puts the empty tile; the selection tools put nothing, the cell is only boxed.)
+        const pixels = this.stampsCells && this.toggledTool === 'eraser' ? [] : this.stamp.pixels || [];
+        const boxOnly = this.stampsCells && TILE_SELECTION_TOOLS.includes(this.toggledTool);
+        for (let k = 0; k < shown && !boxOnly; k++) {
           for (let i = 0; i < wide && left + i < this.width; i++) {
-            ctx.fillStyle = ((this.stamp.pixels || [])[k] || [])[i] ? 'rgba(255, 165, 0, 0.85)' : 'rgba(0, 0, 0, 0.6)';
+            ctx.fillStyle = (pixels[k] || [])[i] ? 'rgba(255, 165, 0, 0.85)' : 'rgba(0, 0, 0, 0.6)';
             ctx.fillRect((left + i) * cellWidth, (top + k) * cellHeight, cellWidth, cellHeight);
           }
         }
@@ -1052,6 +1142,10 @@ export default {
     // With a stamp: the tile goes into the cell under the mouse (8 columns by the tile's rows, counted from the top left), one step in the undo history.
     handleStampDown(event) {
       if (!this.stamp || !this.editor || event.button !== 0) return;
+      if (this.stampsCells) {
+        this.handleCellDown(event);
+        return;
+      }
       const box = this.$refs.editor.getBoundingClientRect();
       const column = Math.floor(((event.clientX - box.left) / box.width) * this.width);
       const row = Math.floor(this.rowAtMouse(event));
@@ -1068,6 +1162,91 @@ export default {
       }
       this.setPixels(pixels);
       this.$emit('input', pixels);
+    },
+    // With a stamp with a map: the tile map's cells, the cell under a mouse position (null outside the picture), what the tool puts in a
+    // cell (the Eraser the empty tile), and the cells of the shape being dragged.
+    cellMap() {
+      const rows = Math.max(1, this.stamp.rows);
+      const wide = this.stamp.width || 8;
+      return {width: Math.ceil(this.width / wide), height: Math.ceil(this.height / rows), cells: this.stamp.map};
+    },
+    cellAtMouse(event) {
+      const box = this.$refs.editor.getBoundingClientRect();
+      const column = Math.floor(((event.clientX - box.left) / box.width) * this.width);
+      const row = Math.floor(this.rowAtMouse(event));
+      if (column < 0 || row < 0 || column >= this.width || row >= this.height) return null;
+      return {x: Math.floor(column / (this.stamp.width || 8)), y: Math.floor(row / Math.max(1, this.stamp.rows))};
+    },
+    cellBrush(tool) {
+      return {width: 1, height: 1, cells: [[tool === 'eraser' ? this.stamp.eraseId : this.stamp.id]]};
+    },
+    cellShape() {
+      const drag = this.cellDrag;
+      return tileShapeCells(drag.tool, this.cellMap(), this.cellBrush(drag.tool), drag.start, drag.end, useShiftKey().value);
+    },
+    // Sends the cells whose tile changes.
+    sendCells(cells, key) {
+      const map = this.stamp.map || [];
+      const changed = cells.filter(({x, y, id}) => (map[y] || [])[x] !== id);
+      if (changed.length) this.$emit('stamp-cells', {cells: changed, key});
+    },
+    // A press with a stamp with a map: the Fill fills at once; the Pencil and Eraser put the tile in each cell the mouse goes through until
+    // the button is let go, the Line, Rectangle and Oval when it is (shown as they are dragged). Other tools do nothing there.
+    handleCellDown(event) {
+      const cell = this.cellAtMouse(event);
+      const tool = this.toggledTool;
+      if (!cell) return;
+      const key = {};
+      if (tool === 'fill') {
+        this.sendCells(tileFillCells(this.cellMap(), this.cellBrush(tool), cell), key);
+        return;
+      }
+      if (TILE_SELECTION_TOOLS.includes(tool)) {
+        this.cellSelection.down(tool, cell, this.cellMap(), this.stamp.eraseId);
+        this.cellDrag = {tool, key, selecting: true};
+      } else if (TILE_SHAPE_TOOLS.includes(tool)) {
+        this.cellDrag = {tool, key, start: cell, end: cell};
+        this.drawGridOverlay();
+      } else if (tool === 'pencil' || tool === 'eraser') {
+        this.cellDrag = {tool, key, last: cell};
+        this.sendCells([{...cell, id: this.cellBrush(tool).cells[0][0]}], key);
+      } else {
+        return;
+      }
+      window.addEventListener('mousemove', this.handleCellDragMove);
+      window.addEventListener('mouseup', this.handleCellDragEnd);
+    },
+    handleCellDragMove(event) {
+      const drag = this.cellDrag;
+      const cell = drag && this.cellAtMouse(event);
+      if (!cell) return;
+      if (drag.selecting) {
+        this.cellSelection.move(cell);
+        return;
+      }
+      if (drag.start) {
+        if (cell.x === drag.end.x && cell.y === drag.end.y) return;
+        drag.end = cell;
+        this.drawGridOverlay();
+        return;
+      }
+      if (cell.x === drag.last.x && cell.y === drag.last.y) return;
+      // (Every cell between the last and this one: a quick drag skips none.)
+      const id = this.cellBrush(drag.tool).cells[0][0];
+      this.sendCells(plotLine(drag.last.x, drag.last.y, cell.x, cell.y).map(({x, y}) => ({x, y, id})), drag.key);
+      drag.last = cell;
+    },
+    handleCellDragEnd() {
+      const drag = this.cellDrag;
+      window.removeEventListener('mousemove', this.handleCellDragMove);
+      window.removeEventListener('mouseup', this.handleCellDragEnd);
+      if (drag && drag.start) this.sendCells(this.cellShape(), drag.key);
+      if (drag && drag.selecting) {
+        const cells = this.cellSelection.up();
+        if (cells) this.sendCells(cells, drag.key);
+      }
+      this.cellDrag = null;
+      if (this.$refs.editor) this.drawGridOverlay();
     },
     // Starts dragging the window with the Move tool: only a press inside the window does, and the drag goes on outside the canvas too.
     handleWindowDown(event) {

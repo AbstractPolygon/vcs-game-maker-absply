@@ -60,6 +60,7 @@
           class="score-padding-field"
         />
         <v-select
+          v-if="!console7800"
           v-model="scorePaddingLines"
           :items="[0, 1, 2]"
           label="Add score padding"
@@ -76,23 +77,28 @@
       </div>
       <div class="score-bkcolor-row">
         <color-swatch-picker
-          :value="scoreColor"
+          :value="console7800 ? scorePaint7800.color : scoreColor"
+          :atari7800="console7800"
           :allow-clear="false"
           square
-          title="Click to set the color the score starts in (a Score color block changes it while the game runs; the bars follow it)"
-          @input="(byte) => byte !== null && (scoreColor = byte)"
+          :title="console7800 ? `Click to set the color the score is drawn in: ${scorePaint7800.register}, the color of the Score palette and Score color above (the Palettes of the Sprites and Playfield tabs show it too; what else is drawn in it changes with it). A Score color block changes it while the game runs.` :
+            'Click to set the color the score starts in (a Score color block changes it while the game runs; the bars follow it)'"
+          @input="(byte) => byte !== null && (console7800 ? setScorePaintColor7800(byte) : (scoreColor = byte))"
         />
         <span class="score-bkcolor-label">Score color</span>
         <color-swatch-picker
           :value="scoreBkColorSwatchValue"
-          :fallback-color="backgroundPreviewColor"
+          :atari7800="console7800"
+          :fallback-color="console7800 ? screenPreviewColor7800 : backgroundPreviewColor"
           clear-label="Use background color"
           square
-          title="Click to set the score row's background color"
+          :title="console7800 ? 'Click to set the color of the score\'s row (behind the digits, across the screen). It is drawn in the third color of the Score palette, so what else is drawn in that color changes with it. Use background color: the screen\'s color shows behind the score.' :
+            'Click to set the score row\'s background color'"
           @input="(byte) => (scoreBkColor = byte === null ? 'background' : byte)"
         />
         <span class="score-bkcolor-label">Score background color</span>
         <v-checkbox
+          v-if="!console7800"
           v-model="scoreFadeEnabled"
           label="Score fade shading (scorefade)"
           title="Adds shading to the score digits. Set the score's color (or keep changing it, e.g. every frame) with the Score category's color blocks on the Actions tab to see the effect - incrementing it continuously produces the classic Atari color-bar look."
@@ -100,6 +106,7 @@
           class="score-fade-switch"
         />
         <v-checkbox
+          v-if="!console7800"
           v-model="fiveScoreDigits"
           :disabled="cycleScoreOn || twoScoreLayoutOn"
           label="5 score digits"
@@ -110,9 +117,9 @@
         <v-checkbox
           v-model="extraGlyphsEnabled"
           label="Use extra glyphs (10-15)"
-          :title="console7800 ? 'Not used on the second console: its score draws the digits 0 to 9 (no extra bytes).' :
+          :title="console7800 ? 'Score digits of 10 to 15 (the score digit blocks) show these glyphs. Each glyph is characters of the tiles\' graphic, so it works with a secondary font too.' :
             secondaryActive ? 'Not available while a secondary score font is set.' : 'Costs 48 extra bytes of ROM space.'"
-          :disabled="secondaryActive || console7800"
+          :disabled="secondaryActive && !console7800"
           hide-details
           class="score-fade-switch"
         />
@@ -236,10 +243,12 @@ import EditorZoom from '../components/EditorZoom.vue';
 import GraphicEditorToolbar from '../components/GraphicEditorToolbar.vue';
 import PixelEditor from '../components/PixelEditor.vue';
 import PixelGridToggle from '../components/PixelGridToggle.vue';
-import {useConfigurationStorage, usePixelGridOverlayStorage, useScoreFontEditsStorage, useScoreFontStorage,
-  useSquishCustomScoreFontStorage} from '../hooks/project';
+import {useBackgroundsStorage, useConfigurationStorage, usePixelGridOverlayStorage, useScoreFontEditsStorage, useScoreFontStorage,
+  useSquishCustomScoreFontStorage, useWorkspaceStorage} from '../hooks/project';
 import {useEditorZoom} from '../hooks/zoom';
-import {DEFAULTS_7800, is7800} from '../hooks/rom-7800';
+import {DEFAULTS_7800, is7800, options7800Of} from '../hooks/rom-7800';
+import {characterPaint7800, color7800ToCss, palettes7800Of, startScreenColor7800Of} from '../utils/sprite-7800';
+import {tileFormatOf} from '../utils/tiles-7800';
 import {PALETTE_COLOR_ITEMS_7800, PALETTE_ITEMS_7800, configSetting} from '../utils/console';
 import {recordReorder} from '../hooks/reorder-history';
 import {colorByteToCss, scoreColorByteOf} from '../utils/palette';
@@ -301,6 +310,40 @@ export default defineComponent({
     const console7800 = computed(() => is7800(configurationStorage.value));
     const scorePalette7800 = configSetting(configurationStorage, 'scorePalette7800', DEFAULTS_7800.scorePalette7800);
     const scoreColor7800 = configSetting(configurationStorage, 'scoreColor7800', DEFAULTS_7800.scoreColor7800);
+    // A 7800 project's score is drawn in a color register of the Score palette (the one generators/b7800/score.js picks for the tiles'
+    // format): its Score color swatch shows and sets that color of the project's palettes (one Undo step for a run of changes, as on
+    // the Palettes of the Sprites and Playfield tabs).
+    const backgroundsStorage = useBackgroundsStorage();
+    const scorePaint7800 = computed(() => {
+      const config = configurationStorage.value || {};
+      const format = tileFormatOf(backgroundsStorage.value, options7800Of(config).displayMode);
+      return characterPaint7800(config, format, scorePalette7800.value, scoreColor7800.value);
+    });
+    const setScorePaintColor7800 = (byte) => {
+      const {paletteIndex, colorIndex} = scorePaint7800.value;
+      const config = configurationStorage.value || {};
+      const now = palettes7800Of(config);
+      if (now[paletteIndex][colorIndex] === byte) return;
+      const before = config.palettes7800 === undefined ? undefined : JSON.parse(JSON.stringify(config.palettes7800));
+      const next = now.map((colors) => colors.slice());
+      next[paletteIndex][colorIndex] = byte;
+      const put = (value) => {
+        const updated = {...(configurationStorage.value || {})};
+        if (value === undefined) delete updated.palettes7800;
+        else updated.palettes7800 = JSON.parse(JSON.stringify(value));
+        configurationStorage.value = updated;
+      };
+      put(next);
+      recordReorder({
+        key: `palettes7800-${paletteIndex}-${colorIndex}`,
+        undo: () => put(before),
+        redo: () => put(next),
+        isCurrent: () => JSON.stringify((configurationStorage.value || {}).palettes7800) === JSON.stringify(next),
+      });
+    };
+    // What shows behind a 7800 score with Use background color: the screen's color at the start (the project's).
+    const workspaceStorage = useWorkspaceStorage();
+    const screenPreviewColor7800 = computed(() => color7800ToCss(startScreenColor7800Of(configurationStorage.value, workspaceStorage.value)));
 
     // Squish (and Squish Custom, which starts from Squish's  digits and is
     // then editable below like the regular Custom font) shrinks the score
@@ -732,7 +775,8 @@ export default defineComponent({
     };
 
     return {
-      console7800, scorePalette7800, scoreColor7800, PALETTE_ITEMS_7800, PALETTE_COLOR_ITEMS_7800,
+      console7800, scorePalette7800, scoreColor7800, PALETTE_ITEMS_7800, PALETTE_COLOR_ITEMS_7800, scorePaint7800, setScorePaintColor7800,
+      screenPreviewColor7800,
       state,
       handleChange,
       handleReset,

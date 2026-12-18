@@ -103,7 +103,7 @@
             @change="handleChangeConfiguration"
             :items="romSizes7800"
             label="ROM size"
-            hint="Sizes over 48k switch banks; RAM adds 16K of RAM at $4000, BANKRAM two banks of it."
+            hint="Sizes over 48k switch banks, and a title screen too big for the rest goes in separate banks; RAM adds 16K of RAM at $4000, BANKRAM two banks of it."
             persistent-hint
           />
           <v-checkbox

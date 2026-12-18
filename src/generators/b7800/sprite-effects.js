@@ -318,7 +318,7 @@ export default (Blockly, B) => {
     // a palette's back.
     const initial = palettes7800Of(this.config).flat();
     setup.push('asm', 'ldx #23', '@_sprpalinit1', 'lda _sprpalinit,x', `sta ${palcol},x`, 'dex', 'bpl _sprpalinit1',
-        ...(this.pfFades.has('bk') ? [`lda #$${this.emptyProject ? 'C4' : '00'}`, `sta ${palcol}+24`] : []), 'end');
+        ...(this.pfFades.has('bk') ? [`lda #${this.startScreenColor}`, `sta ${palcol}+24`] : []), 'end');
     const work = [];
     // (temp2: the palette's first color register less P0C1, temp3: its first color in _palcol.)
     const palettePlaces = (sprite) => [`lda ${v('_sprp')}+${sprite}`, 'asl', 'asl', 'sta temp2', `lda ${v('_sprp')}+${sprite}`, 'asl', 'clc',

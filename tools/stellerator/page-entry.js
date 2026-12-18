@@ -26,7 +26,18 @@ const create = (config) => {
     },
     newFrame,
   };
-  const video = new Video(canvas, config).init();
+  const video = new Video(canvas, config);
+  // The driver fits the picture into a 4:3 box inside its canvas; public/index.html already sizes the canvas to the picture's
+  // proportions (the 2600's 160 color clocks, the 7800's 320 pixels at half a clock, by the lines the frame has), so the picture fills
+  // it, the same as without effects. (With the 4:3 box, the 7800's 320x240 frame was drawn shorter, with black bars above and below.)
+  video._createVertexCoordinateBuffer = function() {
+    if (!this._gl) return;
+    const gl = this._gl;
+    this._vertexCoordinateBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this._vertexCoordinateBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([1, 1, -1, 1, 1, -1, -1, -1]), gl.STATIC_DRAW);
+  };
+  video.init();
   video.bind(endpoint);
   let closed = false;
 

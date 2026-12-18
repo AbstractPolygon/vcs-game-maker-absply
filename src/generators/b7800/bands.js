@@ -1,20 +1,21 @@
 // The status bands of an Atari 7800 project: zones at the top and the bottom of the screen with 8 palettes of their colors, set in the
 // Options tab (Atari 7800 Options: Top status band, Bottom status band) and on each background card of the Playfield tab, a background
-// setting a band having its zones and colors (utils/bands-7800.js). They are put in by 7800basic's three interrupts of a frame (its
-// splitmode samples):
-//   adjustvisible moves the interrupts at the top and the bottom of the sprites' area to the bands' edges (7800basic then leaves the bands
-//   out of the sprites' work: a sprite moving into a band glitches);
-//   topscreenroutine, where the sprites' area starts, puts the project's colors back in the palettes a band changes;
-//   bottomscreenroutine, where it ends, puts in the bottom band's colors;
-//   userinterrupt, off the screen, puts in the top band's colors for the next frame.
+// setting a band having its zones and colors (utils/bands-7800.js). They are put in by 7800basic's three interrupts of a frame:
+//   topscreenroutine, on zone 0 (where 7800basic has it), counts lines down to the top band's edge and puts the project's colors back in
+//   the ones the top band changes;
+//   bottomscreenroutine, its interrupt moved by adjustvisible to a zone or more above the bottom band, waits for the band's edge and puts
+//   in the bottom band's colors;
+//   userinterrupt, off the screen, puts in the top band's colors for the next frame and the project's in the others a band changes.
+// (See bandsProgram for the timing.) Both on-screen routines hold the CPU from their interrupt to their edge, so the game's code goes on
+// after the edges, as it did with the interrupts at the edges (a sprite moving into a band glitches, as 7800basic's splitmode samples).
 // Each different set of bands is a configuration (0 the project's, the one shown without a background); _bandk is the one shown, set when
-// a background is chosen (_bgselect, see b7800/background.js: the table _bgband gives a background's), and _bandzones moves the interrupts
-// when its zones differ from those in (_bandvt, _bandvb: the first zone and the last above the bottom band, times 3 as adjustvisible
-// takes them). Only the colors a band changes are written, so the change at a band's edge takes as few lines as it can. The project's
-// colors come from where the title screen's restore takes them (b7800/titlescreen.js titleGameColorWrites): _palcol with the sprite and
-// playfield color blocks, the score's and the text's colors when blocks keep them, else the colors set on the cards. While the title
-// screen's palettes are in (its _ttdraw to _ttrest) nothing is written, and the bands are off (the interrupts back at the whole screen's
-// edges), as its sprites go anywhere.
+// a background is chosen (_bgselect, see b7800/background.js: the table _bgband gives a background's), and _bandzones moves the bottom
+// interrupt when its zone differs from the one in (_bandvb, times 3 as adjustvisible takes it; the entry after the last zone, where
+// 7800basic starts it, for a configuration with no bottom band or while the bands are off). Only the colors a band changes are written.
+// The project's colors come from where the title screen's restore takes them (b7800/titlescreen.js titleGameColorWrites): _palcol with
+// the sprite and playfield color blocks, the score's and the text's colors when blocks keep them, else the colors set on the cards.
+// While the title screen's palettes are in (its _ttdraw to _ttrest) nothing is written, and the bands are off, as its sprites go
+// anywhere.
 import {palettes7800Of} from '../../utils/sprite-7800';
 import {backgroundBands7800} from '../../utils/bands-7800';
 
@@ -54,58 +55,153 @@ export default (Blockly, B) => {
 
   // The bands' lines, or null without bands: {setup (the project's bands in at the start), subroutines (the three routines and
   // _bandzones), tables}.
+  //
+  // The timing (lines counted from the one topscreenroutine's interrupt comes on, 2 lines above zone 0: MARIA raises a zone's interrupt
+  // as its DMA for the zone above's last line ends, and DMA builds the line under the one it is on). A color written in the first 7 CPU
+  // cycles of a line (after sta WSYNC, before that line's DMA) is in for the whole of that line; 3 stores fit (sta/stx/sty of
+  // colors loaded before the WSYNC), so a band's edge changes its first 3 colors exactly and the rest after that line's DMA.
+  //   top: the interrupt is on zone 0, which comes in the lines above the screen (no DMA to speak of), so the routine always starts on
+  //   the same line; it counts lines with WSYNC down to the line above the top band's edge (writing the line marker below on the way).
+  //   bottom: the routine can start several lines after its interrupt (the DMA of busy lines leaves the CPU little time), so it cannot
+  //   count lines. The top routine starts the RIOT timer (TIM64T or T1024T) at a known cycle of a known line so that it runs out partway
+  //   through a known line; the bottom routine's interrupt is a zone or more above the band, and it waits with WSYNC until TIMINT says the
+  //   timer ran out, then counts the lines left. (Only 7800basic's paddle, mouse, trak-ball and driving reads use the timer, while the
+  //   screen is drawn; the app does not use those controllers.)
+  // A slow access (TIA, RIOT) takes 1.5 cycles of a line's time but counts 1 on the timer: the marker allows 30 to 95 cycles of them
+  // between the two routines.
   B.bandsProgram = function() {
     const {configs, byId, any} = this.bandConfigs();
     if (!any) return null;
-    const last = this.options.screenHeight / this.options.zoneHeight - 1;
+    const zh = this.options.zoneHeight;
+    const zoneCount = this.options.screenHeight / zh;
     const v = (name) => this.devVar(name);
+    const end = zoneCount * 3;
     // (The title's palettes in: nothing written.)
     const titlePal = this.title ? bitParts(this.flagBit('tt', 'pal')) : null;
-    // A routine: for each configuration with writes, its writes (taken by _bandk; one list when they are all the same); left out when no
-    // configuration has any (7800basic calls only the ones there are).
-    const routine = (name, writesOf) => {
-      const all = configs.map((config) => writesOf(config));
-      if (!all.some((writes) => writes.length)) return [];
-      const lists = all.every((writes) => JSON.stringify(writes) === JSON.stringify(all[0])) ? [all[0]] : all;
-      const lines = [`@${name}`, 'asm', ...(titlePal ? [`lda ${titlePal.byte}`, `and #${titlePal.mask}`, `bne ${name}_done`] : [])];
-      if (lists.length > 1) lines.push(`ldx ${v('_bandk')}`);
-      lists.forEach((writes, k) => {
-        if (!writes.length) return;
-        const next = `${name}_${k}`;
-        if (lists.length > 1) lines.push(`cpx #${k}`, `bne ${next}`);
-        lines.push('sta WSYNC', ...writes.flatMap(([register, source]) => [`lda ${source}`, `sta ${register}`]), 'rts');
-        if (lists.length > 1) lines.push(`@${next}`);
-      });
+    const off = bitParts(this.flagBit('band', 'off'));
+    const titleSkip = (label) => (titlePal ? [`lda ${titlePal.byte}`, `and #${titlePal.mask}`, `bne ${label}`] : []);
+    // (The colors any configuration changes, and where the project's are: one source a register, the last write of the title's restore.)
+    const changed = new Set(configs.flatMap((config) => [...config.topChanges, ...config.bottomChanges]).map(([register]) => register));
+    const restoreOf = new Map();
+    this.titleGameColorWrites([...new Set([...changed].map((register) => Number(register[1])))].sort((a, b) => a - b))
+        .forEach(([register, source]) => restoreOf.set(register, source));
+    const ordered = (registers) => [...registers].sort();
+    // Writes at a band's edge, [register, source]: the first 3 loaded into A, X, Y before the WSYNC and stored right after it.
+    const edge = (writes) => {
+      const loads = ['lda', 'ldx', 'ldy'];
+      const stores = ['sta', 'stx', 'sty'];
+      const first = writes.slice(0, 3);
+      return [...first.map(([, source], i) => `${loads[i]} ${source}`), 'sta WSYNC', ...first.map(([register], i) => `${stores[i]} ${register}`),
+        ...writes.slice(3).flatMap(([register, source]) => [`lda ${source}`, `sta ${register}`])];
+    };
+    // Each configuration's timing (null: none needed): top (lines to the top edge's WSYNC, 0 for no top edge), marker {line, register,
+    // value}, bottom {zone (the interrupt's, times 3), poll (lines the timer is waited for at most), after (lines counted after it)}.
+    // (Whether score a comes before score b: the first entry that differs is lower.)
+    const lower = (a, b) => {
+      const i = a.findIndex((entry, j) => entry !== b[j]);
+      return i >= 0 && a[i] < b[i];
+    };
+    const timing = (config) => {
+      const topWrites = ordered(config.topChanges.map(([register]) => register));
+      const topEdge = topWrites.length ? 2 + config.top * zh : 0;
+      const bottomEdge = config.bottomChanges.length ? 2 + (zoneCount - config.bottom) * zh : 0;
+      if (!bottomEdge) return {topEdge, marker: null, bottom: null};
+      // (The marker's line: one the top routine waits through anyway, else lines added after its first.)
+      const markerLines = topEdge ? Array.from({length: topEdge - 2}, (_, i) => 2 + i) : Array.from({length: 18}, (_, i) => 2 + i);
+      let best = null;
+      for (let early = 1; early <= 3; early++) {
+        // (The interrupt comes 2 lines above its zone; the routine can start up to 4 lines after it.)
+        const raised = bottomEdge - early * zh - 2;
+        if (raised < Math.max(topEdge, 2) + 3) break;
+        for (let found = raised + 5; found <= bottomEdge - 1; found++) {
+          markerLines.forEach((line) => {
+            if (line > raised - 3) return;
+            // (Cycles from the timer write, cycle 7 of its line, to TIMINT read, cycle 3: more than value * interval when it ran out.)
+            const cycles = (found - line) * 113.5 - 4;
+            [[64, 'TIM64T'], [1024, 'T1024T']].forEach(([interval, register]) => {
+              const value = Math.ceil((cycles - 95) / interval);
+              const margin = cycles - value * interval;
+              if (value < 1 || value > 255 || margin < 30) return;
+              const cost = early * zh + (topEdge ? 0 : line - 2);
+              // (A margin under 60 cycles is worth 2 lines more of waiting; then the larger margin, in steps of 10, then the later line.)
+              const score = [cost + (margin < 60 ? 2 : 0), -Math.floor(margin / 10), -found];
+              if (!best || lower(score, best.score)) best = {score, line, register, value, early, found, raised};
+            });
+          });
+        }
+        if (best) break;
+      }
+      // (None found, which the band limits leave out: the interrupt on the band's zone and its colors after a WSYNC, a line out at times.)
+      if (!best) return {topEdge, marker: null, bottom: {zone: (zoneCount - config.bottom) * 3, poll: 0, after: 0}};
+      return {topEdge, marker: {line: best.line, register: best.register, value: best.value},
+        bottom: {zone: (zoneCount - config.bottom - best.early) * 3, poll: best.found - best.raised + 4, after: bottomEdge - 1 - best.found}};
+    };
+    const timings = configs.map(timing);
+    // A routine with a part for each configuration (taken by _bandk; one part when they are all the same), left out when none has one.
+    // (partOf(config, k, label): label in the part's labels, the same in all when compared.)
+    const routine = (name, partOf, prefix) => {
+      const alike = configs.map((config, k) => JSON.stringify(partOf(config, k, 's')));
+      const parts = configs.map((config, k) => partOf(config, k, String(k)));
+      if (!parts.some((part) => part.length)) return [];
+      const lines = [`@${name}`, 'asm', ...prefix(`${name}_done`)];
+      if (alike.every((part) => part === alike[0])) {
+        lines.push(...partOf(configs[0], 0, 's'), 'rts');
+      } else {
+        lines.push(`ldx ${v('_bandk')}`);
+        parts.forEach((part, k) => {
+          if (!part.length) return;
+          lines.push(`cpx #${k}`, `bne ${name}_${k}`, ...part, 'rts', `@${name}_${k}`);
+        });
+      }
       lines.push(`@${name}_done`, 'rts', 'end');
       return lines;
     };
-    // (The palettes any configuration changes: a band of the one shown before _bandk changed may have changed one the new one does not.)
-    const changed = new Set(configs.flatMap((config) => [...config.topChanges, ...config.bottomChanges]).map(([register]) => Number(register[1])));
-    const restore = () => this.titleGameColorWrites([...changed].sort((a, b) => a - b));
-    const constants = (list) => list.map(([register, color]) => [register, `#${hex(color)}`]);
-    const off = bitParts(this.flagBit('band', 'off'));
-    // (_bandzones: the zones of _bandk, or the whole screen while the bands are off; adjustvisible when they differ from those in.)
-    const zones = ['@_bandzones', 'asm', `lda ${off.byte}`, `and #${off.mask}`, 'beq _bandzones1', 'lda #0', `ldy #${last * 3}`,
-      'jmp _bandzones2', '@_bandzones1', `ldx ${v('_bandk')}`, 'lda _bandtz,x', 'ldy _bandbz,x',
-      '@_bandzones2', `cmp ${v('_bandvt')}`, 'bne _bandzones3', `cpy ${v('_bandvb')}`, 'beq _bandzones4',
-      '@_bandzones3', `sta ${v('_bandvt')}`, `sty ${v('_bandvb')}`, 'sta temp1', 'sty temp2', 'jsr adjustvisible',
-      '@_bandzones4', 'rts', '@USED_ADJUSTVISIBLE = 1', 'end'];
+    // (Labels in a part: the configuration's number in them.)
+    const loop = (label, count) => (count > 0 ? [`ldy #${count}`, `@${label}`, 'sta WSYNC', 'dey', `bne ${label}`] : []);
+    const topPart = (config, k, label) => {
+      const {topEdge, marker} = timings[k];
+      if (!topEdge && !marker) return [];
+      const writes = ordered(config.topChanges.map(([register]) => register)).map((register) => [register, restoreOf.get(register)]);
+      // (After the routine's first WSYNC it is on line 1: the marker's line comes after (line - 1) more, the edge's WSYNC on topEdge - 1.)
+      if (!marker) return [...loop(`_bandt${label}a`, topEdge - 2), ...edge(writes)];
+      const lines = [`ldx #${marker.value}`, ...loop(`_bandt${label}a`, marker.line - 1), `stx ${marker.register}`];
+      if (topEdge) lines.push(...loop(`_bandt${label}b`, topEdge - 1 - marker.line), ...edge(writes));
+      return lines;
+    };
+    const restoreAll = ordered(changed).flatMap((register) => [`lda ${restoreOf.get(register)}`, `sta ${register}`]);
+    // topscreenroutine: its first WSYNC before anything, so the line counting starts on a known line. With the bands off, the project's
+    // colors (userinterrupt put the top band's in) right away, above the screen.
+    const top = routine('topscreenroutine', topPart, (done) => ['sta WSYNC', ...titleSkip(done), `lda ${off.byte}`, `and #${off.mask}`,
+      'beq topscreenroutine_on', ...restoreAll, 'rts', '@topscreenroutine_on']);
+    const bottom = routine('bottomscreenroutine', (config, k, label) => {
+      const {bottom: b} = timings[k];
+      if (!b) return [];
+      const writes = ordered(config.bottomChanges.map(([register]) => register))
+          .map((register) => [register, `#${hex(config.bottomChanges.find(([r]) => r === register)[1])}`]);
+      const poll = b.poll ? [`ldy #${b.poll}`, `@_bandb${label}a`, 'sta WSYNC', 'bit TIMINT', `bmi _bandb${label}b`, 'dey',
+        `bne _bandb${label}a`, `@_bandb${label}b`] : [];
+      return [...poll, ...loop(`_bandb${label}c`, b.after), ...edge(writes)];
+    }, (done) => [...titleSkip(done), `lda ${off.byte}`, `and #${off.mask}`, `bne ${done}`]);
+    // userinterrupt, above the screen: the top band's colors, and the project's in the others changed.
+    const user = routine('userinterrupt', (config) => ordered(changed).flatMap((register) => {
+      const topColor = config.topChanges.find(([r]) => r === register);
+      return [`lda ${topColor ? `#${hex(topColor[1])}` : restoreOf.get(register)}`, `sta ${register}`];
+    }), (done) => titleSkip(done));
+    // (_bandzones: the bottom interrupt's zone of _bandk, or the whole screen's end while the bands are off; adjustvisible when it differs
+    // from the one in. The top one stays on zone 0.)
+    const zones = ['@_bandzones', 'asm', `lda ${off.byte}`, `and #${off.mask}`, 'beq _bandzones1', `ldy #${end}`, 'jmp _bandzones2',
+      '@_bandzones1', `ldx ${v('_bandk')}`, 'ldy _bandbz,x', '@_bandzones2', `cpy ${v('_bandvb')}`, 'beq _bandzones3', `sty ${v('_bandvb')}`,
+      'sty temp2', 'lda #0', 'sta temp1', 'jsr adjustvisible', '@_bandzones3', 'rts', '@USED_ADJUSTVISIBLE = 1', 'end'];
     const maxId = Math.max(0, ...byId.keys());
     const tables = [
-      ['data _bandtz', configs.map((config) => config.top * 3).join(', '), 'end'].join('\n'),
-      ['data _bandbz', configs.map((config) => (last - config.bottom) * 3).join(', '), 'end'].join('\n'),
+      ['data _bandbz', timings.map((t) => (t.bottom ? t.bottom.zone : end)).join(', '), 'end'].join('\n'),
       ...(configs.length > 1 && byId.size ? [['data _bgband', Array.from({length: maxId + 1}, (_, id) => byId.get(id) || 0).join(', '), 'end']
           .join('\n')] : []),
     ];
     return {
-      // (7800basic's interrupts start at the whole screen's edges: 0 and the last zone.)
-      setup: [`${v('_bandk')} = 0`, `${v('_bandvt')} = 0`, `${v('_bandvb')} = ${last * 3}`, 'gosub _bandzones'],
-      subroutines: [
-        ...routine('topscreenroutine', restore),
-        ...routine('bottomscreenroutine', (config) => constants(config.bottomChanges)),
-        ...routine('userinterrupt', (config) => constants(config.topChanges)),
-        ...zones,
-      ].join('\n'),
+      // (7800basic's interrupts start at the whole screen's edges: on zone 0 and on the entry after the last zone.)
+      setup: [`${v('_bandk')} = 0`, `${v('_bandvb')} = ${end}`, 'gosub _bandzones'],
+      subroutines: [...top, ...bottom, ...user, ...zones].join('\n'),
       tables: tables.join('\n'),
     };
   };

@@ -17,8 +17,8 @@
 // tile for none). The two scores (the Score tab's Score layout, and the layouts Set score layout blocks name): the score is still one
 // number of six digits, drawn as two groups with a gap; Score left and Score right read and change the digits of a group.
 import {useConfigurationStorage} from '../../hooks/project';
-import {FORMATS_7800, palettes7800Of, shownColor} from '../../utils/sprite-7800';
-import {DECIMAL_DIGIT_COUNT, DIGIT_HEIGHT, DIGIT_WIDTH, fontToDigits, resolveScoreDigitBytes, secondaryScoreFontName}
+import {FORMATS_7800, characterPaint7800} from '../../utils/sprite-7800';
+import {DECIMAL_DIGIT_COUNT, DIGIT_COUNT, DIGIT_HEIGHT, DIGIT_WIDTH, fontToDigits, resolveScoreDigitBytes, secondaryScoreFontName}
 from '../../utils/score-font';
 import {scoreShown7800, tileClocksOf} from '../../utils/tiles-7800';
 import {DEFAULTS_7800} from '../../hooks/rom-7800';
@@ -66,18 +66,7 @@ export default (Blockly, B) => {
   // palette's color `colorSetting` (1 to 3), else its color 1, else the first that shows one of its colors, else the first that shows at
   // all: 320B's and 320C's palettes go by groups.)
   B.characterPaint = function(paletteSetting, colorSetting = 1) {
-    const cfg = config();
-    const format = this.backgroundData().format;
-    const values = FORMATS_7800[format].values;
-    const palette = Math.max(0, Math.min(7, Math.round(Number(paletteSetting)) || 0));
-    const candidates = Array.from({length: values}, (_, i) => i + 1).map((v) => ({v, shown: shownColor(format, palette, [v, v], 0)}))
-        .filter(({shown}) => shown && shown.color);
-    const wanted = Math.max(1, Math.min(3, Math.round(Number(colorSetting)) || 1));
-    const pick = candidates.find(({shown}) => shown.palette === palette && shown.color === wanted) ||
-      candidates.find(({shown}) => shown.palette === palette && shown.color === 1) ||
-      candidates.find(({shown}) => shown.palette === palette) || candidates[0] || {v: 1, shown: {palette, color: 1}};
-    return {palette, pixel: pick.v, register: `P${pick.shown.palette}C${pick.shown.color}`,
-      color: palettes7800Of(cfg)[pick.shown.palette][pick.shown.color - 1]};
+    return characterPaint7800(config(), this.backgroundData().format, paletteSetting, colorSetting);
   };
 
   // The score's look: its format (the tiles'), the characters a digit takes, and how it is drawn (characterPaint) in the Options tab's
@@ -108,13 +97,21 @@ export default (Blockly, B) => {
     return fonts;
   };
 
-  // The pixels of the digits of the score's fonts, rows of the zone's height: a font's ten digits after each other, a digit as wide as
-  // its characters.
+  // The glyphs a score font has in the graphic: the ten digits, or all 16 with the Score tab's Use extra glyphs (10-15) on (a digit of
+  // 10 to 15 shows glyph 10 to 15). Not limited as on the 2600: the glyphs are characters of the tiles' graphic, so the extra ones work
+  // with the secondary font too.
+  B.scoreGlyphCount = function() {
+    return config().scoreFontExtraGlyphsEnabled ? DIGIT_COUNT : DECIMAL_DIGIT_COUNT;
+  };
+
+  // The pixels of the glyphs of the score's fonts, rows of the zone's height: a font's glyphs (scoreGlyphCount, a missing one blank)
+  // after each other, a glyph as wide as a digit's characters.
   B.scoreDigitPixels = function(tileWidth, zoneHeight) {
     const data = this.scoreData();
     const digitWidth = tileWidth * data.charsPerDigit;
     const top = Math.max(0, Math.floor((zoneHeight - DIGIT_HEIGHT) / 2));
-    const glyphs = this.scoreFonts().flatMap((font) => fontToDigits(resolveScoreDigitBytes(font)).slice(0, DECIMAL_DIGIT_COUNT));
+    const count = this.scoreGlyphCount();
+    const glyphs = this.scoreFonts().flatMap((font) => fontToDigits(resolveScoreDigitBytes(font, count)).slice(0, count));
     // (The bars' characters: each pattern of the units one holds but the empty one, the rows of the digits lit.)
     const bars = this.scoreBarsUsed ? this.scoreBarLayout() : null;
     const barPixel = this.scoreBarsSeparateColor() ? this.scoreBarPaint().pixel : data.pixel;
@@ -158,22 +155,28 @@ export default (Blockly, B) => {
     const digits = Math.max(1, Math.min(3, Math.round(Number(cfg.scoreColor7800 ?? DEFAULTS_7800.scoreColor7800)) || 1));
     return this.characterPaint(cfg.scorePalette7800 ?? DEFAULTS_7800.scorePalette7800, (digits + 1) % 3 + 1);
   };
-  // The color the score's background row starts in: the Score tab's Score background color, black when it is the background's.
-  B.scoreBkStart = function() {
+  // The Score tab's Score background color as a color byte, or null when it is "Use background color" (the screen's shows behind the
+  // score).
+  B.scoreBkSetting = function() {
     const byte = config().scoreBkColor;
-    return Number.isFinite(Number(byte)) && byte !== null && byte !== '' ? Number(byte) & 255 : 0;
+    return Number.isFinite(Number(byte)) && byte !== null && byte !== '' && byte !== 'background' ? Number(byte) & 255 : null;
   };
-  // The background row's paint when the score has one: a block sets its color, the score is shown, and the tiles' format draws it in a
-  // pixel the digits and the bars' color are not drawn in (else null, with a warning). (From the settings only: the block asks while the
-  // blocks are made, before it is known whether the bars have a separate color.)
+  // The color the score's background row starts in: the Score tab's Score background color, else the screen's.
+  B.scoreBkStart = function() {
+    const byte = this.scoreBkSetting();
+    return byte !== null ? byte : parseInt(this.startScreenColor.slice(1), 16);
+  };
+  // The background row's paint when the score has one: the Score tab sets its Score background color or a block sets it, the score is
+  // shown, and the tiles' format draws it in a pixel the digits and the bars' color are not drawn in (else null, with a warning). (From
+  // the settings only: the block asks while the blocks are made, before it is known whether the bars have a separate color.)
   B.scoreBkRow = function() {
     if (this.scoreBkRowMade !== undefined) return this.scoreBkRowMade;
     let row = null;
-    if (this.scoreBkUsed && this.scoreData().shown) {
+    if ((this.scoreBkUsed || this.scoreBkSetting() !== null) && this.scoreData().shown) {
       const paint = this.scoreBkPaint();
       const taken = [this.scoreData().pixel, this.scoreBarPaint().pixel];
       if (taken.includes(paint.pixel)) {
-        this.warnings.push('Score set background color: the tiles\' format has no third color of the score palette to draw the score\'s background in; it does nothing.');
+        this.warnings.push('Score background color: the tiles\' format has no third color of the score palette to draw the score\'s background in; it does nothing.');
       } else {
         row = paint;
       }
@@ -557,7 +560,7 @@ export default (Blockly, B) => {
     // number on; shifts is the power of 2 that is.)
     const step = bytes * dc;
     const shifts = Math.log2(step);
-    const fontStride = DECIMAL_DIGIT_COUNT * step;
+    const fontStride = this.scoreGlyphCount() * step;
     const switched = this.scoreFontSwitched;
     const fontVar = switched ? this.devVar('_scorefont') : null;
     const base = switched ? this.devVar('_scorebase') : null;

@@ -319,8 +319,10 @@ const editedFontBytes = (font) => {
 // height) is meaningful to that minikernel's  fixed-height drawing
 // routine - it only cares about having 8 real bytes per digit to read,
 // wherever they came from.
-export const resolveScoreDigitBytes = (font) => {
-  const decimalByteCount = DECIMAL_DIGIT_COUNT * DIGIT_HEIGHT;
+// count: the glyphs wanted, the ten digits by default (the second console's score takes all 16 with the extra glyphs on; a font
+// without them gives fewer, the caller pads).
+export const resolveScoreDigitBytes = (font, count = DECIMAL_DIGIT_COUNT) => {
+  const decimalByteCount = count * DIGIT_HEIGHT;
   try {
     if (font === SQUISH_CUSTOM_SCORE_FONT) {
       const bytes = customSquishFontBytes();

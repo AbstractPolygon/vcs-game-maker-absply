@@ -66,13 +66,25 @@ export const applyEmulatorConsole = (config) => {
 
 // The lines of a 7800basic build's output that tell how much room is left (the main area of each bank, the graphics
 // blocks, the DMA holes, the reserved area, the zone memory and the stack), shown in the ROM space panel under the ROM
-// buttons; freeBytes adds up the main areas.
+// buttons. total: the room left in the whole ROM (romSize's bytes): the main areas and the graphics blocks of every bank, and 16K for
+// each bank of a bankswitched size that nothing is in (7800basic says nothing of those: the title screen's pages are the only thing
+// put in the banks between bank 1 and the last, see generators/b7800/titlescreen.js titleGraphics). program: the main area the
+// program goes in (the one main area, or bank 1's), out of 16K in a bankswitched size, else the whole ROM.
 const SPACE_LINE_7800 = /bytes (of ROM space )?left|zone memory|stack allowance/;
-export const romSpaceOf7800 = (lines) => {
+export const romSpaceOf7800 = (lines, romSize) => {
   const space = lines.map((line) => line.replace(/^\*+\s*INFO\s*/, '').trim()).filter((line) => SPACE_LINE_7800.test(line));
-  const mains = space.map((line) => /^(-?\d+) bytes of ROM space left in the main area/.exec(line)).filter(Boolean);
-  return mains.length ? {console7800: true, total: {freeBytes: mains.reduce((sum, m) => sum + Number(m[1]), 0), usableBytes: 0},
-    lines7800: space} : null;
+  const mains = space.map((line) => /^(-?\d+) bytes of ROM space left in the main area(?: of bank (\d+))?/.exec(line)).filter(Boolean);
+  if (!mains.length) return null;
+  const blocks = space.map((line) => /^(?:bank #(\d+), )?GFX block #\d+ has (\d+) bytes left/.exec(line)).filter(Boolean);
+  const lastBank = lastBank7800(romSize);
+  const banksWithLines = new Set([...mains.map((m) => m[2]), ...blocks.map((m) => m[1])].filter(Boolean).map(Number));
+  const emptyBanks = lastBank ? Array.from({length: lastBank}, (_, i) => i + 1).filter((bank) => !banksWithLines.has(bank)).length : 0;
+  const romBytes = (parseInt(romSize, 10) || 0) * 1024;
+  const program = mains.filter((m) => !m[2] || m[2] === '1').reduce((sum, m) => sum + Number(m[1]), 0);
+  return {console7800: true, banked: !!lastBank, lines7800: space,
+    total: {freeBytes: mains.reduce((sum, m) => sum + Number(m[1]), 0) + blocks.reduce((sum, m) => sum + Number(m[2]), 0) +
+      emptyBanks * 16384, usableBytes: romBytes},
+    program: {freeBytes: program, usableBytes: lastBank ? 16384 : romBytes}};
 };
 
 // What to do when a build ran out of room (7800basic's "-N bytes of ROM space left in ..." lines in its output), or null: the most
@@ -181,7 +193,7 @@ export const build7800Rom = async (generate, graphicFiles = () => ({}), measure 
   }
   loadInEmulator(config, result.output, !!config.enableAtariVox);
   setCompiledRomBytes(result);
-  const space = romSpaceOf7800(buildLines);
+  const space = romSpaceOf7800(buildLines, options.romSize);
   setRomCapacity(space && {...space, variableUsage: variableUsage()});
   if (measure) {
     try {

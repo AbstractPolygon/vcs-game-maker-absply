@@ -5,7 +5,7 @@ import {useShiftKey} from '../hooks/shift-key';
 // Same Shift-to-square constraint as rectangle-tool.js - equalizes the
 // bounding box's width/height (preserving drag direction) so the oval
 // becomes a circle instead of whatever aspect ratio the drag happened to be.
-const squareEndpoint = (x0, y0, x1, y1) => {
+export const squareEndpoint = (x0, y0, x1, y1) => {
   const dx = x1 - x0;
   const dy = y1 - y0;
   const size = Math.max(Math.abs(dx), Math.abs(dy));
@@ -21,7 +21,7 @@ const squareEndpoint = (x0, y0, x1, y1) => {
 // that reaches all four sides of the box and steps evenly, where rounding
 // points sampled around the edge bunched up at some angles, left bumps
 // and spilled one cell past the box.
-const ellipseOutline = (xStart, yStart, xEnd, yEnd, color) => {
+export const ellipseOutline = (xStart, yStart, xEnd, yEnd, color) => {
   const width = xEnd - xStart + 1;
   const height = yEnd - yStart + 1;
   const cx = (width - 1) / 2;
