@@ -56,6 +56,12 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
       });
     }
     console.log('saved', out);
+    // (LOGMATCH: a regular expression; the lines of the page (the compile log among them) it matches are printed, the warnings of a build.)
+    if (process.env.LOGMATCH) {
+      const text = await evaluate('document.body.innerText');
+      const re = new RegExp(process.env.LOGMATCH);
+      [...new Set(String(text).split('\n').filter((line) => re.test(line)))].forEach((line) => console.log('LOG', line));
+    }
   } else {
     console.log('-- not built');
     const source = await evaluate('window.__vcs7800src || ""');
