@@ -70,3 +70,61 @@ export const collectDebugVariables = (variableUsage, symbolmap) => {
   // In memory address order, which is the order the debug overlay and its variable list show them in.
   return [...found.values()].sort((a, b) => a.address - b.address || a.name.localeCompare(b.name));
 };
+
+// A 7800 program's waits for the screen, as [[from, to]] address ranges (see idleRanges7800 below), for the 7800 emulator's debug info.
+const debugIdle7800 = ref([]);
+
+export const useDebugIdle7800 = () => debugIdle7800;
+
+export const setDebugIdle7800 = (value) => {
+  debugIdle7800.value = value;
+};
+
+// DASM's symbol file of a 7800 build (its lines "name address ..."), as {name: address}.
+export const symbolsOf7800 = (text) => {
+  const symbols = {};
+  String(text || '').split(/\r?\n/).forEach((line) => {
+    const m = /^(\S+)\s+([0-9a-fA-F]{4})\b/.exec(line);
+    if (m) symbols[m[1]] = parseInt(m[2], 16);
+  });
+  return symbols;
+};
+
+// The variables of a 7800 build (see variableDims in generators/b7800.js: a to z, var0 to var99, the RAM from $2200 and the cartridge's),
+// with the address each one has. A list is listed a byte at a time under the project's name for it (name[0], name[1] ...); a run of
+// bytes the blocks keep, by its first.
+export const collectDebugVariables7800 = (variableUsage, symbols) => {
+  if (!variableUsage || !symbols) return [];
+  const found = new Map();
+  const add = (name, address, owner) => {
+    if (!name || found.has(name) || address === undefined || Number.isNaN(address)) return;
+    found.set(name, {name, address, owner});
+  };
+  ['letterAssignments', 'varSlotAssignments', 'extraRamAssignments', 'cartRamAssignments'].forEach((key) => {
+    (variableUsage[key] || []).forEach((assignment) => {
+      const run = /^(.*) \((\d+) bytes\)$/.exec(assignment.name || '');
+      const name = run ? run[1] : assignment.name;
+      const slot = String(assignment.slot || '');
+      const address = symbols[name] !== undefined ? symbols[name] : slot.startsWith('$') ? parseInt(slot.slice(1), 16) : symbols[slot];
+      if (address === undefined) return;
+      const owner = assignment.isUserVariable || assignment.isList ? 'user' : 'block';
+      if (run && assignment.isList) {
+        for (let i = 0; i < Number(run[2]); i++) add(`${assignment.listName || name}[${i}]`, address + i, owner);
+      } else {
+        add(name, address, owner);
+      }
+    });
+  });
+  return [...found.values()].sort((a, b) => a.address - b.address || a.name.localeCompare(b.name));
+};
+
+// Where a 7800basic program waits for the screen (its std_routines.asm): drawscreen's two loops (lda visibleover, then bne or beq) and the
+// loops of drawwait and drawoverwait (bit visibleover, then bmi or bpl), from a build's symbols. Each is two instructions, the first 2
+// bytes long when visibleover is in the zero page (3 when not), the branch 2.
+export const idleRanges7800 = (symbols) => {
+  if (!symbols || symbols.visibleover === undefined) return [];
+  const length = (symbols.visibleover < 0x100 ? 2 : 3) + 2;
+  return ['drawscreenwait', 'visiblescreenstartedwait', 'drawwait', 'drawoverwait']
+      .filter((name) => symbols[name] !== undefined)
+      .map((name) => [symbols[name], symbols[name] + length]);
+};

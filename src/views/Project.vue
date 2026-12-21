@@ -569,7 +569,7 @@ import {defineComponent, reactive, computed, onMounted, onBeforeUnmount, ref, ge
 import {saveAs} from 'file-saver';
 import YAML from 'yaml';
 
-import {appendCompileLog, ensureAtariVoxOn, useBackgroundsStorage, useColorPaletteStorage, useConfigurationStorage, useDataTablesStorage, usePicturesStorage, usePlayerAnimationsStorage, useProjectAutoIncrementVersionStorage, useProjectIncludeDateInFilenameStorage, useProjectShowExamplesStorage, useProjectShowSoundBanksStorage, useProjectShowVoicePresetsStorage, useScoreFontEditsStorage, useScoreFontStorage, useSongsStorage, useSoundEffectsStorage, useSquishCustomScoreFontStorage, useTextFontStorage, useTextStringsStorage, useTitleScreenStorage, useWorkspaceStorage} from '../hooks/project';
+import {appendCompileLog, ensureAtariVoxOn, useBackgroundsStorage, useColorPaletteStorage, useConfigurationStorage, useDataTablesStorage, usePicturesStorage, usePlayerAnimationsStorage, useProjectAutoIncrementVersionStorage, useProjectIncludeDateInFilenameStorage, useProjectShowExamplesStorage, useProjectShowSoundBanksStorage, useProjectShowVoicePresetsStorage, useScoreFontEditsStorage, useScoreFontStorage, useSongsStorage, useSoundEffectsStorage, useSquishCustomScoreFontStorage, useTextFontStorage, useTextFramesStorage, useTextStringsStorage, useTitleScreenStorage, useWorkspaceStorage} from '../hooks/project';
 import {combineLegacyPlayerAnimations, remapPlayer1AnimationIndexesInWorkspaceXml} from '../hooks/migrate-player-animations';
 import {migrateLegacyPlayerBlocksInWorkspaceXml} from '../hooks/migrate-player-blocks';
 import {migrateLegacyBounceBlocksInWorkspaceXml} from '../hooks/migrate-bounce-blocks';
@@ -602,6 +602,7 @@ import {textToSpeakJetWords} from '../utils/speakjet-text';
 import {pronunciationsFor} from '../utils/speakjet-dictionary';
 import {speakBytes, stopSpeech} from '../utils/speech-preview';
 import {processSoundEffectsStorageDefaults} from '../blocks/soundfx';
+import {processPicturesStorageDefaults} from '../utils/pictures-7800';
 import {buildSoundBankImportEntries, importSoundBankEntries, soundEffectsInBankFile, kernelSettingsLabel} from '../utils/sound-bank';
 import {KERNEL_NAMES} from '../utils/dpc-sound';
 import SoundBankImportDialog from '../components/SoundBankImportDialog.vue';
@@ -731,6 +732,7 @@ export default defineComponent({
     const songsStorage = useSongsStorage();
     const titleScreenStorage = useTitleScreenStorage();
     const picturesStorage = usePicturesStorage();
+    const textFramesStorage = useTextFramesStorage();
     // The Quick colors shortlist shared by the graphic editors - saved with the project.
     const colorPaletteStorage = useColorPaletteStorage();
     const debugVariablesStorage = useDebugVariables();
@@ -848,7 +850,7 @@ export default defineComponent({
     return {data, router, showExamples, showSoundBanks, showVoicePresets, voicePresets: voicePresetsState, filteredVoicePresets, isToolbarScrolled, examples: examplesState, soundBanks: soundBanksState,
       soundBankFilterItems, filteredSoundBanks, filteredExamples, backgroundsStorage, playerAnimationsStorage,
       workspaceStorage, configurationStorage, scoreFontStorage, squishCustomScoreFontStorage, scoreFontEditsStorage, dataTablesStorage,
-      textStringsStorage, textFontStorage, soundEffectsStorage, songsStorage, titleScreenStorage, picturesStorage, colorPaletteStorage,
+      textStringsStorage, textFontStorage, soundEffectsStorage, songsStorage, titleScreenStorage, picturesStorage, textFramesStorage, colorPaletteStorage,
       debugVariablesStorage, emulatorSettingsStorage, projectTitle,
       projectDescription, projectDeveloper, projectVersion, projectAutoIncrementVersion, projectIncludeDateInFilename,
       projectWebsite, projectEmail};
@@ -958,7 +960,14 @@ export default defineComponent({
 
       const pictures = !this.picturesStorage || !Array.isArray(this.picturesStorage.pictures) || !this.picturesStorage.pictures.length ? undefined : {
         ...this.picturesStorage,
-        pictures: this.picturesStorage.pictures.map((picture) => ({...picture, pixels: matrixToPlayfield(picture.pixels)})),
+        // (Each frame's pixels as text; a picture kept before frames came in has its pixels alone, saved as one frame.)
+        pictures: processPicturesStorageDefaults({value: this.picturesStorage}).pictures.map((picture) => ({...picture,
+          frames: picture.frames.map((frame) => ({...frame, pixels: matrixToPlayfield(frame.pixels)}))})),
+      };
+      const textFrames = !this.textFramesStorage || !Array.isArray(this.textFramesStorage.frames) || !this.textFramesStorage.frames.length ? undefined : {
+        ...this.textFramesStorage,
+        frames: this.textFramesStorage.frames.map((frame) => ({...frame,
+          pieces: Object.fromEntries(Object.entries(frame.pieces || {}).map(([key, pixels]) => [key, matrixToPlayfield(pixels)]))})),
       };
 
       // A picture of what the emulator is showing, as a PNG data URL, so a
@@ -995,6 +1004,8 @@ export default defineComponent({
         'data-tables': this.dataTablesStorage,
         'text-strings': this.textStringsStorage,
         'text-font': textFont,
+        // The text box frames of a second console project (the Text tab), each piece's pixels as text as the sprites' are.
+        'text-frames': textFrames,
         'sound-effects': this.soundEffectsStorage,
         // Songs, sequences, patterns, instruments (tracks) and their notes -
         // all live in this one storage object (see hooks/project.js's
@@ -1535,7 +1546,15 @@ export default defineComponent({
       // (A project without pictures leaves none of the last one's.)
       this.picturesStorage = project.pictures && Array.isArray(project.pictures.pictures) ? {
         ...project.pictures,
-        pictures: project.pictures.pictures.map((picture) => ({...picture, pixels: playfieldToMatrix(String(picture.pixels || '.'))})),
+        // (A file from before the frames has the pixels of one: utils/pictures-7800.js reads it as one frame.)
+        pictures: project.pictures.pictures.map((picture) => (Array.isArray(picture.frames) ? {...picture,
+          frames: picture.frames.map((frame) => ({...frame, pixels: playfieldToMatrix(String(frame.pixels || '.'))}))} :
+          {...picture, pixels: playfieldToMatrix(String(picture.pixels || '.'))})),
+      } : null;
+      this.textFramesStorage = project['text-frames'] && Array.isArray(project['text-frames'].frames) ? {
+        ...project['text-frames'],
+        frames: project['text-frames'].frames.map((frame) => ({...frame, pieces: Object.fromEntries(Object.entries(frame.pieces || {})
+            .map(([key, pixels]) => [key, playfieldToMatrix(String(pixels || '.'))]))})),
       } : null;
 
       if (project.configuration) {
@@ -1796,6 +1815,7 @@ export default defineComponent({
       this.backgroundsStorage = null;
       this.titleScreenStorage = null;
       this.picturesStorage = null;
+      this.textFramesStorage = null;
       this.scoreFontStorage = null;
       this.squishCustomScoreFontStorage = null;
       this.scoreFontEditsStorage = null;

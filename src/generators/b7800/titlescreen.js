@@ -17,18 +17,29 @@
 // cut into slices of a zone each, and each frame it plots the slices the window shows from its scroll position (_ttsc), the window a
 // whole number of zones from a zone's edge (snapped, with a warning), the parts of the first and last slices outside it taken off the
 // display lists again; the graphics under it move with its window (_ttnx, the line under it).
+// A Picture card (asked 2026-12-20: "pictures can be selected on the title page to display, but they'll be drawn on the pictures tab")
+// is a picture of the Pictures tab at the card's x and y, not in the cards' order down the page: a graphic of the page as the others
+// are, its pixels in the colors of its palettes on the title (its palette's three in 160A, its group's twelve in 160B), its frames played
+// as a graphic's (their durations, Once when the picture does not loop). A picture card "in the page's order" (card.flow, the old title
+// graphics made into pictures: utils/title-pictures-7800.js) is placed where a graphic there would be, the cards after it under it; its x
+// is still the card's X. The title blocks work on picture cards (asked 2026-12-20): Set color sets every color the picture shows and Fade
+// fades them all (its colors then kept in _ttcol, not in the palette registers it is drawn in); its picture background (card.background,
+// card.boxMode: off, fit (the picture's box) or full (across the screen, columns 16 to 143), on the picture's lines) and the Set picture background blocks;
+// its window (card.scrollWindow and scrollStart, in lines) and the scroll and window blocks, a free picture's scrolling moving nothing
+// else (the colors on card.fixedColors7800 left by Set color and Fade), a block's rows its lines (card.scrollRowLines 2: rows of two lines, as an old two-line graphic's). A palette color the card sets (card.colors7800, titlePictureCardColor) is drawn as a row color is, in a free register of the page.
 
-import {useTitleScreenStorage} from '../../hooks/project';
-import {cardFrameHeight, isCardAnimated, isSingleColorTitleCard, padTitleCardFrames, processTitleScreenStorageForBuild,
-  setDrawnTitleScreenIds, titleCardHasBall, titleCardTypeInfo, titleFrameBallLines, titleFrameBox, titleScrollStartOf, gameSelectGames} from '../../blocks/titlescreen';
+import {usePicturesStorage, useTitleScreenStorage} from '../../hooks/project';
+import {TITLE_PICTURE_CARD, cardFrameHeight, isCardAnimated, isSingleColorTitleCard, padTitleCardFrames, processTitleScreenStorageForBuild,
+  setDrawnTitleScreenIds, titleCardHasBall, titleCardTypeInfo, titleFrameBallLines, titleFrameBox, titleScrollStartOf, gameSelectGames, titlePictureCardColor, titlePictureCardFixed} from '../../blocks/titlescreen';
 import {findTextStringById} from '../../blocks/text-strings';
 import {clampFrameDuration} from '../../utils/duration';
 import {titlePlayerSizeCode} from '../../utils/title-player-size';
 import {encodeIndexedPng} from '../../utils/png-indexed';
 import {NTSC_7800_COLORS} from '../../utils/palette-7800';
-import {backgroundPalettes7800Of, palettes7800Of} from '../../utils/sprite-7800';
+import {FORMATS_7800, backgroundPalettes7800Of, palettes7800Of, paletteOf, shownColor} from '../../utils/sprite-7800';
+import {pictureFrameDuration7800, pictureFrames7800, pictureLoops7800, processPicturesStorageDefaults} from '../../utils/pictures-7800';
 import {lastBank7800, lastBankBlocks7800} from '../../hooks/rom-7800';
-import {titlePixelPaletteOf} from '../../utils/pixels';
+import {TITLE_PIXEL_PALETTE_BASE, titlePixelPaletteOf} from '../../utils/pixels';
 
 const FADE_STEPS = 4;
 const FADE_INCREMENT = 4;
@@ -87,6 +98,33 @@ export default (Blockly, B) => {
   };
   const flag = (key) => B.flagBit('tt', key);
 
+  // A Picture card as a graphic of the page: {...card, frames (the picture's, each pixel a title pixel in a palette color of the group:
+  // utils/pixels.js titlePixelPaletteOf), playOnce, paletteGroup7800 (the picture's palette's group), pictureInfo (its typeInfo: width
+  // and picture)}, or null (with a warning) when it names no picture of the Pictures tab or one in a 320 format (the title is drawn in
+  // 160B).
+  B.titlePictureCard = function(page, card, pictures) {
+    const picture = pictures.get(String(card.pictureId));
+    const what = `Title screen page "${page.name}": its picture card with id ${card.id}`;
+    if (!picture) {
+      this.warnings.push(`${what} names no picture of the Pictures tab; it is left out.`);
+      return null;
+    }
+    const format = FORMATS_7800[picture.format7800] ? picture.format7800 : '160A';
+    if (FORMATS_7800[format].screen !== '160A') {
+      this.warnings.push(`${what} shows "${picture.name}", a picture in ${format}: the title is drawn in 160 pixels, so it is left out.`);
+      return null;
+    }
+    const palette = paletteOf(picture, format);
+    const group = palette & 4;
+    const frames = pictureFrames7800(picture).map((frame, f) => ({id: f + 1, duration: pictureFrameDuration7800(frame),
+      pixels: (frame.pixels || []).map((row) => (row || []).map((_, x) => {
+        const shown = shownColor(format, palette, row, x);
+        return shown && shown.color ? TITLE_PIXEL_PALETTE_BASE + (shown.palette - group) * 3 + shown.color - 1 : 0;
+      }))}));
+    const width = Math.max(1, ...frames[0].pixels.map((row) => row.length));
+    return {...card, frames, playOnce: !pictureLoops7800(picture), paletteGroup7800: group, pictureInfo: {width, picture: true}};
+  };
+
   // ---------------------------------------------------------------- What the blocks use, known before they are made
   // this.title: null without a Draw title screen block naming a page; else {pages (those a Draw block names, as built: hidden graphics
   // left out), cards (by "pageId:cardId": {ref, page, card, typeInfo}), the refs of the graphics each kind of block works on, varKeys (the
@@ -100,18 +138,28 @@ export default (Blockly, B) => {
     const blocks = (type) => this.enabledBlocks.filter((block) => block.type === type);
     const draws = blocks('titlescreen_draw').filter((block) => block.getFieldValue('SCREEN'));
     setDrawnTitleScreenIds(draws.map((block) => block.getFieldValue('SCREEN')));
-    const pages = draws.length ? processTitleScreenStorageForBuild(useTitleScreenStorage()).screens : [];
+    let pictures = null;
+    const pictureCard = (page, card) => {
+      if (!pictures) {
+        pictures = new Map(processPicturesStorageDefaults(usePicturesStorage()).pictures.map((picture) => [String(picture.id), picture]));
+      }
+      return this.titlePictureCard(page, card, pictures);
+    };
+    const pages = draws.length ? processTitleScreenStorageForBuild(useTitleScreenStorage(), {pictures: true}).screens.map((page) => ({...page,
+      cards: (page.cards || []).map((card) => (card.type === TITLE_PICTURE_CARD ? pictureCard(page, card) : card)).filter(Boolean)})) : [];
     if (!pages.length) return;
     const cards = new Map();
     pages.forEach((page) => (page.cards || []).forEach((card) => {
-      const typeInfo = titleCardTypeInfo(card);
+      const typeInfo = card.pictureInfo || titleCardTypeInfo(card);
       if (typeInfo) cards.set(`${page.id}:${card.id}`, {ref: `${page.id}:${card.id}`, page, card, typeInfo});
     }));
     const targets = (type, keep = () => true) => [...new Set(blocks(type).filter(keep).map((block) => block.getFieldValue('CARD'))
         .filter((ref) => cards.has(ref)))];
     const animated = (ref) => isCardAnimated(cards.get(ref).card);
     const single = (ref) => isSingleColorTitleCard(cards.get(ref).card);
-    const wide48 = (ref) => cards.get(ref).typeInfo.width === 48;
+    const picture = (ref) => !!cards.get(ref).typeInfo.picture;
+    // (The graphics a picture background block works on: the 48-wide ones and the pictures.)
+    const boxable = (ref) => picture(ref) || cards.get(ref).typeInfo.width === 48;
     const fades = targets('titlescreen_card_color_fade');
     const anims = [...cards.keys()].filter(animated);
     const scrolls = (ref) => {
@@ -123,10 +171,12 @@ export default (Blockly, B) => {
     const title = {
       pages, cards, anims,
       colorRefs: new Set([...targets('titlescreen_card_color_set'), ...fades].filter(single)),
-      rowFadeRefs: new Set(fades.filter((ref) => !single(ref))),
+      rowFadeRefs: new Set(fades.filter((ref) => !single(ref) && !picture(ref))),
+      // (The pictures a Set or Fade color block names: their colors in _ttcol, "r:ref:pN" for palette color N of the group.)
+      pictureColorRefs: new Set([...targets('titlescreen_card_color_set'), ...fades].filter(picture)),
       fadeRefs: fades,
-      boxColorRefs: new Set(targets('titlescreen_box_color_set').filter(wide48)),
-      boxModeRefs: targets('titlescreen_box_set').filter(wide48),
+      boxColorRefs: new Set(targets('titlescreen_box_color_set').filter(boxable)),
+      boxModeRefs: targets('titlescreen_box_set').filter(boxable),
       holdRefs: targets('titlescreen_card_frame_set').filter(animated),
       onceRefs: [...new Set([...anims.filter((ref) => cards.get(ref).card.playOnce), ...targets('titlescreen_card_frame_set'),
         ...targets('titlescreen_card_animate')])].filter(animated),
@@ -161,6 +211,20 @@ export default (Blockly, B) => {
     title.boxColorRefs.forEach((ref) => {
       const {page, card} = cards.get(ref);
       keep(`b:${ref}`, titleFrameBox(card, (card.frames || [])[0], Number(page.backgroundColor) || 0).background);
+    });
+    const titlePalettes = backgroundPalettes7800Of(this.config, useTitleScreenStorage().value);
+    title.pictureColorRefs.forEach((ref) => {
+      const {card} = cards.get(ref);
+      const used = new Set();
+      card.frames.forEach((frame) => frame.pixels.forEach((row) => row.forEach((value) => {
+        const n = titlePixelPaletteOf(value);
+        if (n !== null && !titlePictureCardFixed(card, n)) used.add(n);
+      })));
+      const group = card.paletteGroup7800 || 0;
+      [...used].sort((a, b) => a - b).forEach((n) => {
+        const set = titlePictureCardColor(card, n);
+        keep(`r:${ref}:p${n}`, set !== null ? set : titlePalettes[group + Math.floor(n / 3)][n % 3]);
+      });
     });
     title.rowFadeRefs.forEach((ref) => {
       const {card, typeInfo} = cards.get(ref);
@@ -238,6 +302,14 @@ export default (Blockly, B) => {
   const windowVar = (ref) => v(`_ttwn${scrollAt(ref)}`);
   const rowsOf = (ref) => cardFrameHeight(B.title.cards.get(ref).card);
   const windowOf = (ref) => Number(B.title.cards.get(ref).card.scrollWindow) || 0;
+  // A block's rows in lines of the picture: a picture card's scrollRowLines (2 for an old two-line graphic made into a picture:
+  // utils/title-pictures-7800.js), else 1 (a graphic's scroll counts its rows).
+  const rowLinesOf = (ref) => (B.title.cards.get(ref).typeInfo.picture && Number(B.title.cards.get(ref).card.scrollRowLines) === 2 ? 2 : 1);
+  const inLines = (ref, amount) => {
+    if (rowLinesOf(ref) === 1) return amount;
+    const n = literalNumber(amount);
+    return n !== null ? String(n * 2) : `(${amount}) * 2`;
+  };
 
   // ---------------------------------------------------------------- Showing it
   forBlock['titlescreen_draw'] = function(block) {
@@ -309,6 +381,12 @@ export default (Blockly, B) => {
   // ---------------------------------------------------------------- Colors
   forBlock['titlescreen_card_color_set'] = function(block) {
     const ref = refOf(block);
+    // (A picture: every color it shows.)
+    if (ref && B.title.pictureColorRefs.has(ref)) {
+      const keys = [...B.title.varKeys.keys()].filter((key) => key.startsWith(`r:${ref}:p`));
+      if (!keys.length) return 'rem The title screen picture has no colors to set\n';
+      return code([`temp1 = ${value(block, 'VALUE') || '0'}`, ...keys.map((key) => `${colorVar(key)} = temp1`)]);
+    }
     if (!ref || !B.title.colorRefs.has(ref)) return 'rem No single-color title screen graphic selected\n';
     return code([`${colorVar(`c:${ref}`)} = ${value(block, 'VALUE') || '0'}`]);
   };
@@ -317,7 +395,9 @@ export default (Blockly, B) => {
   forBlock['titlescreen_card_color_fade'] = function(block) {
     const ref = refOf(block);
     const index = ref ? B.title.fadeRefs.indexOf(ref) : -1;
-    if (index === -1 || !(B.title.colorRefs.has(ref) || B.title.rowFadeRefs.has(ref))) return 'rem No title screen graphic to fade selected\n';
+    if (index === -1 || !(B.title.colorRefs.has(ref) || B.title.rowFadeRefs.has(ref) || B.title.pictureColorRefs.has(ref))) {
+      return 'rem No title screen graphic to fade selected\n';
+    }
     const frames = value(block, 'FRAMES') || '1';
     const n = literalNumber(frames);
     const [target, pace, timer] = [v('_ttft', B.title.fadeRefs.length), v('_ttfp', B.title.fadeRefs.length), v('_ttfm', B.title.fadeRefs.length)];
@@ -329,14 +409,14 @@ export default (Blockly, B) => {
   forBlock['titlescreen_box_set'] = function(block) {
     const ref = refOf(block);
     const at = ref ? B.title.boxModeRefs.indexOf(ref) : -1;
-    if (at === -1) return 'rem No 48-wide title screen graphic selected\n';
+    if (at === -1) return 'rem No 48-wide title screen graphic or picture selected\n';
     const mode = BOX_MODE_INDEX[block.getFieldValue('MODE')] || 3;
     const frames = B.title.cards.get(ref).card.frames.length || 1;
     return code([`${v(`_ttbx${at}`)} = ${mode * frames}`]);
   };
   forBlock['titlescreen_box_color_set'] = function(block) {
     const ref = refOf(block);
-    if (!ref || !B.title.boxColorRefs.has(ref)) return 'rem No 48-wide title screen graphic selected\n';
+    if (!ref || !B.title.boxColorRefs.has(ref)) return 'rem No 48-wide title screen graphic or picture selected\n';
     return code([`${colorVar(`b:${ref}`)} = ${value(block, 'VALUE') || '0'}`]);
   };
 
@@ -414,7 +494,7 @@ export default (Blockly, B) => {
   forBlock['titlescreen_scroll_set'] = function(block) {
     const ref = refOf(block);
     if (!ref || scrollAt(ref) === -1) return 'rem No scrolling title screen graphic selected\n';
-    return code([`${scrollVar(ref)} = ${value(block, 'VALUE') || '0'}`]);
+    return code([`${scrollVar(ref)} = ${inLines(ref, value(block, 'VALUE') || '0')}`]);
   };
   // The window from 1 row to the picture's; the scroll position goes up when the window would pass the picture's bottom.
   forBlock['titlescreen_window_set'] = function(block) {
@@ -422,7 +502,8 @@ export default (Blockly, B) => {
     if (!ref || !B.title.windowRefs.has(ref)) return 'rem No scrolling title screen graphic selected\n';
     const rows = rowsOf(ref);
     const scroll = scrollVar(ref);
-    return code([`temp1 = ${value(block, 'VALUE') || '1'}`, 'if temp1 = 0 then temp1 = 1', `if temp1 > ${rows} then temp1 = ${rows}`,
+    const least = rowLinesOf(ref);
+    return code([`temp1 = ${inLines(ref, value(block, 'VALUE') || '1')}`, least === 1 ? 'if temp1 = 0 then temp1 = 1' : `if temp1 < ${least} then temp1 = ${least}`, `if temp1 > ${rows} then temp1 = ${rows}`,
       `${windowVar(ref)} = temp1`, `temp2 = ${rows} - temp1`, `if ${scroll} > temp2 then ${scroll} = temp2`]);
   };
   // With "stop at edge" the position stays between 0 and the picture's rows less the window, and the edge's bit is set when it gets there.
@@ -430,7 +511,7 @@ export default (Blockly, B) => {
     const ref = refOf(block);
     if (!ref || scrollAt(ref) === -1) return 'rem No scrolling title screen graphic selected\n';
     const scroll = scrollVar(ref);
-    const amount = value(block, 'VALUE') || '0';
+    const amount = inLines(ref, value(block, 'VALUE') || '0');
     const down = block.getFieldValue('DIRECTION') === 'down';
     if (block.getFieldValue('STOP') !== 'TRUE') return code([`${scroll} = ${scroll} ${down ? '+' : '-'} ${amount}`]);
     const watch = B.title.edgeWatches.indexOf(`${ref}|${down ? 'bottom' : 'top'}`);
@@ -571,7 +652,7 @@ export default (Blockly, B) => {
     const pageColor = Number(page.backgroundColor) || 0;
     const {frames, frameHeight, paddedFrames} = padTitleCardFrames(card, typeInfo);
     const lpr = typeInfo.doubleLine ? 2 : 1;
-    const x0 = typeInfo.width === 96 ? 32 : 56;
+    const x0 = typeInfo.picture ? Math.max(0, Math.min(SCREEN_WIDTH - 1, Math.round(Number(card.x)) || 0)) : typeInfo.width === 96 ? 32 : 56;
     const single = isSingleColorTitleCard(card);
     const faded = t.rowFadeRefs.has(ref);
     const twoTone = !!card.twoTone && typeInfo.width === 48 && typeInfo.doubleLine;
@@ -580,10 +661,19 @@ export default (Blockly, B) => {
     const pictures = [];
     modes.forEach((mode) => frames.forEach((frame, f) => {
       const rows = paddedFrames[f].pixelRows;
-      const colors = faded ? paddedFrames[0].colorRows : paddedFrames[f].colorRows;
+      const colors = (faded ? paddedFrames[0].colorRows : paddedFrames[f].colorRows) || [];
       const box = titleFrameBox(card, frame, pageColor);
       const [pf1, pf2] = typeInfo.width === 48 ? (mode || [box.pf1, box.pf2]) : [0, 0];
-      const boxOn = boxColumns(pf1, pf2);
+      let boxOn = boxColumns(pf1, pf2);
+      // (A picture's: off, its box (fit) or across the screen (full: the 48-wide graphics' full box, columns 16 to 143, asked 2026-12-20:
+      // all 160 made the console drop graphics on busy lines, and an old graphic made into a picture looks as it did), the card's setting
+      // or the block's mode.)
+      if (typeInfo.picture) {
+        const boxMode = mode === null ? card.boxMode : ['', 'full', 'off', 'fit'][BOX_MODES.indexOf(mode)];
+        const right = Math.min(SCREEN_WIDTH, x0 + typeInfo.width);
+        boxOn = new Set(boxMode === 'full' ? [...boxColumns(255, 255)] :
+          boxMode === 'fit' ? Array.from({length: Math.max(0, right - x0)}, (_, i) => x0 + i) : []);
+      }
       const boxToken = t.boxColorRefs.has(ref) ? `v:b:${ref}` :
         (box.background === pageColor && !t.bgUsed ? null : `f:${box.background & 255}`);
       const ballLines = ball ? titleFrameBallLines(frame, frameHeight, box.background, !single) : null;
@@ -598,7 +688,11 @@ export default (Blockly, B) => {
           const px = x - x0;
           if (px >= 0 && px < typeInfo.width && rows[y][px]) {
             const n = titlePixelPaletteOf(rows[y][px]);
-            if (n !== null) return `p:${n}`;
+            if (n !== null) {
+              if (t.pictureColorRefs.has(ref) && !titlePictureCardFixed(card, n)) return `v:r:${ref}:p${n}`;
+              const set = typeInfo.picture ? titlePictureCardColor(card, n) : null;
+              return set !== null ? `f:${set}` : `p:${n}`;
+            }
             return px >= 24 && twoTone ? rightToken : rowToken;
           }
           if (ballRow && ballRow.on && px >= ballRow.x && px < ballRow.x + ballRow.width) return `f:${ballRow.c & 255}`;
@@ -699,6 +793,36 @@ export default (Blockly, B) => {
           return;
         }
         const drawn = cardPictures(t, ref);
+        // (A picture at its y, the cards after it going on from where they were; its window as a graphic's, a scrolling one from a zone's
+        // edge in whole zones. A picture in the page's order goes on below as a graphic.)
+        if (card.pictureInfo && !card.flow) {
+          const y = Math.max(0, Math.round(Number(card.y)) || 0);
+          if (y >= screenHeight) {
+            this.warnings.push(`Title screen page "${page.name}": its picture card with id ${card.id} is at y ${y}, past the bottom of the ` +
+              `screen (${screenHeight} lines); it is left out.`);
+            return;
+          }
+          const pictureWindow = Number(card.scrollWindow) || 0;
+          if (t.scrollRefs.includes(ref)) {
+            const snapped = Math.min(Math.ceil(y / zone) * zone, Math.floor((screenHeight - 1) / zone) * zone);
+            const zones = Math.ceil(pictureWindow / zone);
+            if (snapped !== y || zones * zone !== pictureWindow) {
+              this.warnings.push(`Title screen page "${page.name}": the scrolling picture with id ${card.id} starts on line ${snapped} and ` +
+                `shows ${zones * zone} lines on the Atari 7800, whole zones of ${zone} lines (its card says line ${y} and ${pictureWindow} lines).`);
+            }
+            const slices = Math.ceil(drawn.frameHeight / zone) + 1;
+            const pictures = drawn.pictures.map((one) => [...one, ...Array(slices * zone - one.length).fill(NO_LINE)]);
+            placed.push({ref, top: snapped, anchor: null, ...drawn, pictures, scroll: {slices, zones}, group: groupOf(card)});
+            return;
+          }
+          let pictures = drawn.pictures;
+          if (pictureWindow > 0 && pictureWindow < drawn.frameHeight) {
+            const start = titleScrollStartOf(card);
+            pictures = pictures.map((one) => one.slice(start, start + pictureWindow));
+          }
+          placed.push({ref, top: y, anchor: null, ...drawn, pictures, group: groupOf(card)});
+          return;
+        }
         const {frameHeight, lpr} = drawn;
         const windowRows = Number(card.scrollWindow) || 0;
         if (t.scrollRefs.includes(ref)) {
@@ -784,8 +908,12 @@ export default (Blockly, B) => {
             groupSlots.set(token, free[best]);
           });
         } else if (left.length) {
-          this.warnings.push(`Title screen page "${page.name}": its score, text and player cards keep all four palettes${which || ' of the title'}, so ` +
-            'its graphics are drawn in their colors.');
+          // (No slot left: the pixels drawn in palette colors (pictures among them) and the palettes the score, text and player cards keep
+          // take all 12.)
+          const takers = [pinned.length ? 'the pixels drawn in palette colors (pictures too)' : '',
+            reserved.length ? 'the palettes its score, text or player cards keep' : ''].filter(Boolean).join(' and ');
+          this.warnings.push(`Title screen page "${page.name}": ${takers} take all 12 colors${which || ' of the title'}, so ${left.length} ` +
+            `other color${left.length > 1 ? 's are' : ' is'} drawn in palette ${group} color 1 (a graphic can take palettes 0 to 3 or 4 to 7 on its card).`);
           left.forEach((token) => groupSlots.set(token, 0));
         }
         slotWrites.push(...slots.map((token, k) => [`P${group + Math.floor(free[k] / 3)}C${(free[k] % 3) + 1}`,
@@ -1292,7 +1420,10 @@ export default (Blockly, B) => {
           lines.push(...this.titleSpecialLines(card, label, anchored ? next() : null, playerParts));
           return;
         }
-        if (!card.pieces.length && !(card.scroll && anchored)) return;
+        // (A picture at its x and y: its scrolling moves nothing under it, so it does not give the line under its window.)
+        const entry = t.cards.get(card.ref);
+        const free = !!entry && !!entry.typeInfo.picture && !entry.card.flow;
+        if (!card.pieces.length && !(card.scroll && anchored && !free)) return;
         const indexed = card.anim !== -1 || card.boxAt !== -1;
         if (indexed && card.pieces.length) {
           lines.push('ldx #0');
@@ -1312,7 +1443,7 @@ export default (Blockly, B) => {
           }
         }
         if (card.scroll) {
-          lines.push(...this.titleScrollLines(card, label, tables, anchored ? next() : null));
+          lines.push(...this.titleScrollLines(card, label, tables, anchored && !free ? next() : null));
           return;
         }
         card.pieces.forEach((piece, k) => {

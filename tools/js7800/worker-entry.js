@@ -8,7 +8,8 @@
 //        {type: 'call', name, args}         loadRom, powerOn, pressReset ... (see CALLS below)
 //        {type: 'key', code, down}          a keyboard press or release, mapped by setKeyMapping
 //        {type: 'setting', name, value}     palette7800: which of JS7800's palettes the picture is in (0 to 6, see
-//                                           Region.js: 0 ProSystem's, 1 to 3 Cool, Warm and Hot dark, 4 to 6 light)
+//                                           Region.js: 0 ProSystem's, 1 to 3 Cool, Warm and Hot dark, 4 to 6 light);
+//                                           debugOverlay, debugWatch and debugIdle7800: the debug info (see postDebug below)
 //        {type: 'pointer', x, y, dx, dy, buttons}   the mouse over the picture (see setControllers below): x and y where
 //                                           it is (0 to 1 across and down), dx and dy how far it moved since the last
 //                                           one (dx in pixels, 160 across, dy in lines, 240 down), buttons the ones held
@@ -18,6 +19,8 @@
 //        {type: 'audio', frequency, samples}              mono float32 in -1..1
 //        {type: 'auxaudio', frequency, samples}           the AtariVox's speech, as the 2600 workers send it
 //        {type: 'peek', id, values}                       the bytes a peek call asked for
+//        {type: 'debug', pc, a, x, y, s, flags, scanlines, cpuCycles, busyCycles, dmaCycles, frame, variables}
+//                                                         the debug info, after the frames of a tick while it is on
 //
 // aspect is how wide a pixel is shown, over how tall: a 7800 pixel (320 to a line) is half a TIA
 // color clock, so it is one NTSC pixel, 0.91 as wide as tall.
@@ -38,6 +41,7 @@ import * as Sound from 'js7800/prosystem/Sound.js';
 import * as Memory from 'js7800/prosystem/Memory.js';
 import * as Riot from 'js7800/prosystem/Riot.js';
 import * as Tia from 'js7800/prosystem/Tia.js';
+import * as Sally from 'js7800/prosystem/Sally.js';
 import {hooks as audioHooks} from './stubs/audio.js';
 import {createAtariVox} from '../stellerator/atarivox.js';
 
@@ -90,6 +94,13 @@ const state = {
   // The AtariVox (tools/stellerator/atarivox.js): whether one is plugged into the right port, and the one of the console that runs.
   atariVoxPlugged: false,
   atariVox: null,
+  // The debug info (App.vue shows it over the picture): whether it is on, the variables it shows ([{name, address}]), the program's
+  // waits for the screen ([[from, to]], addresses: see postDebug), the frames run, and the last frame's CPU time.
+  debug: false,
+  debugWatch: [],
+  debugIdle: [],
+  frames: 0,
+  frameTime: {busy: 0, dma: 0},
 };
 
 const surface = new Array(WIDTH * SURFACE_ROWS).fill(0);
@@ -367,14 +378,55 @@ const start = () => {
   });
   loadPalette();
   state.framePeriod = 1000 / (ProSystem.GetFrequency() || 60);
+  state.frames = 0;
   state.accumulator = 0;
   state.lastTimestamp = null;
   return true;
 };
 
+// ---- The debug info -------------------------------------------------------------------------------
+// The CPU's time in a frame, counted an instruction at a time while the debug info is on (the core's step hook, see tools/js7800/build.js),
+// in the core's clocks (4 to a CPU cycle): busy is the program's work, the interrupts' too; idle the time it spends in its waits for the
+// screen, the addresses the page gives (debugIdle7800: 7800basic's drawscreen and drawwait loops, from the build's symbols); the rest of
+// a frame Maria holds the CPU (its DMA, counted by the core) or the CPU waits for the end of a line (WSYNC).
+const frameCount = {busy: 0, idle: 0};
+const stepHook = (pc, clocks) => {
+  const idle = state.debugIdle;
+  for (let i = 0; i < idle.length; i++) {
+    if (pc >= idle[i][0] && pc < idle[i][1]) {
+      frameCount.idle += clocks;
+      return;
+    }
+  }
+  frameCount.busy += clocks;
+};
+const applyDebug = () => ProSystem.SetCpuStepHook(state.debug ? stepHook : null);
+
+// Registers, the program counter, the lines of a frame, the last frame's CPU cycles (all, the program's, Maria's) and the variables'
+// values. Only sent while the debug info is on.
+const postDebug = () => {
+  if (!state.debug) return;
+  const scanlines = ProSystem.GetScanlines();
+  post({
+    type: 'debug',
+    pc: Sally.GetSallyPC().getW(),
+    a: Sally.GetSallyA(), x: Sally.GetSallyX(), y: Sally.GetSallyY(), s: Sally.GetSallyS(), flags: Sally.GetSallyP(),
+    scanlines,
+    cpuCycles: Math.round(scanlines * ProSystem.CYCLES_PER_SCANLINE / 4),
+    busyCycles: Math.round(state.frameTime.busy / 4),
+    dmaCycles: Math.round(state.frameTime.dma / 4),
+    frame: state.frames,
+    variables: state.debugWatch.map(({name, address}) => [name, Memory.Read(address & 0xFFFF) & 0xFF]),
+  });
+};
+
 const stepFrame = () => {
   startFrameReads();
+  frameCount.busy = 0;
+  frameCount.idle = 0;
   ProSystem.ExecuteFrame(state.input);
+  state.frames++;
+  if (state.debug) state.frameTime = {busy: frameCount.busy, dma: ProSystem.GetDebugMariaCycles()};
   Sound.Store();
   postAtariVox();
 };
@@ -395,6 +447,7 @@ const runTick = (timestamp) => {
   if (ran) {
     postFrame();
     postAudio();
+    postDebug();
   }
 };
 
@@ -502,6 +555,12 @@ const handle = (message) => {
       handlePointer(message);
       break;
     case 'setting':
+      if (message.name === 'debugOverlay') {
+        state.debug = !!message.value;
+        applyDebug();
+      }
+      if (message.name === 'debugWatch') state.debugWatch = Array.isArray(message.value) ? message.value : [];
+      if (message.name === 'debugIdle7800') state.debugIdle = Array.isArray(message.value) ? message.value : [];
       if (message.name === 'palette7800') {
         const index = Number(message.value);
         Region.setPaletteIndex(Number.isInteger(index) && index >= 0 && index <= 6 ? index : PALETTE_DEFAULT);

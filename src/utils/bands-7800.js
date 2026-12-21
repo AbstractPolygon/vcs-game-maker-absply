@@ -40,3 +40,33 @@ export const backgroundBands7800 = (config, background) => {
   });
   return bands;
 };
+
+// The colors a background's band sets apart from the project's band colors (asked 2026-12-20: "top/bottom bands should also mark which
+// colors are changed per-background"), as 8 palettes of 3 (null: the project's band color); all null when its card does not set the band.
+export const backgroundBandColors7800 = (config, background, band) => {
+  const project = bandPalettes7800Of(config, band);
+  const stored = backgroundSetsBand7800(background, band) ? background[BAND_PALETTE_FIELDS_7800[band]] : null;
+  return project.map((colors, p) => colors.map((color, c) => {
+    const value = stored && stored[p] ? stored[p][c] : undefined;
+    if (value === undefined || value === null || value === '') return null;
+    const byte = Number(value);
+    return Number.isInteger(byte) && byte >= 0 && byte <= 255 && byte !== color ? byte : null;
+  }));
+};
+// How many band colors a background sets apart from the project's (the Palettes label's count).
+export const bandColorsApart7800 = (config, background) => BANDS_7800.reduce((sum, band) =>
+  sum + backgroundBandColors7800(config, background, band).flat().filter((color) => color !== null).length, 0);
+// A background's band palettes kept to the colors it sets, the project's band colors as null (as palettes7800FollowingProject keeps
+// its palettes): null when they are kept so already or its card does not set the band, [] when it sets none.
+export const bandPalettes7800FollowingProject = (config, background, band) => {
+  const field = BAND_PALETTE_FIELDS_7800[band];
+  if (!backgroundSetsBand7800(background, band) || !Array.isArray(background[field])) return null;
+  const next = backgroundBandColors7800(config, background, band);
+  const stored = background[field];
+  const same = next.every((colors, p) => colors.every((color, c) => {
+    const value = Array.isArray(stored[p]) ? stored[p][c] : undefined;
+    return color === null ? value === null || value === undefined : value === color;
+  }));
+  if (same) return null;
+  return next.every((colors) => colors.every((color) => color === null)) ? [] : next;
+};

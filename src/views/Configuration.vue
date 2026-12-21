@@ -123,6 +123,17 @@
             hint="Sizes over 48k switch banks, and a title screen too big for the rest goes in separate banks; RAM adds 16K of RAM at $4000, BANKRAM two banks of it."
             persistent-hint
           />
+          <!-- (Packing, asked 2026-12-20: "compression should be checkbox options under ROM options"; generators/b7800/background.js
+               charPacking.) -->
+          <v-checkbox
+            :input-value="configurationState.packTiles7800 === true"
+            @change="(on) => { configurationState.packTiles7800 = !!on; handleChangeConfiguration(); }"
+            :disabled="!/RAM$/.test(String(configurationState.romSize7800 || ''))"
+            label="Pack tile sets"
+            hint="The tiles of each background's tile sets are kept packed in the ROM (LZSA1) and unpacked into the cartridge's RAM, at its top (4K, 2K with 8-line zones), when a background of other tile sets is chosen; the screen shows stray tiles for the few frames that takes. Needs a ROM size with RAM; the map kept in RAM and the variables there have the rest of it."
+            persistent-hint
+            class="option-switch"
+          />
           <v-checkbox
             v-model="configurationState.showScore"
             @change="handleChangeConfiguration"

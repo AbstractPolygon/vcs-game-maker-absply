@@ -18,7 +18,7 @@
         <p class="v-messages theme--light v-messages__message">
           Pick the variables whose values show over the emulator screen, in a table. The list comes
           from the last build, so click Update ROM first when it is empty. Values are read from the
-          console's RAM once a frame (6502.ts emulator only).
+          console's RAM once a frame ({{ emulatorNote }}).
         </p>
         <v-text-field
           v-model="filter"
@@ -79,13 +79,15 @@
 <script>
 import {useEmulatorSettings, saveEmulatorSettings} from '../hooks/emulator-settings';
 import {useDebugVariables} from '../hooks/debug-symbols';
+import {useConfigurationStorage} from '../hooks/project';
+import {is7800} from '../hooks/rom-7800';
 
 const GROUP_TITLES = [['user', 'Your variables'], ['block', 'Required by blocks'], ['system', 'System']];
 
 export default {
   name: 'DebugSettingsDialog',
   setup() {
-    return {settings: useEmulatorSettings(), debugVariables: useDebugVariables()};
+    return {settings: useEmulatorSettings(), debugVariables: useDebugVariables(), configuration: useConfigurationStorage()};
   },
   data() {
     return {open: false, filter: ''};
@@ -93,6 +95,10 @@ export default {
   computed: {
     variables() {
       return this.debugVariables;
+    },
+    // (A 7800 project always runs in the 7800 emulator, which has the debug info too.)
+    emulatorNote() {
+      return is7800(this.configuration) ? 'the Atari 7800 emulator' : '6502.ts emulator only';
     },
     chosen() {
       return this.settings.debugVariables || [];

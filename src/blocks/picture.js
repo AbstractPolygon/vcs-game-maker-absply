@@ -43,3 +43,33 @@ Blockly.Blocks['picture_hide'] = {
     this.setTooltip('Stops drawing a picture shown by a Show picture block.');
   },
 };
+
+// A picture's frames (asked 2026-12-20: "pictures should also support multiple animation frames"): played as set on its card (Loop or
+// Once) from the first when Show picture shows it; these pick the frame and pause or resume the playing. On a picture of one frame they
+// do nothing.
+Blockly.Blocks['picture_set_frame'] = {
+  init: function() {
+    this.appendDummyInput().appendField(`${PICTURE_ICON} Set picture`).appendField(new Blockly.FieldDropdown(buildPictureOptions), 'PICTURE');
+    this.appendValueInput('FRAME').setCheck('Number').appendField('to frame');
+    this.setInputsInline(true);
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setColour(PICTURE_COLOR);
+    this.setTooltip('Puts a picture on one of its frames: the number of its card\'s frame, 1 for the first (past the last, the last). ' +
+      'It shows that frame for its whole duration, then plays on (unless paused).');
+  },
+};
+
+Blockly.Blocks['picture_animation'] = {
+  init: function() {
+    this.appendDummyInput()
+        .appendField(new Blockly.FieldDropdown([['Pause', 'PAUSE'], ['Resume', 'RESUME']]), 'ACTION')
+        .appendField(`${PICTURE_ICON} picture`)
+        .appendField(new Blockly.FieldDropdown(buildPictureOptions), 'PICTURE')
+        .appendField('animation');
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setColour(PICTURE_COLOR);
+    this.setTooltip('Pause: a picture stays on the frame it is on. Resume: it plays its frames on from there.');
+  },
+};

@@ -24,15 +24,15 @@
           <span class="top-toolbar-label">Title β</span>
         </v-btn>
 
-        <v-btn to="/player" link text class="player-item" title="Sprite" elevation="0">
-          <v-icon>mdi-human-handsup</v-icon>
-          <span class="top-toolbar-label">Sprite</span>
-        </v-btn>
-
-        <!-- The pictures shown during the game, second console only (asked 2026-12-17: between the Sprite and Playfield tabs). -->
+        <!-- The pictures shown during the game, second console only (asked 2026-12-20: before the Sprite tab, in this toolbar and the side one). -->
         <v-btn v-if="console7800" to="/pictures" link text class="pictures-item" title="Pictures" elevation="0">
           <v-icon>mdi-image-area</v-icon>
           <span class="top-toolbar-label">Pictures</span>
+        </v-btn>
+
+        <v-btn to="/player" link text class="player-item" title="Sprite" elevation="0">
+          <v-icon>mdi-human-handsup</v-icon>
+          <span class="top-toolbar-label">Sprite</span>
         </v-btn>
 
         <v-btn to="/background" link text class="background-item" title="Playfield" elevation="0">
@@ -147,20 +147,6 @@
         </v-list-item>
 
         <v-list-item
-          to="/player"
-          link
-          class="player-item"
-          :title="hideToolbarLabels ? 'Sprite' : null"
-        >
-          <v-list-item-icon>
-            <v-icon>mdi-human-handsup</v-icon>
-          </v-list-item-icon>
-          <v-list-item-content>
-            <v-list-item-title>Sprite</v-list-item-title>
-          </v-list-item-content>
-        </v-list-item>
-
-        <v-list-item
           v-if="console7800"
           to="/pictures"
           link
@@ -172,6 +158,20 @@
           </v-list-item-icon>
           <v-list-item-content>
             <v-list-item-title>Pictures</v-list-item-title>
+          </v-list-item-content>
+        </v-list-item>
+
+        <v-list-item
+          to="/player"
+          link
+          class="player-item"
+          :title="hideToolbarLabels ? 'Sprite' : null"
+        >
+          <v-list-item-icon>
+            <v-icon>mdi-human-handsup</v-icon>
+          </v-list-item-icon>
+          <v-list-item-content>
+            <v-list-item-title>Sprite</v-list-item-title>
           </v-list-item-content>
         </v-list-item>
 
@@ -396,7 +396,7 @@
             </v-btn>
             <v-divider class="emulator-toolbar-divider" vertical />
             <v-btn
-              v-if="emulatorSettings.backend === 'stellerator'"
+              v-if="debugAvailable"
               icon
               small
               class="emulator-flat-icon-btn emulator-debug-btn"
@@ -406,7 +406,7 @@
             >
               <v-icon>mdi-bug-outline</v-icon>
             </v-btn>
-            <debug-settings-dialog v-if="emulatorSettings.backend === 'stellerator'"></debug-settings-dialog>
+            <debug-settings-dialog v-if="debugAvailable"></debug-settings-dialog>
             <!-- The Harmony Cart popup (its icon here): connect the cart, the bankswitch files, the settings, saving for its SD card. -->
             <harmony-cart-dialog
               ref="harmonyCartDialog"
@@ -421,7 +421,7 @@
         </div>
         <div id="gopher2600-target-container" :style="emulatorScaleStyle">
           <div
-            v-if="emulatorSettings.backend === 'stellerator' && emulatorSettings.debugOverlay && debugInfo"
+            v-if="debugAvailable && emulatorSettings.debugOverlay && debugInfo"
             class="emulator-debug-overlay"
           >
             <pre>{{ debugText }}</pre>
@@ -848,10 +848,12 @@
 <script>
 import {appendCompileLogOnce, clearCompileLog, useColorblindModeStorage, useCompileLog, useConfigurationStorage, useDarkModeStorage, useDesaturateBlocklyColorsStorage, useErrorBannerHighlight, useErrorStorage,
   useAdaptiveFrameSkipStorage, useHideDescriptionTextStorage, useHideToolbarLabelsStorage, useHideSidebarStorage, useHideTopToolbarStorage, useShowStartupTipsStorage, useCheckForUpdatesStorage, useSkippedUpdateStorage, useStellaPathStorage, useSoundEffectsStorage,
-  markSkipLoadLastProjectCheckOnce, useTitleScreenStorage, useBackgroundsStorage} from './hooks/project';
+  markSkipLoadLastProjectCheckOnce, useTitleScreenStorage, useBackgroundsStorage, usePicturesStorage} from './hooks/project';
 import Vue from 'vue';
 import {watch} from '@vue/composition-api';
-import {palettes7800ToFill} from './utils/sprite-7800';
+import {BAND_PALETTE_FIELDS_7800, palettes7800FollowingProject, palettes7800ToFill} from './utils/sprite-7800';
+import {BANDS_7800, bandPalettes7800FollowingProject} from './utils/bands-7800';
+import {titleKernelImagesToPictures7800, titlePicturesToKernelImages} from './utils/title-pictures-7800';
 import {buildRom, cancelBuild, useRomCapacity, useRomOutdated, useHasCompiledRom, useCompiledRomBytes,
   useBuildInProgress} from './hooks/rom';
 import {restartEmulatorRom, safeWithGopher2600} from './hooks/emulator';
@@ -883,7 +885,7 @@ import {ensureHarmonyArmFile, harmonyReadyFor, useHarmonyArmFiles, useHarmonyCar
 import {harmonyArmFileFor} from './utils/harmony-rom';
 import {harmonyCartText} from './utils/harmony-serial';
 import {isPxe} from './utils/pxe';
-import {useDebugVariables, useDebugTitleLoop} from './hooks/debug-symbols';
+import {useDebugVariables, useDebugTitleLoop, useDebugIdle7800} from './hooks/debug-symbols';
 import pkg from '../package.json';
 import {checkForUpdate, renderReleaseNotes} from './utils/update-check';
 const {productName, version} = pkg;
@@ -1001,30 +1003,54 @@ export default {
     const soundEffectsRef = useSoundEffectsStorage();
     const configurationRef = useConfigurationStorage();
     const syncSounds = () => syncSoundsToKernel(soundEffectsRef, configurationRef.value || {});
-    // The palettes of the title screen and of each background on the second console: all 24 colors kept on each, copied from the
-    // project's when it has none (the project now, one loaded or started, a background added, the console changed) or a color is taken
-    // away; see palettes7800ToFill.
+    // The palettes of the title screen on the second console: all 24 colors kept, copied from the project's when it has none (the project
+    // now, one loaded or started, the console changed) or a color is taken away; see palettes7800ToFill. Each background's: only the
+    // colors its card sets, the others the project's (asked 2026-12-20); see palettes7800FollowingProject; and its band palettes the same,
+    // see bandPalettes7800FollowingProject.
+    // The title graphics (48x1, 48x2, 96x2) are pictures on the second console, and back on the 2600 the graphics they were (see
+    // utils/title-pictures-7800.js).
     const titleScreenRef = useTitleScreenStorage();
     const backgroundsRef = useBackgroundsStorage();
-    watch(() => [configurationRef.value, titleScreenRef.value, backgroundsRef.value], ([config, title, backgroundsData]) => {
-      if (!is7800(config)) return;
+    const picturesRef = usePicturesStorage();
+    // (The pictures too: a project opened puts its pictures in after its title.)
+    watch(() => [configurationRef.value, titleScreenRef.value, backgroundsRef.value, picturesRef.value], ([config, title, backgroundsData]) => {
+      if (!is7800(config)) {
+        const back = titlePicturesToKernelImages(title);
+        if (back) titleScreenRef.value = back;
+        return;
+      }
       const colors = palettes7800ToFill(config, title);
       if (colors) titleScreenRef.value = {...title, palettes7800: colors};
+      const made = titleKernelImagesToPictures7800(config, titleScreenRef.value, picturesRef.value);
+      if (made) {
+        picturesRef.value = made.pictures;
+        titleScreenRef.value = made.title;
+      }
       // (Set on the background objects the editors hold, so their selection stays.)
       const list = backgroundsData && Array.isArray(backgroundsData.backgrounds) ? backgroundsData.backgrounds : [];
       let filled = false;
       list.forEach((background) => {
-        const fill = palettes7800ToFill(config, background);
-        if (!fill) return;
-        Vue.set(background, 'palettes7800', fill);
-        filled = true;
+        const kept = palettes7800FollowingProject(config, background);
+        if (kept) {
+          if (kept.length) Vue.set(background, 'palettes7800', kept);
+          else Vue.delete(background, 'palettes7800');
+          filled = true;
+        }
+        // (The band palettes its card sets, the same way: only the colors apart from the project's band colors.)
+        BANDS_7800.forEach((band) => {
+          const keptBand = bandPalettes7800FollowingProject(config, background, band);
+          if (!keptBand) return;
+          if (keptBand.length) Vue.set(background, BAND_PALETTE_FIELDS_7800[band], keptBand);
+          else Vue.delete(background, BAND_PALETTE_FIELDS_7800[band]);
+          filled = true;
+        });
       });
       if (filled) backgroundsRef.value = backgroundsData;
     }, {immediate: true});
     console.info('Text', version);
     return {
       viewRemountKey: useRemountKey(),
-      emulatorSettings: useEmulatorSettings(), debugSymbols: useDebugVariables(), debugTitleLoop: useDebugTitleLoop(),
+      emulatorSettings: useEmulatorSettings(), debugSymbols: useDebugVariables(), debugTitleLoop: useDebugTitleLoop(), debugIdle7800: useDebugIdle7800(),
       errorStorage, errorBannerHighlight: useErrorBannerHighlight(),
       compileLog: useCompileLog(), romOutdated: useRomOutdated(), romCapacity: useRomCapacity(),
       hasCompiledRom: useHasCompiledRom(), compiledRomBytes: useCompiledRomBytes(), lastLoadedRomBytes: useLastLoadedRomBytes(),
@@ -1178,6 +1204,10 @@ export default {
     console7800() {
       return is7800(this.configurationStorage);
     },
+    // The debug info comes from 6502.ts, and from the 7800 emulator (which a 7800 project always runs, whatever the backend chosen).
+    debugAvailable() {
+      return this.emulatorSettings.backend === 'stellerator' || this.console7800;
+    },
     debugText() {
       const info = this.debugInfo;
       if (!info) return '';
@@ -1189,10 +1219,14 @@ export default {
         `  S $${hex(info.s, 2)}  ${flagLetters}\n` +
         // The scanlines the kernel draws (VBLANK off) out of the most a kernel can draw: the picture of the TV standard (192 lines on NTSC,
         // 228 on PAL), when the emulator counts them.
-        (info.kernelLines === undefined ? `Scanlines ${info.scanlines} of ${tvFrameLines(this.configurationStorage || {})}` :
-          `Scanlines ${info.kernelLines} of ${tvPictureLines(this.configurationStorage || {})} max`) +
+        // (The 7800 emulator sends the lines of its frame, and the CPU cycles Maria took for its DMA.)
+        (info.dmaCycles !== undefined ? `Scanlines ${info.scanlines}` :
+          info.kernelLines === undefined ? `Scanlines ${info.scanlines} of ${tvFrameLines(this.configurationStorage || {})}` :
+            `Scanlines ${info.kernelLines} of ${tvPictureLines(this.configurationStorage || {})} max`) +
         `  Frame ${info.frame}\n` +
-        (info.busyCycles === null ?
+        (info.dmaCycles !== undefined ?
+          `CPU busy ${info.busyCycles} of ${info.cpuCycles} cycles/frame\nMaria DMA ${info.dmaCycles} cycles/frame` :
+          info.busyCycles === null ?
           `CPU cycles/frame ${info.cpuCycles}` :
           `CPU busy ${info.busyCycles} of ${info.cpuCycles} cycles/frame`);
     },
@@ -1459,6 +1493,9 @@ export default {
     debugWatch() {
       this.sendDebugWatch();
     },
+    debugIdle7800() {
+      this.sendDebugWatch();
+    },
     // The Options tab's adaptive frame skipping, passed on to the emulator whenever it changes.
     'adaptiveFrameSkipStorage'() {
       this.applyAdaptiveFrameSkip();
@@ -1603,6 +1640,7 @@ export default {
     sendDebugWatch() {
       safeWithGopher2600((gopher2600) => {
         if (typeof gopher2600.setDebugWatch === 'function') gopher2600.setDebugWatch(this.debugWatch);
+        if (typeof gopher2600.setDebugIdle7800 === 'function') gopher2600.setDebugIdle7800(this.debugIdle7800);
       });
     },
     handleToggleDebugOverlay() {

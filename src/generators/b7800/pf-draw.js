@@ -56,11 +56,12 @@ export default (Blockly, B) => {
     const data = B.backgroundData();
     const first = Math.max(0, data.tiles.findIndex((tile) => tile.solid)) + 1;
     const code = block.getInput('DRAWTILE') ? value(block, 'DRAWTILE') : '';
-    if (!code) return {lines: [], code: String(first * data.bytes)};
+    // (With more than one character set, the first solid tile of the one in: _tilefsc, see b7800/background.js backgroundProgram.)
+    if (!code) return {lines: [], code: data.charSets.length > 1 ? B.devVar('_tilefsc') : String(first * data.bytes)};
     const literal = B.literalOf(code);
-    if (literal !== null) return {lines: [], code: String(literal >= 1 && literal <= data.tiles.length ? literal * data.bytes : 0)};
+    if (literal !== null) return {lines: [], code: String(literal >= 1 && literal <= data.tileCount ? literal * data.bytes : 0)};
     const held = B.preambleResult();
-    return {lines: [`${held} = ${code}`, `if ${held} > ${data.tiles.length} then ${held} = 0`, ...(data.bytes === 2 ? [`${held} = ${held} * 2`] : [])],
+    return {lines: [`${held} = ${code}`, `if ${held} > ${data.tileCount} then ${held} = 0`, ...(data.bytes === 2 ? [`${held} = ${held} * 2`] : [])],
       code: held};
   };
   // A block's record: its first byte, the second (the tile's character), its numbers; then given to the engine.

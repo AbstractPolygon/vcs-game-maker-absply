@@ -63,6 +63,16 @@ const PATCHES = [
       '      }\n      if (!lock) {\n'],
     ['export {', 'export {\n  SetPortHook,\n  SetPotHook,'],
   ]},
+  // The debug info's CPU time (worker-entry.js): each instruction's address (-1 for an interrupt's start) and the clocks it took.
+  {file: /[\\/]prosystem[\\/]ProSystem\.js$/, edits: [
+    ['function cpu_Step() {\n  var start = prosystem_cycles;\n', 'var cpu_step_hook = null;\nfunction SetCpuStepHook(hook) {\n' +
+      '  cpu_step_hook = hook;\n}\n\nfunction cpu_Step() {\n  var start = prosystem_cycles;\n' +
+      '  var step_pc = cpu_step_hook && !nmi_pending ? Sally.GetSallyPC().getW() : -1;\n'],
+    ['  prosystem_cycles += (cycles << 2) + (Memory.GetSlowAccesses() << 1);\n',
+      '  prosystem_cycles += (cycles << 2) + (Memory.GetSlowAccesses() << 1);\n' +
+      '  if (cpu_step_hook) cpu_step_hook(step_pc, prosystem_cycles - start);\n'],
+    ['export {', 'export {\n  SetCpuStepHook,'],
+  ]},
 ];
 
 const js7800Plugin = {
@@ -78,7 +88,7 @@ const js7800Plugin = {
       return stub ? {path: path.join(__dirname, 'stubs', stub.file)} : undefined;
     });
     // The core files that are changed (see PATCHES).
-    build.onLoad({filter: /[\\/]prosystem[\\/](Riot|Memory|Tia)\.js$/}, (args) => {
+    build.onLoad({filter: /[\\/]prosystem[\\/](Riot|Memory|Tia|ProSystem)\.js$/}, (args) => {
       const patch = PATCHES.find((entry) => entry.file.test(args.path));
       if (!patch) return undefined;
       let text = fs.readFileSync(args.path, 'utf8').replace(/\r\n/g, '\n');

@@ -6,13 +6,19 @@
         <span v-if="titleTotalLabel" class="title-total-bytes" :title="titleTotalLabel.title">{{ titleTotalLabel.text }}</span>
       </v-card-title>
       <v-card-text class="tab-intro-section">
-        <p class="v-messages theme--light v-messages__message titlescreen-intro-paragraph">
+        <!-- (The second console: the pictures in place of the image strips, asked 2026-12-20.) -->
+        <p v-if="console7800" class="v-messages theme--light v-messages__message titlescreen-intro-paragraph">
+          Compose a title screen from cards stacked top to bottom: pictures (drawn on the Pictures tab, at an X and Y or in the page's
+          order), player sprites, text, the score, game select and space. A picture shows in the title palettes below, or in colors
+          set on its card. Show it with a "Draw title screen" block (Actions tab), called in a loop for as long as you want it up.
+        </p>
+        <p v-if="!console7800" class="v-messages theme--light v-messages__message titlescreen-intro-paragraph">
           Compose a title screen from stacked image strips (top to bottom). 48x1 images are
           single-color, half-height pixels (the sharpest option); 48x2/96x2 support a color per
           row at normal proportions. Show it with a "Draw title screen" block (Actions tab),
           called in a loop for as long as you want it up.
         </p>
-        <p class="v-messages theme--light v-messages__message titlescreen-intro-paragraph">
+        <p v-if="!console7800" class="v-messages theme--light v-messages__message titlescreen-intro-paragraph">
           All pages share one bank of ROM: keep the total stacked height under about 85 rows of
           48x2/96x2 images, or 170 rows of 48x1 images, across every page combined - each card
           adds a little overhead too, so stay comfortably under that.
@@ -30,6 +36,7 @@
           />
           <!-- (Asked 2026-12-17: a pixel can be in a color of the graphic's palettes, 12 a graphic.) -->
           <v-select
+            v-if="hasKernelImages"
             v-model="pixelDrawOwn7800"
             :items="PIXEL_DRAW_ITEMS_7800"
             label="Draw pixels in"
@@ -669,6 +676,133 @@
                               </p>
                             </template>
 
+                            <!-- (Second console, asked 2026-12-20: a picture of the Pictures tab on the page, drawn there; its x and y free.) -->
+                            <template v-else-if="card.type === 'picture'">
+                              <div class="titlescreen-player-row">
+                                <v-select
+                                  label="Picture"
+                                  title="The picture of the Pictures tab this card shows (drawn there), in the title's palettes."
+                                  :items="pictureCardOptions()"
+                                  :value="card.pictureId"
+                                  hide-details
+                                  class="titlescreen-player-select"
+                                  @change="(value) => handlePictureCardChange(card, 'pictureId', value)"
+                                />
+                                <v-text-field
+                                  label="X"
+                                  title="The picture's left edge on the screen, in pixels of 160: 0 to 159."
+                                  :value="card.x || 0"
+                                  type="number"
+                                  min="0"
+                                  max="159"
+                                  hide-details
+                                  class="titlescreen-player-start-field"
+                                  @change="(value) => handlePictureCardChange(card, 'x', Math.max(0, Math.min(159, Math.round(Number(value)) || 0)))"
+                                />
+                                <v-text-field
+                                  label="Y"
+                                  :title="card.flow ? 'The picture is in the page\'s order: it goes under the card before it.' :
+                                    'The picture\'s top on the screen, in lines from the top of the page.'"
+                                  :value="card.y || 0"
+                                  :disabled="!!card.flow"
+                                  type="number"
+                                  min="0"
+                                  max="239"
+                                  hide-details
+                                  class="titlescreen-player-start-field"
+                                  @change="(value) => handlePictureCardChange(card, 'y', Math.max(0, Math.min(239, Math.round(Number(value)) || 0)))"
+                                />
+                              </div>
+                              <div class="titlescreen-player-row">
+                                <v-select
+                                  label="Place"
+                                  title="At X and Y: the picture is drawn there, and the cards after it go on from where they were. In the page's order: it goes under the card before it (at its X), and the cards after it go under it."
+                                  :items="PICTURE_PLACE_ITEMS"
+                                  :value="!!card.flow"
+                                  hide-details
+                                  class="titlescreen-player-select"
+                                  @change="(value) => handlePictureCardChange(card, 'flow', !!value)"
+                                />
+                                <v-text-field
+                                  label="Window height (0 = no scrolling)"
+                                  class="titlescreen-picture-number-field"
+                                  title="How many lines of the picture show at once: 0 (or the picture's height or more) shows all of it. Set smaller, the picture scrolls in it: the Set title screen scroll position block moves it, and the window height block changes this while the title screen runs."
+                                  :value="card.scrollWindow || 0"
+                                  type="number"
+                                  min="0"
+                                  :max="pictureCardRows(card)"
+                                  hide-details
+                                  @change="(value) => handlePictureCardChange(card, 'scrollWindow', Math.max(0, Math.min(pictureCardRows(card), Math.round(Number(value)) || 0)))"
+                                />
+                                <v-text-field
+                                  label="Scroll start"
+                                  title="The line of the picture at the top of the window when the title screen begins: 0 to the picture's height less the window."
+                                  :value="card.scrollStart || 0"
+                                  :disabled="!pictureCardScrolls(card)"
+                                  type="number"
+                                  min="0"
+                                  :max="Math.max(0, pictureCardRows(card) - (Number(card.scrollWindow) || 0))"
+                                  hide-details
+                                  class="titlescreen-picture-number-field"
+                                  @change="(value) => handlePictureCardChange(card, 'scrollStart',
+                                    Math.max(0, Math.min(pictureCardRows(card) - (Number(card.scrollWindow) || 0), Math.round(Number(value)) || 0)))"
+                                />
+                                <v-select
+                                  label="Scroll blocks count"
+                                  title="What a row is to the scroll and window blocks that name this picture: a line, or two lines (as on an old 48x2 or 96x2 graphic, whose rows were two lines tall). The Window height and Scroll start here are in lines either way."
+                                  :items="PICTURE_ROW_LINES_ITEMS"
+                                  :value="Number(card.scrollRowLines) === 2 ? 2 : 1"
+                                  hide-details
+                                  class="titlescreen-picture-number-field"
+                                  @change="(value) => handlePictureCardChange(card, 'scrollRowLines', value)"
+                                />
+                              </div>
+                              <div class="titlescreen-player-row">
+                                <v-select
+                                  label="Picture background"
+                                  title="A color behind the picture, on its lines: none (the page's color), behind the picture only, or across the screen (16 pixels in from each side, as the 48-wide graphics' box). The Set title screen picture background blocks change it while the title screen runs."
+                                  :items="PICTURE_BOX_ITEMS"
+                                  :value="card.boxMode || 'off'"
+                                  hide-details
+                                  class="titlescreen-player-select"
+                                  @change="(value) => handlePictureCardChange(card, 'boxMode', value)"
+                                />
+                                <color-swatch-picker
+                                  v-if="(card.boxMode || 'off') !== 'off'"
+                                  :value="card.background === undefined || card.background === null ? pageColorOf(screen) : card.background"
+                                  :allow-clear="false"
+                                  square
+                                  title="Click to set the color behind the picture"
+                                  @input="(byte) => handlePictureCardChange(card, 'background', byte)"
+                                />
+                              </div>
+                              <div v-if="pictureCardSlots(card).length" class="titlescreen-player-row titlescreen-picture-colors">
+                                <span class="titlescreen-bg-color-label">Colors</span>
+                                <color-swatch-picker
+                                  v-for="n in pictureCardSlots(card)"
+                                  :key="n"
+                                  :value="pictureCardColorAt(card, n)"
+                                  :fallback-color="pictureCardTitleColorCss(card, n)"
+                                  clear-label="Use the title's palette color"
+                                  square
+                                  :title="`Palette ${pictureCardGroup(card) + Math.floor(n / 3)} color ${n % 3 + 1} of the picture on this card: ` +
+                                    (pictureCardColorAt(card, n) === null ? 'the title\'s palette color. Click to give this card a different color.' :
+                                      'this card\'s color (the page draws it in a free color register). Click to change it, or use the title\'s palette color.')"
+                                  @input="(byte) => handlePictureCardColor(card, n, byte)"
+                                />
+                              </div>
+                              <img
+                                v-if="pictureCardPreview(screen, card)"
+                                class="titlescreen-picture-preview"
+                                :src="pictureCardPreview(screen, card).url"
+                                :style="pictureCardPreview(screen, card).style"
+                                alt="The picture across the screen"
+                              />
+                              <p class="v-messages theme--light v-messages__message titlescreen-player-hint">
+                                {{ pictureCardHint(card) }}
+                              </p>
+                            </template>
+
                             <template v-else>
                               <div class="titlescreen-player-row">
                                 <v-text-field
@@ -990,6 +1124,7 @@
 </template>
 <script>
 import {recordReorder} from '../hooks/reorder-history';
+import Vue from 'vue';
 import {computed, defineComponent, getCurrentInstance, ref} from '@vue/composition-api';
 import {chunk, max} from 'lodash';
 
@@ -1016,7 +1151,8 @@ import PixelGridToggle from '../components/PixelGridToggle.vue';
 import PlayfieldColorStrip from '../components/PlayfieldColorStrip.vue';
 import QuickColorPalette from '../components/QuickColorPalette.vue';
 import Palettes7800 from '../components/Palettes7800.vue';
-import {backgroundPalettes7800Of, indexColors7800Of, palettesShownOf} from '../utils/sprite-7800';
+import {FORMATS_7800, backgroundPalettes7800Of, indexColors7800Of, palettesShownOf, paletteOf, shownColor} from '../utils/sprite-7800';
+import {pictureFrames7800, processPicturesStorageDefaults} from '../utils/pictures-7800';
 import {useCollapsedIds} from '../hooks/collapse';
 import {recordCardDeletion} from '../hooks/card-delete-undo';
 import {useDragReorder} from '../hooks/drag-reorder';
@@ -1024,7 +1160,7 @@ import {insertCardAfter, REMOVED, remapCardReferences, removeCards} from '../uti
 import {useCardSelection} from '../hooks/card-selection';
 import {useFrameSelection} from '../hooks/frame-selection';
 import {recordFieldsChange, recordRowColorsChange} from '../utils/row-color-history';
-import {useTitleScreenStorage, useErrorStorage, usePixelGridOverlayStorage,
+import {useTitleScreenStorage, useErrorStorage, usePixelGridOverlayStorage, usePicturesStorage,
   usePlayerAnimationsStorage, useColorPaletteStorage, useTitleCardColumnsStorage, useConfigurationStorage} from '../hooks/project';
 import {isSingleHeight} from '../utils/sprite-lines';
 import {DEFAULTS_7800, is7800} from '../hooks/rom-7800';
@@ -1049,7 +1185,7 @@ import {SCORE_FONT_NAMES} from '../generators/score-fonts';
 import {DEFAULT_ROW_COLOR, clearRowColors} from '../blocks/background';
 import {TITLE_SCREEN_KERNEL_TYPES, MAX_KERNEL_COPIES_PER_TYPE, MAX_PLAYER_CARDS, MAX_SCORE_CARDS, MAX_GAMESELECT_CARDS, GAMESELECT_MOST,
   DEFAULT_GAMESELECT_GAMES,
-  titleCardTypeInfo, isSingleColorDoubleLine, titleFrameBallLines, titleDrawnBallPixels, titleBallEraseTrim, TITLE_BALL_WIDTHS, blankTitleScreenPixels, migrateCardFrames, processTitleScreenStorageDefaults, cardFrameHeight, titleScrollStartOf,
+  titlePictureCardColor, titleCardTypeInfo, isSingleColorDoubleLine, titleFrameBallLines, titleDrawnBallPixels, titleBallEraseTrim, TITLE_BALL_WIDTHS, blankTitleScreenPixels, migrateCardFrames, processTitleScreenStorageDefaults, cardFrameHeight, titleScrollStartOf,
   titleFrameBox} from '../blocks/titlescreen';
 import {processPlayerAnimationsStorageDefaults} from '../generators/bbasic/sprites';
 import {usePixelTool, useDrawColor} from '../hooks/pixel-tool';
@@ -1083,6 +1219,8 @@ export default defineComponent({
     // titleDrawValue 1 to 12), and a graphic's palette group (paletteGroup7800: none for the Title palettes setting); the title screen's
     // palette colors (its palettes7800, each null for the project's): generators/b7800/titlescreen.js.
     const pixelDrawOwn7800 = ref(false);
+    // (The Draw pixels in setting only for a 48x1, 48x2 or 96x2 card still on a page: App.vue makes them pictures on the second console.)
+    const hasKernelImages = computed(() => (state.value.screens || []).some((screen) => (screen.cards || []).some((card) => !!TITLE_SCREEN_KERNEL_TYPES[card.type])));
     const PIXEL_DRAW_ITEMS_7800 = [{value: false, text: 'Their row\'s color'}, {value: true, text: 'The Draw color of the Palettes'}];
     const titleDrawValue = ref(1);
     const titleGroupOf = (card) => (card && (card.paletteGroup7800 === 0 || card.paletteGroup7800 === 4) ? card.paletteGroup7800 :
@@ -1275,6 +1413,7 @@ export default defineComponent({
       if (card.type === 'score') return 'Score';
       if (card.type === 'gameselect') return 'Game select';
       if (card.type === 'text') return 'Text';
+      if (card.type === 'picture') return 'Picture';
       return isSingleColorDoubleLine(card) ? `${card.type} single color` : card.type;
     };
 
@@ -1309,7 +1448,7 @@ export default defineComponent({
       return css === '#000000' ? '#010101' : css;
     };
 
-    const addCardOptions = [
+    const addCardOptionsAll = [
       {type: '48x1', label: '48x1 image (single color, half-height pixels)'},
       // (The single color ones use the kernel copies of 48x2 and 96x2: the eight of a size are shared with the graphics that have row colors.)
       {type: '48x2', label: '48x2 image (per-row color, square pixels)'},
@@ -1321,6 +1460,12 @@ export default defineComponent({
       {type: 'gameselect', label: 'Game select ("GAME" and the game number)'},
       {type: 'space', label: 'Space (blank gap)'},
     ];
+    // (Second console: a picture of the Pictures tab, at any x and y, asked 2026-12-20, in place of the kernel images: the pictures have
+    // the colors of the title's palettes, no row colors.)
+    const KERNEL_IMAGE_TYPES = ['48x1', '48x2', '96x2'];
+    const addCardOptions = computed(() => console7800.value ?
+      [{type: 'picture', label: 'Picture (from the Pictures tab)'}, ...addCardOptionsAll.filter((option) => !KERNEL_IMAGE_TYPES.includes(option.type))] :
+      addCardOptionsAll);
 
     // The kernel ships exactly MAX_KERNEL_COPIES_PER_TYPE pre-built copies of
     // each bitmap type (see public/bb19/titlescreen/*_kernel.asm) - "space"
@@ -1336,13 +1481,119 @@ export default defineComponent({
         .reduce((total, screen) => total + screen.cards.filter((card) => card.type === type).length, 0);
     const maxCopiesForType = (type) => type === 'player' ? MAX_PLAYER_CARDS :
       type === 'score' ? MAX_SCORE_CARDS : type === 'gameselect' ? MAX_GAMESELECT_CARDS : MAX_KERNEL_COPIES_PER_TYPE;
+    // A Picture card (second console): the pictures of the Pictures tab, its preview (the screen's width in the page's color, the picture's
+    // first frame at its x in the title's palettes: the colors the title shows it in) and the note under it.
+    const picturesStorage = usePicturesStorage();
+    const pictureList = () => processPicturesStorageDefaults(picturesStorage).pictures;
+    const pictureCardOptions = () => {
+      const pictures = pictureList();
+      return pictures.length ? pictures.map((picture) => ({text: `${picture.name || `Picture ${picture.id}`} (ID:${picture.id})`, value: picture.id})) :
+        [{text: 'No pictures on the Pictures tab', value: ''}];
+    };
+    const pictureOfCard = (card) => pictureList().find((picture) => String(picture.id) === String(card.pictureId)) || null;
+    const handlePictureCardChange = (card, field, value) => {
+      recordFieldsChange([{owner: card, fields: [field]}], () => Vue.set(card, field, value), {afterChange: handleChildChange});
+      handleChildChange();
+    };
+    const previewCache = new WeakMap();
+    const pictureCardPreview = (screen, card) => {
+      const picture = pictureOfCard(card);
+      if (!picture) return null;
+      const format = FORMATS_7800[picture.format7800] ? picture.format7800 : '160A';
+      if (FORMATS_7800[format].screen !== '160A') return null;
+      const pixels = pictureFrames7800(picture)[0].pixels;
+      const palette = paletteOf(picture, format);
+      const x0 = Math.max(0, Math.min(159, Math.round(Number(card.x)) || 0));
+      const palettes = titlePalettesShown.value;
+      const boxMode = card.boxMode || 'off';
+      const boxColor = card.background === undefined || card.background === null ? pageColorOf(screen) : card.background;
+      const key = JSON.stringify([format, palette, x0, pageColorOf(screen), palettes, boxMode, boxColor, card.colors7800 || null]);
+      const cached = previewCache.get(pixels);
+      let url = cached && cached.key === key ? cached.url : null;
+      if (!url) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = Math.max(1, pixels.length);
+        const context = canvas.getContext('2d');
+        context.fillStyle = colorByteToCss(pageColorOf(screen));
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        if (boxMode !== 'off') {
+          const width = Math.max(1, ...pixels.map((row) => (row || []).length));
+          context.fillStyle = colorByteToCss(boxColor);
+          // (Across the screen: columns 16 to 143, as the build draws it.)
+          if (boxMode === 'full') context.fillRect(16, 0, 128, canvas.height);
+          else context.fillRect(x0, 0, Math.min(width, 160 - x0), canvas.height);
+        }
+        pixels.forEach((row, y) => (row || []).forEach((_, x) => {
+          const shown = shownColor(format, palette, row, x);
+          if (!shown || !shown.color || x0 + x > 159) return;
+          const set = titlePictureCardColor(card, (shown.palette - (palette & 4)) * 3 + shown.color - 1);
+          context.fillStyle = colorByteToCss(set !== null ? set : palettes[shown.palette][shown.color - 1]);
+          context.fillRect(x0 + x, y, 1, 1);
+        }));
+        url = canvas.toDataURL();
+        previewCache.set(pixels, {key, url});
+      }
+      return {url, style: {width: `${Math.round(160 * TITLESCREEN_PIXEL_SCALE * zoom.value)}px`, maxWidth: '100%',
+        aspectRatio: `${160 * CLOCK_ASPECT} / ${Math.max(1, pixels.length)}`}};
+    };
+    const pictureCardHint = (card) => {
+      const picture = pictureOfCard(card);
+      if (!picture) return 'Pick a picture of the Pictures tab (draw one there first).';
+      if (FORMATS_7800[picture.format7800] && FORMATS_7800[picture.format7800].screen !== '160A') {
+        return `"${picture.name}" is in ${picture.format7800}: the title is drawn in 160 pixels, so the build leaves it out.`;
+      }
+      return (card.flow ? 'Drawn on the Pictures tab and shown here in the page\'s order, at its X' :
+        'Drawn on the Pictures tab and shown here at its X and Y (not in the order of the cards: the cards after it go on from where they were)') +
+        ', in the title\'s palettes; its frames play as there, in a loop or once. The Set title screen graphic color and Fade blocks work on all ' +
+        'its colors. Edit it on the Pictures tab.';
+    };
+    const pictureCardRows = (card) => {
+      const picture = pictureOfCard(card);
+      return picture ? pictureFrames7800(picture)[0].pixels.length : 0;
+    };
+    const pictureCardScrolls = (card) => {
+      const windowRows = Number(card.scrollWindow) || 0;
+      return windowRows > 0 && windowRows < pictureCardRows(card);
+    };
+    // The palette colors (0 to 11 of its group) the picture of a card shows, and their colors on the card.
+    const pictureCardGroup = (card) => {
+      const picture = pictureOfCard(card);
+      return picture ? paletteOf(picture, FORMATS_7800[picture.format7800] ? picture.format7800 : '160A') & 4 : 0;
+    };
+    const pictureCardSlots = (card) => {
+      const picture = pictureOfCard(card);
+      if (!picture) return [];
+      const format = FORMATS_7800[picture.format7800] ? picture.format7800 : '160A';
+      if (FORMATS_7800[format].screen !== '160A') return [];
+      const palette = paletteOf(picture, format);
+      const used = new Set();
+      pictureFrames7800(picture).forEach((frame) => (frame.pixels || []).forEach((row) => (row || []).forEach((_, x) => {
+        const shown = shownColor(format, palette, row, x);
+        if (shown && shown.color) used.add((shown.palette - (palette & 4)) * 3 + shown.color - 1);
+      })));
+      return [...used].sort((a, b) => a - b);
+    };
+    const pictureCardColorAt = (card, n) => titlePictureCardColor(card, n);
+    const pictureCardTitleColorCss = (card, n) => {
+      const group = pictureCardGroup(card);
+      return colorByteToCss(titlePalettesShown.value[group + Math.floor(n / 3)][n % 3]);
+    };
+    const handlePictureCardColor = (card, n, byte) => {
+      const next = Array.from({length: 12}, (_, i) => titlePictureCardColor(card, i));
+      next[n] = byte === null || byte === undefined ? null : byte;
+      handlePictureCardChange(card, 'colors7800', next.some((color) => color !== null) ? next : null);
+    };
+    const PICTURE_ROW_LINES_ITEMS = [{text: 'Lines', value: 1}, {text: 'Rows of 2 lines', value: 2}];
+    const PICTURE_PLACE_ITEMS = [{text: 'At X and Y', value: false}, {text: 'In the page\'s order', value: true}];
+    const PICTURE_BOX_ITEMS = [{text: 'None', value: 'off'}, {text: 'Behind the picture', value: 'fit'}, {text: 'Across the screen', value: 'full'}];
     const textCardOptions = () => {
       const entries = listTextStrings();
       return entries.length ? entries.map((entry) => ({text: entry.name || String(entry.text || '').split(String.fromCharCode(10))[0] || `Text ${entry.id}`, value: entry.id})) :
         [{text: 'No text on the Text tab', value: ''}];
     };
     // (A Player sprites card is one for each page: the kernel draws each page's with that page's numbers.)
-    const canAddCardType = (type, screen) => type === 'space' ||
+    const canAddCardType = (type, screen) => type === 'space' || type === 'picture' ||
       (type === 'player' ? !!screen && screen.cards.filter((card) => card.type === 'player').length < MAX_PLAYER_CARDS :
         countOfType(type) < maxCopiesForType(type));
     const maxCopies = MAX_KERNEL_COPIES_PER_TYPE;
@@ -1355,6 +1606,7 @@ export default defineComponent({
         if (type === 'score') return {id: maxId + 1, type};
         if (type === 'gameselect') return {id: maxId + 1, type, color: 0x0e, games: DEFAULT_GAMESELECT_GAMES};
         if (type === 'text') return {id: maxId + 1, type, textId: (listTextStrings()[0] || {}).id};
+        if (type === 'picture') return {id: maxId + 1, type, pictureId: (pictureList()[0] || {}).id, x: 0, y: 0};
         if (type === 'player') {
           return {
             id: maxId + 1, type,
@@ -2142,7 +2394,7 @@ export default defineComponent({
         if (!source || !Array.isArray(source.cards)) {
           throw new Error('the file does not contain a title screen');
         }
-        const known = ['space', 'score', 'gameselect', 'player', 'text', ...Object.keys(TITLE_SCREEN_KERNEL_TYPES)];
+        const known = ['space', 'score', 'gameselect', 'player', 'text', 'picture', ...Object.keys(TITLE_SCREEN_KERNEL_TYPES)];
         const cards = source.cards.map(migrateCardFrames);
         const unknown = cards.find((card) => !known.includes(card.type));
         if (unknown) throw new Error(`it has a card of an unknown kind (${escapeHtml(String(unknown.type))})`);
@@ -2683,7 +2935,7 @@ export default defineComponent({
     };
 
     return {
-      console7800, titlePalettes7800, TITLE_PALETTE_ITEMS_7800, pixelDrawOwn7800, PIXEL_DRAW_ITEMS_7800, CARD_PALETTE_ITEMS_7800,
+      console7800, titlePalettes7800, TITLE_PALETTE_ITEMS_7800, pixelDrawOwn7800, PIXEL_DRAW_ITEMS_7800, hasKernelImages, CARD_PALETTE_ITEMS_7800,
       handleSetCardPaletteGroup, titleDrawValue, ownColorsOf, titleDrawColors, titlePaletteCardsSelected, titlePaletteCardTitle,
       handleSelectTitlePalette, handlePickTitleValue,
       measuredGraphicBytes, titleCardBytesEstimate, titleTotalLabel,
@@ -2694,7 +2946,8 @@ export default defineComponent({
       testingScreenId, buildInProgress, handleTestTitleScreen,
       screenDragAttrs, screenDragCardClass, screenDragHandleListeners, screenDragTargetListeners,
       TITLE_GRAPHIC_MAX_HEIGHT, cardWidth, editorWidth, cardAspectRatio, cardHasRowColors, editorRowColors, editorFgColor, cardTypeLabel,
-      addCardOptions, canAddCardType, maxCopies, maxCopiesForType, playerAnimationOptions, playerCardOneLine, textCardOptions,
+      addCardOptions, pictureCardOptions, handlePictureCardChange, pictureCardPreview, pictureCardHint, pictureCardRows, pictureCardScrolls,
+      PICTURE_PLACE_ITEMS, PICTURE_BOX_ITEMS, PICTURE_ROW_LINES_ITEMS, pageColorOf, pictureCardSlots, pictureCardGroup, pictureCardColorAt, pictureCardTitleColorCss, handlePictureCardColor, canAddCardType, maxCopies, maxCopiesForType, playerAnimationOptions, playerCardOneLine, textCardOptions,
       ballModeOn, toggleBallMode, handleFrameEditorInput, ballColorCss, ballRowCss, drawnBall, drawnBallOf, ballCellColors, twoToneCellColors, twoToneRightColors, handleTwoToneRightInput, handleTwoToneToggle, ballCaption, TITLE_BALL_WIDTHS, handleWindowFieldFocus, windowPreviewShown,
       handleAddCard, handleDeleteCard, handleToggleCardHidden, handleDuplicateCard, titleScrollStartOf, handleScrollStartInput,
       showPictureBackgroundControls, frameBoxColor, frameBoxCells, handleSetFrameBoxColor, handleToggleFrameBoxCell, handleFrameBoxCellDown, handleFrameBoxCellEnter, handleFrameBoxCellClick, cardBackdrop, handleFitBox,
@@ -3177,6 +3430,11 @@ export default defineComponent({
   flex: 0 0 72px;
   max-width: 72px;
 }
+/* A picture card's Window height and Scroll start: wide enough for their labels. */
+.titlescreen-picture-number-field {
+  flex: 0 0 200px;
+  max-width: 200px;
+}
 .titlescreen-player-width-field {
   flex: 0 0 104px;
   max-width: 104px;
@@ -3207,6 +3465,14 @@ export default defineComponent({
 
 .titlescreen-player-hint {
   margin-bottom: 8px;
+}
+
+/* A Picture card's preview: the screen's width, the picture at its x (image-rendering keeps its pixels square-edged). */
+.titlescreen-picture-preview {
+  display: block;
+  height: auto;
+  margin-bottom: 8px;
+  image-rendering: pixelated;
 }
 
 .titlescreen-box {

@@ -69,6 +69,7 @@
         </div>
 
         <text-font-editor />
+        <text-frames-7800 v-if="console7800" />
 
         <div class="text-max-width-row">
           <v-select
@@ -271,6 +272,7 @@ import {useMeasuredGraphicBytes} from '../utils/graphic-bytes';
 import {estimateTextBytes7800, TEXT_BYTES_ESTIMATE_TITLE_7800} from '../utils/graphic-bytes-7800';
 import {textEntryBytes} from '../generators/bbasic/text-minikernel';
 import TextFontEditor from '../components/TextFontEditor.vue';
+import TextFrames7800 from '../components/TextFrames7800.vue';
 import {useCollapsedIds} from '../hooks/collapse';
 import {tryRedoReorder, tryUndoReorder} from '../hooks/reorder-history';
 import {undoRedoKind} from '../utils/undo-hotkey';
@@ -292,7 +294,7 @@ import {pronunciationsFor} from '../utils/speakjet-dictionary';
 import {speakBytes, stopSpeech, speechTimeHint, setSpeechDurationListener} from '../utils/speech-preview';
 
 export default defineComponent({
-  components: {CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, GraphicBytes, TextFontEditor},
+  components: {CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, GraphicBytes, TextFontEditor, TextFrames7800},
   setup() {
     const textStringsStorage = useTextStringsStorage();
     const configurationStorage = useConfigurationStorage();

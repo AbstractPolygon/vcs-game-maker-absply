@@ -8,6 +8,7 @@ import {appendCompileLog, useConfigurationStorage, useErrorStorage} from './proj
 import {useGeneratedBasic, markGeneratedFresh} from './generated';
 import {markRomUpToDate, setCompiledRomBytes, recordLoadedRomForRecovery} from './rom-status';
 import {setRomCapacity} from './rom-capacity';
+import {setDebugVariables, setDebugTitleLoop, setDebugIdle7800, symbolsOf7800, collectDebugVariables7800, idleRanges7800} from './debug-symbols';
 import {withGopher2600} from './emulator';
 import {showError} from '../utils/build-error';
 import {getDefaultTextFont} from '../utils/text-font';
@@ -136,9 +137,10 @@ const loadInEmulator = (config, output, atariVox, controllers = {}) => {
  * @param {string} name What the preview shows, for the compile log.
  * @param {function(): string} generate Makes the preview's 7800basic program.
  * @param {function(): Object<string, Uint8Array>} graphicFiles The PNGs that program reads (incgraphic), by name.
+ * @param {function(): !Array<!Object>} graphicPacks The graphics that program keeps packed (see hooks/7800-compiler.js).
  * @return {Promise<boolean>} Whether it built.
  */
-export const build7800PreviewRom = async (name, generate, graphicFiles) => {
+export const build7800PreviewRom = async (name, generate, graphicFiles, graphicPacks = () => []) => {
   const config = useConfigurationStorage().value || {};
   const errorStorage = useErrorStorage();
   errorStorage.value = '';
@@ -154,7 +156,7 @@ export const build7800PreviewRom = async (name, generate, graphicFiles) => {
   }
   let result;
   try {
-    result = await compile7800basic(source, graphicFiles(), (text, level) => appendCompileLog(text, level || 'info'));
+    result = await compile7800basic(source, graphicFiles(), (text, level) => appendCompileLog(text, level || 'info'), graphicPacks());
   } catch (e) {
     appendCompileLog('Preview build failed.', 'error');
     showError(errorStorage, `Error while compiling ${name} preview code`, source, e);
@@ -172,10 +174,12 @@ export const build7800PreviewRom = async (name, generate, graphicFiles) => {
  * @param {?function(!Object)=} measure Given the build's result (its symbols) when it built: records the bytes of the project's items.
  * @param {function(): ?Object} variableUsage Where the program made last put its variables (B7800.variableUsage), for the ROM space panel.
  * @param {function(): ?Object} controllerKinds What the program made last reads in each port, {port: kind} (B7800.controllerKinds).
+ * @param {function(): !Array<!Object>} graphicPacks The graphics the program made last keeps packed (B7800.graphicPacks, see
+ *     hooks/7800-compiler.js).
  * @return {Promise<boolean>} Whether it built.
  */
 export const build7800Rom = async (generate, graphicFiles = () => ({}), measure = null, variableUsage = () => null,
-    controllerKinds = () => ({})) => {
+    controllerKinds = () => ({}), graphicPacks = () => []) => {
   const config = useConfigurationStorage().value || {};
   const errorStorage = useErrorStorage();
   const options = options7800Of(config);
@@ -201,7 +205,7 @@ export const build7800Rom = async (generate, graphicFiles = () => ({}), measure 
     result = await compile7800basic(source, graphicFiles(), (text, level) => {
       buildLines.push(...String(text).split('\n'));
       appendCompileLog(text, level || 'info');
-    });
+    }, graphicPacks());
   } catch (e) {
     appendCompileLog('The 7800basic build failed.', 'error');
     const tooBig = tooBigMessage7800(String(e && e.message), options.romSize);
@@ -213,6 +217,11 @@ export const build7800Rom = async (generate, graphicFiles = () => ({}), measure 
   setCompiledRomBytes(result);
   const space = romSpaceOf7800(buildLines, options.romSize);
   setRomCapacity(space && {...space, variableUsage: variableUsage()});
+  // Where each variable lives and where the program waits for the screen, for the emulator's debug info.
+  const symbols = symbolsOf7800(result.symbols);
+  setDebugVariables(collectDebugVariables7800(variableUsage(), symbols));
+  setDebugTitleLoop(null);
+  setDebugIdle7800(idleRanges7800(symbols));
   if (measure) {
     try {
       measure(result);

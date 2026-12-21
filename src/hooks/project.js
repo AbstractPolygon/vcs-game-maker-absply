@@ -74,6 +74,9 @@ export const useTitleScreenStorage = () =>
 // The pictures of a second console project (the Pictures tab: utils/pictures-7800.js).
 export const usePicturesStorage = () =>
   withRomInvalidation(useJsonProjectStorage('pictures7800'));
+// The text box frames of a second console project (the Text tab: utils/text-frames-7800.js).
+export const useTextFramesStorage = () =>
+  withRomInvalidation(useJsonProjectStorage('textFrames7800'));
 
 // Everything that makes up a project. Kept in one place so starting fresh and
 // clearing on launch can't drift apart as new pieces are added.
@@ -83,7 +86,7 @@ export const usePicturesStorage = () =>
 export const PROJECT_STORAGE_TYPES = [
   'workspace', 'backgrounds', 'player0', 'player1', 'playerAnimations', 'configuration',
   'scoreFont', 'scoreFontEdits', 'soundEffects', 'dataTables', 'textStrings', 'songs', 'titleScreen', 'spriteColorPalette',
-  'pictures7800',
+  'pictures7800', 'textFrames7800',
 ];
 
 /**
@@ -414,6 +417,9 @@ export const useSpriteCardColumnsStorage = () =>
 // The same for the Scene tab's cards (one column).
 export const useSceneCardColumnsStorage = () =>
   useBooleanAppSetting('vcs-game-maker.sceneCardColumns', false);
+// The same for the Pictures tab's cards (one column, as the Sprites tab's).
+export const usePictureCardColumnsStorage = () =>
+  useBooleanAppSetting('vcs-game-maker.pictureCardColumns', false);
 // The same for the Title tab's pages (one column, as they always were).
 export const useTitleCardColumnsStorage = () =>
   useBooleanAppSetting('vcs-game-maker.titleCardColumns', false);

@@ -6,12 +6,22 @@
        in that band (asked 2026-12-17), as a click on the cards above picks theirs. On the Playfield tab, the Screen color too. The section folds away like the Quick colors of
        a 2600 project (components/QuickColorPalette.vue).
        With a background selected (the Playfield tab, asked 2026-12-17): its colors, each the background's or the project's, changed for it
-       alone, the bands its card sets and its Screen color, and beside the label how many colors it sets.
+       alone, the bands its card sets and its Screen color, and beside the label how many colors it sets; each color it sets has a dot in
+       its corner, and Ctrl+click on it gives it back to the project's (asked 2026-12-20: colors left from the old full copy stayed
+       apart without showing it; Ctrl+click and not a right click, which showed the browser's menu). The same in the row of a band its
+       card sets, against the project's band colors (asked 2026-12-20: "top/bottom bands should also mark which colors are changed
+       per-background"). On the Title tab the same for the title's colors apart from the project's (asked 2026-12-20: "ctrl+left click
+       isn't resetting colors like i asked").
        Given colorOwner (the Title tab: the title screen's palettes), its colors, named colorOwnerName, with no bands: all 24 kept on it,
        a copy of the project's to start with (asked 2026-12-17), so a change on another tab does not reach them.
        A card dragged onto another place in its row puts its colors there (asked 2026-12-17), the others moving along; what is drawn
-       keeps its palette numbers. In the main row with a background selected that is the background's order alone. -->
-  <div class="palettes-7800-root" :class="{'palettes-7800-collapsed': collapsed}">
+       keeps its palette numbers. In the main row with a background selected that is the background's order alone.
+       Reset (asked 2026-12-20: "add a way to reset default palettes back to their original colors") puts a selected background's or the
+       title's palettes back to the project's; one Undo step. Only there (asked the same day: "per-tab not across all tabs"): the project's
+       palettes, which the Sprites, Pictures and Playfield tabs all show, have none. A card clicked is the palette
+       Ctrl+C (Cmd+C) copies its three colors from and Ctrl+V (Cmd+V) pastes them into (asked the same day: no buttons, the keys), from
+       one tab to another too; a click elsewhere lets it go. -->
+  <div ref="root" class="palettes-7800-root" :class="{'palettes-7800-collapsed': collapsed}">
     <div class="palettes-7800-label-row">
       <v-btn
         icon
@@ -25,13 +35,23 @@
       <div class="palettes-7800-section-label">Palettes</div>
       <!-- (With a background selected: whose colors these are, and how many are not the project's, seen when folded too.) -->
       <div v-if="background" class="palettes-7800-set-count"
-        :title="`The colors of background ${background.id}: all 24 kept apart from the project's, a copy of them to start with (a change on the Sprites tab does not reach them); ${setCount} of its colors and screen color are not the project's`">
+        :title="`The colors of background ${background.id}: the ones its card sets, the others the project's (a change of the project's colors reaches those); ${setCount} of its colors and screen color are not the project's`">
         background {{ background.id }}{{ setCount ? `, ${setCount} changed` : '' }}
       </div>
       <div v-else-if="colorOwner" class="palettes-7800-set-count"
         :title="`The colors of ${colorOwnerName}: all 24 kept apart from the project's, a copy of them to start with; a change on the Sprites or Playfield tab does not reach them`">
         {{ colorOwnerName }}
       </div>
+      <v-btn
+        v-if="background || colorOwner"
+        icon
+        small
+        :title="resetTitle"
+        class="palettes-7800-reset-btn"
+        @click="resetPalettes"
+      >
+        <v-icon small>mdi-restore</v-icon>
+      </v-btn>
     </div>
     <template v-if="!collapsed">
       <div v-for="row in rows" :key="row.key" class="palettes-7800-row">
@@ -49,11 +69,12 @@
             :key="palette"
             class="palette-7800"
             :class="{'palette-7800-selected': row.band ? !!bandSelected && (bandSelected[row.band] || []).includes(palette) : selected.includes(palette),
-              'palette-7800-unusable': !usable.includes(palette), 'palette-7800-band': row.band && !bandSelected, ...dragClass(row, palette)}"
+              'palette-7800-unusable': !usable.includes(palette), 'palette-7800-band': row.band && !bandSelected, ...dragClass(row, palette),
+              'palette-7800-focused': isFocused(row, palette)}"
             :title="(row.band ? (bandSelected ? bandCardTitle(row.label, palette) : `${row.label}, palette ${palette}: the colors of palette ${palette} in the band`) :
-              cardTitle(palette)) + '. Drag to put its colors at another number'"
+              cardTitle(palette)) + '. Drag to put its colors at another number. Ctrl+C copies its colors, Ctrl+V pastes colors copied into it'"
             draggable="true"
-            @click="() => { if (!row.band) $emit('select', palette); else if (bandSelected) $emit('select-band', row.band, palette); }"
+            @click="() => { focusPalette(row, palette); if (!row.band) $emit('select', palette); else if (bandSelected) $emit('select-band', row.band, palette); }"
             @dragstart="(event) => dragStart(event, row, palette)"
             @dragover="(event) => dragOver(event, row, palette)"
             @dragleave="(event) => dragLeave(event, row, palette)"
@@ -61,12 +82,16 @@
             @dragend="dragEnd"
           >
             <span class="palette-7800-label">P{{ palette }}</span>
-            <span v-for="(color, c) in colors" :key="c" class="palette-7800-color" @click.stop>
+            <!-- (A color the selected background sets, not the project's, has a dot in its corner; Ctrl+click (Cmd+click on a Mac) gives
+                 it back to the project's, caught before the swatch opens its picker.) -->
+            <span v-for="(color, c) in colors" :key="c" class="palette-7800-color"
+              :class="{'palette-7800-color-set': isColorSet(row, palette, c)}"
+              @click.stop @click.capture="(event) => clearBackgroundColor(event, row, palette, c)">
               <color-swatch-picker
                 :value="color"
                 atari7800
                 square
-                :allow-clear="!!row.perColor"
+                :allow-clear="!!row.perColor || !!(row.band && row.owner)"
                 clear-label="Use the project's color"
                 :title="colorTitle(row, palette, c)"
                 @input="(byte) => setColor(row, palette, c, byte)"
@@ -106,21 +131,23 @@
 
 <script>
 import Vue from 'vue';
-import {computed, defineComponent, ref} from '@vue/composition-api';
+import {computed, defineComponent, onBeforeUnmount, onMounted, ref} from '@vue/composition-api';
 
 import ColorSwatchPicker from './ColorSwatchPicker.vue';
 import {useConfigurationStorage, useWorkspaceStorage} from '../hooks/project';
 import {useCollapsedIds} from '../hooks/collapse';
 import {moveCards} from '../hooks/drag-reorder';
 import {recordReorder} from '../hooks/reorder-history';
-import {BANDS_7800, backgroundBands7800} from '../utils/bands-7800';
+import {BANDS_7800, backgroundBandColors7800, backgroundBands7800, backgroundSetsBand7800, bandColorsApart7800} from '../utils/bands-7800';
 import {recordFieldsChange} from '../utils/row-color-history';
-import {BAND_PALETTE_FIELDS_7800, backgroundPaletteColor7800, backgroundPalettes7800Of, paletteColorsApart7800, backgroundScreenColor7800Of, palettes7800Of,
-  screenColor7800Of, shownScreenColor7800Of} from '../utils/sprite-7800';
+import {BAND_PALETTE_FIELDS_7800, DEFAULT_PALETTES_7800, backgroundPaletteColor7800, bandPalettes7800Of, backgroundPalettes7800Of, paletteColorsApart7800,
+  backgroundScreenColor7800Of, palettes7800Of, screenColor7800Of, shownScreenColor7800Of} from '../utils/sprite-7800';
 
 
 // (The folded state is kept in the tab's view storage, under a fixed id just for it.)
 const ENTRY = {id: 'palettes-7800'};
+// The three colors Ctrl+C copied from a palette card, for Ctrl+V on any tab.
+let copiedColors = null;
 
 export default defineComponent({
   name: 'Palettes7800',
@@ -174,13 +201,13 @@ export default defineComponent({
           palettes: backgroundPalettes7800Of(config, props.colorOwner),
           title: `The palettes of ${props.colorOwnerName}: apart from the project's, a copy of them to start with.`}];
       }
-      // (With a background selected, its colors: all 24 kept on it, see setColor.)
+      // (With a background selected, its colors: those its card sets, the others the project's, see setColor.)
       const main = background ?
         {label: banded.length ? `Sprite area: background ${background.id}` : null, owner: background, perColor: true,
           palettes: backgroundPalettes7800Of(config, background),
-          title: `Background ${background.id}'s palettes${banded.length ? ' between the bands' : ''}: apart from the project's (a copy of them ` +
-            'to start with), put in when a Playfield block chooses it (sprites drawn in a palette show its colors too while it is on screen). ' +
-            'Select no background to change the project\'s.'} :
+          title: `Background ${background.id}'s palettes${banded.length ? ' between the bands' : ''}: a color changed here is this ` +
+            'background\'s alone, the others are the project\'s; put in when a Playfield block chooses it (sprites drawn in a palette show ' +
+            'its colors too while it is on screen). Select no background to change the project\'s.'} :
         {label: banded.length ? 'Sprite area' : null, owner: null, palettes: palettes.value, title: 'The palettes of the screen between the bands'};
       return [{key: 'main', band: null, field: 'palettes7800', ...main},
         ...banded.map((band) => bandRow(band, band === 'top' ? 'Top band' : 'Bottom band'))];
@@ -200,6 +227,8 @@ export default defineComponent({
         setBackgroundColor(row.owner, palette, c, byte);
         return;
       }
+      // (A background's band: Use the project's color takes its band color back to the project's band color.)
+      if (byte == null && row.band && row.owner) byte = bandPalettes7800Of(configurationStorage.value || {}, row.band)[palette][c];
       if (byte == null) return;
       if (row.palettes[palette][c] === byte) return;
       const next = row.palettes.map((colors) => colors.slice());
@@ -210,9 +239,12 @@ export default defineComponent({
     // a step by itself).
     const putRowPalettes = (row, next, key = null) => {
       const {field, owner} = row;
-      // (A background's band: its field, the colors it does not set filled in from what it shows.)
+      // (A background's band: its field, the colors that are the project's band colors kept as null, so they follow it and the ones
+      // it changes are marked, see isColorSet.)
       if (owner) {
-        recordFieldsChange([{owner, fields: [field]}], () => Vue.set(owner, field, next),
+        const project = bandPalettes7800Of(configurationStorage.value || {}, row.band);
+        const kept = next.map((colors, p) => colors.map((color, c) => (color === project[p][c] ? null : color)));
+        recordFieldsChange([{owner, fields: [field]}], () => Vue.set(owner, field, kept),
             {key: key === null ? undefined : `${field}-${owner.id}-${key}`, afterChange: props.saveBackground});
         props.saveBackground();
         return;
@@ -233,11 +265,15 @@ export default defineComponent({
         isCurrent: () => JSON.stringify((configurationStorage.value || {})[field]) === JSON.stringify(next),
       });
     };
-    // A background's or the title's palette color (null: the project's color copied in), one Undo step for a run of changes to it; kept
-    // as all 8 palettes of 3 colors (utils/sprite-7800.js palettes7800ToFill).
+    // A background's or the title's palette color (null: the project's), one Undo step for a run of changes to it. The title keeps all 8
+    // palettes of 3 colors (utils/sprite-7800.js palettes7800ToFill), the project's copied in for null; a background only the colors its
+    // card sets, null (or the project's color) for the project's (palettes7800FollowingProject).
     const setBackgroundColor = (owner, palette, c, byte) => {
-      const colors = backgroundPalettes7800Of(configurationStorage.value || {}, owner);
-      const next = byte == null ? palettes.value[palette][c] : byte;
+      const config = configurationStorage.value || {};
+      const keepsAll = owner === props.colorOwner;
+      const colors = keepsAll ? backgroundPalettes7800Of(config, owner) : DEFAULT_PALETTES_7800.map((list, p) => list.map((_, i) =>
+        backgroundPaletteColor7800(owner, p, i)));
+      const next = byte == null || (!keepsAll && byte === palettes.value[palette][c]) ? (keepsAll ? palettes.value[palette][c] : null) : byte;
       if (backgroundPaletteColor7800(owner, palette, c) === next) return;
       colors[palette][c] = next;
       recordFieldsChange([{owner, fields: ['palettes7800']}], () => Vue.set(owner, 'palettes7800', colors),
@@ -302,16 +338,54 @@ export default defineComponent({
         putRowPalettes(row, next);
         return;
       }
-      // (A background and the title keep all their colors, see palettes7800ToFill.)
+      // (The title keeps all its colors, see palettes7800ToFill; a background the ones not the project's at their new place, see
+      // palettes7800FollowingProject, which App.vue keeps them to.)
       const owner = row.owner;
       recordFieldsChange([{owner, fields: ['palettes7800']}], () => Vue.set(owner, 'palettes7800', next), {afterChange: props.saveBackground});
       props.saveBackground();
     };
     const colorTitle = (row, palette, c) => {
       const name = `${(row.band || row.perColor) && row.label ? row.label + ', ' : ''}P${palette}C${c + 1}`;
+      if (row.band && row.owner) {
+        const project = bandPalettes7800Of(configurationStorage.value || {}, row.band)[palette][c];
+        return isColorSet(row, palette, c) ?
+          `${name}: set by this background, not the project's band color (the dot); click to change it, Ctrl+click to use the ` +
+            `project's ($${project.toString(16).toUpperCase().padStart(2, '0')})` :
+          `${name}: the project's band color, until it is changed here for this background alone; click to change it`;
+      }
       if (!row.perColor) return `${name}: click to change`;
       const whose = props.background ? 'this background' : props.colorOwnerName;
-      return `${name}: ${whose}'s color; click to change it (Use the project's color copies the project's in)`;
+      if (!props.background && isColorSet(row, palette, c)) {
+        return `${name}: ${whose}'s color, not the project's (the dot); click to change it, Ctrl+click to use the project's color ` +
+          `($${palettes.value[palette][c].toString(16).toUpperCase().padStart(2, '0')})`;
+      }
+      if (props.background && isColorSet(row, palette, c)) {
+        return `${name}: set by this background, not the project's (the dot); click to change it, Ctrl+click to use the project's ` +
+          `color ($${palettes.value[palette][c].toString(16).toUpperCase().padStart(2, '0')})`;
+      }
+      return props.background ? `${name}: the project's color, until it is changed here for this background alone; click to change it` :
+        `${name}: ${whose}'s color, the same as the project's; click to change it`;
+    };
+    // A color the selected background's card sets, marked with a dot: of its main row (backgroundPaletteColor7800 not null), or of a
+    // band it sets, apart from the project's band color (backgroundBandColors7800; asked 2026-12-20: "top/bottom bands should also mark
+    // which colors are changed per-background").
+    // On the Title tab (colorOwner), a color of the title's apart from the project's (asked 2026-12-20: "ctrl+left click isn't resetting
+    // colors like i asked": the title keeps all 24, none had a dot, so Ctrl+click did nothing there).
+    const isColorSet = (row, palette, c) => {
+      if (props.colorOwner && !props.background && row.owner === props.colorOwner && !row.band) {
+        return backgroundPalettes7800Of(configurationStorage.value || {}, props.colorOwner)[palette][c] !== palettes.value[palette][c];
+      }
+      if (!props.background || row.owner !== props.background) return false;
+      if (row.band) return backgroundBandColors7800(configurationStorage.value || {}, props.background, row.band)[palette][c] !== null;
+      return !!row.perColor && backgroundPaletteColor7800(props.background, palette, c) !== null;
+    };
+    // Ctrl+click (Cmd+click) on a marked color: back to the project's (one Undo step), and the swatch's picker does not open; any other
+    // click goes on to the swatch.
+    const clearBackgroundColor = (event, row, palette, c) => {
+      if (!(event.ctrlKey || event.metaKey) || !isColorSet(row, palette, c)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setColor(row, palette, c, null);
     };
     // The screen's background color: with a background selected, the one its card sets (put in when a Playfield block chooses it),
     // else the project's; the project's is the one set, else what a build starts with (green with no blocks, black with them). A change
@@ -361,16 +435,96 @@ export default defineComponent({
         isCurrent: () => screenColor7800Of(configurationStorage.value) === next,
       });
     };
-    // The colors of the selected background that are not the project's: of its palettes, and its screen color (a band it sets shows in
-    // its band field).
+    // The colors of the selected background that are not the project's: of its palettes, of the bands its card sets, and its screen
+    // color.
     const setCount = computed(() => {
       const background = props.background || props.colorOwner;
       if (!background) return 0;
-      return paletteColorsApart7800(configurationStorage.value || {}, background) +
-        (props.background && backgroundScreenColor7800Of(background) !== null ? 1 : 0);
+      const config = configurationStorage.value || {};
+      return paletteColorsApart7800(config, background) +
+        (props.background ? bandColorsApart7800(config, background) + (backgroundScreenColor7800Of(background) !== null ? 1 : 0) : 0);
+    });
+    // A palette's three colors put in at once (pasted), one Undo step: in the project's or a band's row as a color changed there, in a
+    // background's or the title's as setBackgroundColor puts each.
+    const putPaletteColors = (row, palette, colors) => {
+      if (!row.perColor) {
+        const next = row.palettes.map((list) => list.slice());
+        next[palette] = colors.slice();
+        putRowPalettes(row, next);
+        return;
+      }
+      const owner = row.owner;
+      const config = configurationStorage.value || {};
+      const keepsAll = owner === props.colorOwner;
+      const next = keepsAll ? backgroundPalettes7800Of(config, owner) : DEFAULT_PALETTES_7800.map((list, p) => list.map((_, i) =>
+        backgroundPaletteColor7800(owner, p, i)));
+      next[palette] = colors.map((byte, c) => (!keepsAll && byte === palettes.value[palette][c] ? null : byte));
+      recordFieldsChange([{owner, fields: ['palettes7800']}], () => Vue.set(owner, 'palettes7800', next), {afterChange: props.saveBackground});
+      props.saveBackground();
+    };
+    // Reset: a background's or the title's palettes back to the project's (see the top); a background's band palettes too, the bands it
+    // sets keeping their zones.
+    const resetTitle = computed(() => (props.background ? `Reset background ${props.background.id}'s palettes` +
+      `${BANDS_7800.some((band) => backgroundSetsBand7800(props.background, band)) ? ' and band palettes' : ''} to the project's colors` :
+      `Reset the palettes of ${props.colorOwnerName} to the project's colors`));
+    const resetPalettes = () => {
+      const row = rows.value.find((each) => each.key === 'main');
+      if (!row || !row.perColor) return;
+      const owner = row.owner;
+      const keepsAll = owner === props.colorOwner;
+      const next = keepsAll ? palettes.value.map((list) => list.slice()) : DEFAULT_PALETTES_7800.map((list) => list.map(() => null));
+      const config = configurationStorage.value || {};
+      const bandFields = keepsAll ? [] : BANDS_7800.filter((band) => backgroundSetsBand7800(owner, band))
+          .map((band) => BAND_PALETTE_FIELDS_7800[band]).filter((field) => field in owner);
+      // (Nothing to do when every color is the project's already.)
+      if (!paletteColorsApart7800(config, owner) && !(keepsAll ? 0 : bandColorsApart7800(config, owner))) return;
+      recordFieldsChange([{owner, fields: ['palettes7800', ...bandFields]}], () => {
+        Vue.set(owner, 'palettes7800', next);
+        bandFields.forEach((field) => Vue.delete(owner, field));
+      }, {afterChange: props.saveBackground});
+      props.saveBackground();
+    };
+    // The card clicked last ({row: its row's key, palette}), until a click outside the palettes: what Ctrl+C and Ctrl+V work on.
+    const root = ref(null);
+    const focused = ref(null);
+    const focusPalette = (row, palette) => {
+      focused.value = {row: row.key, palette};
+    };
+    const isFocused = (row, palette) => !!focused.value && focused.value.row === row.key && focused.value.palette === palette;
+    const onPointerDown = (event) => {
+      if (focused.value && root.value && !root.value.contains(event.target)) focused.value = null;
+    };
+    // (Caught before the tab's toolbar, which leaves a key whose default is prevented alone; never in a text field.)
+    const onKeyDown = (event) => {
+      if (!focused.value || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      const letter = (event.key || '').toLowerCase();
+      if (letter !== 'c' && letter !== 'v') return;
+      const target = event.target;
+      if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+      const row = rows.value.find((each) => each.key === focused.value.row);
+      if (!row || !row.palettes[focused.value.palette]) return;
+      if (letter === 'c') {
+        copiedColors = row.palettes[focused.value.palette].slice();
+      } else {
+        if (!copiedColors) return;
+        if (JSON.stringify(row.palettes[focused.value.palette]) !== JSON.stringify(copiedColors)) {
+          putPaletteColors(row, focused.value.palette, copiedColors);
+        }
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    onMounted(() => {
+      window.addEventListener('keydown', onKeyDown, true);
+      document.addEventListener('pointerdown', onPointerDown, true);
+    });
+    onBeforeUnmount(() => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
     });
     return {palettes, rows, collapsed, toggle, setCount, isRowCollapsed, toggleRow, setColor, colorTitle, shownScreenColor, screenColorTitle, setScreenColor,
-      dragStart, dragOver, dragLeave, dragEnd, drop, dragClass};
+      dragStart, dragOver, dragLeave, dragEnd, drop, dragClass, isColorSet, clearBackgroundColor, resetTitle, resetPalettes, root, focusPalette,
+      isFocused};
   },
 });
 </script>
@@ -465,6 +619,19 @@ export default defineComponent({
   outline: 2px solid var(--v-primary-base, #1976d2);
 }
 
+/* The card Ctrl+C and Ctrl+V work on (the one clicked last). */
+.palette-7800-focused {
+  outline: 2px dashed var(--v-primary-base, #1976d2);
+  outline-offset: 2px;
+}
+
+/* (A bigger target than the fold button's, kept from making the label row taller.) */
+.palettes-7800-reset-btn {
+  margin: -8px 0 -8px 4px;
+  width: 28px !important;
+  height: 28px !important;
+}
+
 /* Rearranging: the card dragged, and the edge of the card it would go beside. */
 .palette-7800-dragging {
   opacity: 0.4;
@@ -485,6 +652,23 @@ export default defineComponent({
 
 .palette-7800-color {
   display: inline-flex;
+  position: relative;
+}
+
+/* A color the selected background sets: a dot at its top right corner, white ringed so it shows on any color. A click on the dot is
+   one on the color (asked 2026-12-20: "maybe reset icon hotspot is too small": the part of the dot past the color went to the card,
+   so a Ctrl+click there picked the palette): Ctrl+click puts the color back, a plain click opens nothing. */
+.palette-7800-color-set::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: var(--v-primary-base, #1976d2);
+  box-shadow: 0 0 0 1px #fff;
+  cursor: pointer;
 }
 
 .palette-7800-label {

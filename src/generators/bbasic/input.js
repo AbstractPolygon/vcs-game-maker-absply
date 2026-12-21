@@ -701,6 +701,18 @@ export default (Blockly) => {
   Blockly.BBasic['picture_hide'] = function() {
     return ' rem Hide picture: only on the second console\n';
   };
+  Blockly.BBasic['picture_set_frame'] = function() {
+    return ' rem Set picture frame: only on the second console\n';
+  };
+  Blockly.BBasic['picture_animation'] = function() {
+    return ' rem Picture animation: only on the second console\n';
+  };
+  // The second console's text box blocks (blocks/text-minikernel.js): not in the 2600 toolbox; they do nothing there.
+  ['show', 'text', 'move', 'resize', 'hide'].forEach((kind) => {
+    Blockly.BBasic[`text_7800_box_${kind}`] = function() {
+      return ' rem Text box: only on the second console\n';
+    };
+  });
   Blockly.BBasic['input_keypad_get'] = function(block) {
     // (No keypad on PXE: see keypad0Used in generators/bbasic.js.)
     if (isPxe((useConfigurationStorage() || {}).value)) return ['0', Blockly.BBasic.ORDER_ATOMIC];

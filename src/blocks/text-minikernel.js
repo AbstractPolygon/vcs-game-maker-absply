@@ -4,6 +4,8 @@ import {COLOR_ICON, TEXT_ICON} from './icon';
 import {buildTextStringOptions} from './text-strings';
 import {PICK_BY, appendIdInput, isIdMode, nameOrIdMixin, pickByField} from './name-or-id';
 import {projectIs7800} from '../utils/console';
+import {useTextFramesStorage} from '../hooks/project';
+import {processTextFramesStorageDefaults} from '../utils/text-frames-7800';
 
 // Was '#795548' - identical (down to the exact RGB triplet) to Data's
 // 'rgb(121, 85, 72)', making Text and Data blocks indistinguishable by
@@ -129,13 +131,14 @@ Blockly.Blocks['text_7800_show'] = {
   init: function() {
     appendTextPick(this, this.appendDummyInput('PICK').appendField(`${TEXT_ICON} Show text`));
     this.appendValueInput('ROW').setCheck('Number').appendField('at row');
+    this.appendValueInput('X').setCheck('Number').appendField('x');
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TEXT_COLOR);
     this.setTooltip(() => (isIdMode(this) ?
-      'Shows the Text tab message at this position (1 = first listed, 0 = none) on a row of the screen (0 = the top row; the rows are the zones). A message with "Wrap to line 2" on takes the row under it too. Each row keeps its message until it is cleared or another is shown there.' :
-      'Shows a Text tab message on a row of the screen (0 = the top row; the rows are the zones), over the background. A message with "Wrap to line 2" on takes the row under it too. Each row keeps its message until it is cleared or another is shown there.'));
+      'Shows the Text tab message at this position (1 = first listed, 0 = none) on a row of the screen (0 = the top row; the rows are the zones), its left side at x (0 to 159 across the screen; with no number, in the middle). A message with "Wrap to line 2" on takes the row under it too. Each row keeps its message until it is cleared or another is shown there.' :
+      'Shows a Text tab message on a row of the screen (0 = the top row; the rows are the zones), over the background, its left side at x (0 to 159 across the screen; with no number, in the middle). A message with "Wrap to line 2" on takes the row under it too. Each row keeps its message until it is cleared or another is shown there.'));
   },
 };
 
@@ -508,13 +511,15 @@ Blockly.Blocks['text_minikernel_show_scroll'] = {
 };
 
 // In a 7800 project, Show text, Scroll text and Scroll text by name or number put the text on a row of the screen (0 the top, as Show
-// text at row does): the blocks get the row (see generators/b7800/text.js).
+// text at row does), its left side at x (asked 2026-12-20: text anywhere on the screen; no number: in the middle): the blocks get the
+// row and the x (see generators/b7800/text.js).
 ['text_minikernel_show', 'text_minikernel_show_scroll', 'text_minikernel_show_named_scroll'].forEach((type) => {
   const {init} = Blockly.Blocks[type];
   Blockly.Blocks[type].init = function() {
     init.call(this);
     if (!projectIs7800()) return;
     this.appendValueInput('ROW').setCheck('Number').appendField('at row');
+    this.appendValueInput('X').setCheck('Number').appendField('x');
     this.setInputsInline(true);
   };
 });
@@ -534,5 +539,77 @@ Blockly.Blocks['text_minikernel_fade_finished'] = {
     this.setNextStatement(true);
     this.setColour(TEXT_COLOR);
     this.setTooltip('Runs the blocks inside once when a matching "Fade Text color" block reaches its target color. Does nothing if no matching fade runs in the project.');
+  },
+};
+
+// The text box of a second console project (asked 2026-12-20: "a text box with a resizable frame that can be created by graphics"): one
+// box at a time, a frame of the Text tab's Text Box Frames round a message that wraps to its width (generators/b7800/text.js). Its x is
+// in color clocks (0 to 159), its row a zone (0 the top), its width in characters of the tiles and its height in rows, the frame's
+// included. The box is the text area: the line scroll blocks, the scroll cursor and Clear text work on its message.
+export const buildTextFrameOptions = () => {
+  try {
+    const {frames} = processTextFramesStorageDefaults(useTextFramesStorage());
+    return frames.length ? frames.map(({id, name}) => [name || `Frame ${id}`, `${id}`]) : [['(no frames yet)', '1']];
+  } catch (e) {
+    console.error('Failed to list text frame options', e);
+    return [['Error', '1']];
+  }
+};
+const appendBoxPlace = (block) => {
+  block.appendValueInput('X').setCheck('Number').appendField('at x');
+  block.appendValueInput('ROW').setCheck('Number').appendField('row');
+};
+const appendBoxSize = (block, first) => {
+  block.appendValueInput('WIDTH').setCheck('Number').appendField(first);
+  block.appendValueInput('HEIGHT').setCheck('Number').appendField('height');
+};
+const boxStatement = (block, tooltip) => {
+  block.setInputsInline(true);
+  block.setPreviousStatement(true, null);
+  block.setNextStatement(true, null);
+  block.setColour(TEXT_COLOR);
+  block.setTooltip(tooltip);
+};
+Blockly.Blocks['text_7800_box_show'] = {
+  init: function() {
+    this.appendDummyInput().appendField(`${TEXT_ICON} Show text box`).appendField(new Blockly.FieldDropdown(buildTextFrameOptions), 'FRAME');
+    appendBoxPlace(this);
+    appendBoxSize(this, 'width');
+    boxStatement(this, 'Draws the text box in a frame of the Text tab: its top left corner at x (0 to 159 across the screen) and row (0 = the ' +
+      'top row), width characters across and height rows down (2 to 32 across, the frame included). A message shown in it stays, wrapped to ' +
+      'the new size. Showing it again with another frame changes its frame.');
+  },
+};
+Blockly.Blocks['text_7800_box_move'] = {
+  init: function() {
+    this.appendDummyInput().appendField(`${TEXT_ICON} Move text box`);
+    appendBoxPlace(this);
+    boxStatement(this, 'Moves the text box, with its message, so that its top left corner is at x (0 to 159) and row (0 = the top row).');
+  },
+};
+Blockly.Blocks['text_7800_box_resize'] = {
+  init: function() {
+    this.appendDummyInput().appendField(`${TEXT_ICON} Resize text box to`);
+    appendBoxSize(this, 'width');
+    boxStatement(this, 'Makes the text box width characters across and height rows down (2 to 32 across, the frame included); its message ' +
+      'wraps to the new width.');
+  },
+};
+Blockly.Blocks['text_7800_box_hide'] = {
+  init: function() {
+    this.appendDummyInput().appendField(`${TEXT_ICON} Hide text box`);
+    boxStatement(this, 'Stops drawing the text box and its message.');
+  },
+};
+Blockly.Blocks['text_7800_box_text'] = {
+  ...pickText,
+  init: function() {
+    appendTextPick(this, this.appendDummyInput('PICK').appendField(`${TEXT_ICON} Show text`));
+    this.appendDummyInput().appendField('in text box');
+    boxStatement(this, () => (isIdMode(this) ?
+      'Shows the Text tab message at this position (1 = first listed, 0 = none) in the text box, wrapped to its width: the lines that ' +
+        'fit, the Scroll text lines blocks bringing in the rest.' :
+      'Shows a Text tab message in the text box, wrapped to its width (a line break of the message starts a new line): the lines that ' +
+        'fit, the Scroll text lines blocks bringing in the rest. Its justify places the lines in the box.'));
   },
 };

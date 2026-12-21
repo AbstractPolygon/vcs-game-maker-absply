@@ -13,7 +13,7 @@ Vue.use(VueCompositionApi);
 // Actions blocks, Data cells, the instruments of songs, the cards of title screens), so the whole of what a delete can touch is kept as it
 // was, and put back as it was. It goes through the same Undo and Redo buttons and shortcuts as dragging cards into a new order
 // (hooks/reorder-history.js). Like a reorder it counts only while nothing else in what it holds has changed since.
-const PROJECT_KEYS = ['workspace', 'backgrounds', 'playerAnimations', 'dataTables', 'soundEffects', 'songs', 'textStrings', 'titleScreen', 'pictures7800']
+const PROJECT_KEYS = ['workspace', 'backgrounds', 'playerAnimations', 'dataTables', 'soundEffects', 'songs', 'textStrings', 'titleScreen', 'pictures7800', 'textFrames7800']
     .map((type) => `vcs-game-maker.${type}`);
 
 // The tab on screen is made again from what is stored, after a put back: it holds the cards in memory.

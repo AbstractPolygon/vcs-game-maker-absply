@@ -31,14 +31,17 @@
 // right of the area's last row, the arrow (the Text tab's cursor glyph) while there is more of the message past it, blinking at the Text
 // tab's blink speed, else the end icon; both in the text palette's color 2, which each frame gets the color of the one shown (_txtcc,
 // _txtec). Text scroll cursor hide and show: a bit (txcur hidden).
-import {useTextFontStorage} from '../../hooks/project';
+import {useTextFontStorage, useTextFramesStorage} from '../../hooks/project';
 import {isIdMode} from '../../blocks/name-or-id';
-import {findTextStringById, listTextStrings, resolveTextMaxDisplayWidth} from '../../blocks/text-strings';
+import {CHAR_TO_GLYPH, findTextStringById, listTextStrings, resolveTextMaxDisplayWidth} from '../../blocks/text-strings';
 import {encodeTextMessage, encodeTextMessageLines} from '../bbasic/text-minikernel';
 import {DEFAULT_TEXT_SCROLL_PAUSE, DEFAULT_TEXT_SCROLL_SPEED, encodeScrollableMessage, isScrollable} from '../bbasic/text-scroll';
 import {TEXT_CURSOR_HEIGHT, TEXT_GLYPH_HEIGHT, TEXT_GLYPH_ORDER, TEXT_GLYPH_WIDTH, getDefaultTextFont, loadedDefaultTextFont,
   processCursorGlyphDefaults, processTextFontDefaults, resolveBlinkMask} from '../../utils/text-font';
 import {screenTileRows, tileClocksOf} from '../../utils/tiles-7800';
+import {BOX_MAX_WIDTH_7800, BOX_MIN_SIZE_7800, FRAME_PIECES_7800, framePiece7800,
+  processTextFramesStorageDefaults} from '../../utils/text-frames-7800';
+import {clampValue, paletteOf} from '../../utils/sprite-7800';
 
 // The letters of a line.
 const LINE_LETTERS = 12;
@@ -61,6 +64,18 @@ const CURSOR_COLOR = 0x0E;
 // (The default font is loaded from the 2600's text kernel file: started here, so that it is there before a program is made.)
 getDefaultTextFont().catch(() => {});
 
+// The Show text blocks that place their line at an x (asked 2026-12-20; an empty X input: in the middle).
+export const TEXT_X_TYPES_7800 = ['text_7800_show', 'text_minikernel_show', 'text_minikernel_show_scroll', 'text_minikernel_show_named_scroll'];
+// The longest word a box message's word lengths hold (a longer one is cut into words of this many letters).
+const BOX_WORD_MAX = 127;
+// A box message's word length byte: bit 7, a new line after the word.
+const BOX_NEW_LINE = 0x80;
+// A frame's bytes in ROM (see textProgram): its palette byte, its 9 pieces, then its top, middle and bottom rows (a run of 30 edges
+// or fills and the right piece), each where the box's width picks its start.
+const FRAME_RUN = 31;
+const FRAME_ROW_OFFSETS = [10, 10 + FRAME_RUN, 10 + 2 * FRAME_RUN];
+const FRAME_LEFT_OFFSETS = [1, 4, 7];
+
 export default (Blockly, B) => {
   const {forBlock} = B;
   const value = (block, name) => B.valueToCode(block, name, B.ORDER_NONE);
@@ -73,6 +88,14 @@ export default (Blockly, B) => {
     B.textArea = true;
   };
   const rowLine = (block) => `${v('_txtrow')} = ${(block.getInput('ROW') && value(block, 'ROW')) || '0'}`;
+  // The line's x in temp6, for the routines (when a row keeps its x: see xRows): the block's, else the middle (_txtcx, see textProgram).
+  // Last before the routine is called (the routines leave temp6 alone).
+  const xRows = () => B.textXUsed || B.textBox;
+  const xLines = (block) => {
+    if (!xRows()) return [];
+    const given = block.getInput('X') && block.getInputTargetBlock('X') ? value(block, 'X') : '';
+    return given ? [`temp6 = ${given}`] : asm(['lda #_txtcx', 'sta temp6']);
+  };
   const asm = (lines) => ['asm', ...lines, 'end'];
   const code = (lines) => lines.join('\n') + '\n';
   const pointer = (label) => [`lda #<${label}`, 'sta temp1', `lda #>${label}`, 'sta temp2'];
@@ -94,6 +117,32 @@ export default (Blockly, B) => {
   // second.
   const pairsOf = (labels) => Array.from({length: Math.ceil(labels.length / 2)}, (_, i) => `${labels[2 * i]}|${labels[2 * i + 1] || '_sp'}`);
   const scrollPairs = (labels) => [...pairsOf(labels), ...pairsOf(labels.slice(1))];
+  // A message for the text box: its words' lengths (tokens: a byte each, bit 7 a new line after it, an empty line a word of no letters,
+  // then 0) and its letters (labels: each word's, then a space), which the box's lines show from where their first letter is (see
+  // _bxwrap). Spaces between words are one; a word longer than BOX_WORD_MAX letters is cut.
+  const boxMessageOf = (text) => {
+    const tokens = [];
+    const labels = [];
+    const lines = String(text || '').toUpperCase().split('\n');
+    lines.forEach((line, index) => {
+      const last = index === lines.length - 1;
+      const words = line.split(/[ \t\r]+/).filter(Boolean)
+          .flatMap((word) => Array.from({length: Math.ceil(word.length / BOX_WORD_MAX)}, (_, k) => word.slice(k * BOX_WORD_MAX, (k + 1) * BOX_WORD_MAX)));
+      if (!words.length) {
+        if (!last) {
+          tokens.push(BOX_NEW_LINE);
+          labels.push('_sp');
+        }
+        return;
+      }
+      words.forEach((word, w) => {
+        tokens.push(word.length | (!last && w === words.length - 1 ? BOX_NEW_LINE : 0));
+        labels.push(...word.split('').map((char) => CHAR_TO_GLYPH[char] || '_sp'), '_sp');
+      });
+    });
+    tokens.push(0);
+    return {tokens, labels: labels.slice(0, 255)};
+  };
 
   // Text typed in a block: a line (12 letters, Show text and Show text row) or a scrolling message, labeled once for each text.
   const literal = (kind, text) => {
@@ -107,12 +156,13 @@ export default (Blockly, B) => {
 
   // ---------------------------------------------------------------- Show text
   // A line on a row (temp3 the show byte).
-  const showLines = (block, label, byte) => code([rowLine(block), ...asm([...pointer(label), `lda #${byte}`, 'sta temp3', 'jsr _txtshow'])]);
+  const showLines = (block, label, byte) => code([rowLine(block), ...xLines(block), ...asm([...pointer(label), `lda #${byte}`, 'sta temp3',
+    'jsr _txtshow'])]);
   // A Text tab message by name or by number, on the block's row.
   const showEntry = (block) => {
     if (isIdMode(block)) {
       B.textById = true;
-      return code([rowLine(block), `${v('_txtn')} = ${value(block, 'VALUE') || '0'}`, ...asm(['jsr _txtshowid'])]);
+      return code([rowLine(block), `${v('_txtn')} = ${value(block, 'VALUE') || '0'}`, ...xLines(block), ...asm(['jsr _txtshowid'])]);
     }
     const entry = findTextStringById(block.getFieldValue('TEXT_ID'));
     if (!entry) return code([rowLine(block), ...asm(['jsr _txtclearrow'])]);
@@ -134,7 +184,7 @@ export default (Blockly, B) => {
     area();
     B.textScroll = true;
     const startAtEnd = block.getFieldValue('START_AT_END') === 'TRUE' ? 1 : 0;
-    return [rowLine(block), `${v('_txtsp')} = ${speed}`, `${v('_txtsz')} = ${pause}`, startAtEnd];
+    return [rowLine(block), `${v('_txtsp')} = ${speed}`, `${v('_txtsz')} = ${pause}`, ...xLines(block), startAtEnd];
   };
   const scrollFields = (block) => [value(block, 'SCROLL_SPEED') || String(DEFAULT_TEXT_SCROLL_SPEED),
     value(block, 'SCROLL_PAUSE') || String(DEFAULT_TEXT_SCROLL_PAUSE)];
@@ -169,8 +219,9 @@ export default (Blockly, B) => {
       B.textById = true;
       B.textScrollById = true;
       const startAtEnd = settings.pop();
-      return code([...settings, `${v('_txtn')} = ${value(block, 'VALUE') || '0'}`, ...asm([`lda #${startAtEnd}`, 'sta temp4',
-        'jsr _txtscrollid'])]);
+      // (The x last: see xLines.)
+      return code([...settings.slice(0, 3), `${v('_txtn')} = ${value(block, 'VALUE') || '0'}`, ...settings.slice(3),
+        ...asm([`lda #${startAtEnd}`, 'sta temp4', 'jsr _txtscrollid'])]);
     }
     const entry = findTextStringById(block.getFieldValue('TEXT_ID'));
     if (!entry) return code([settings[0], ...asm(['jsr _txtclearrow'])]);
@@ -333,6 +384,78 @@ export default (Blockly, B) => {
   forBlock['text_minikernel_line_scroll_up'] = (block) => lineScroll(block, '_txtlup');
   forBlock['text_minikernel_line_scroll_down'] = (block) => lineScroll(block, '_txtldn');
 
+  // ---------------------------------------------------------------- The text box
+  // (One box: its x, row, width and height (_bxx, _bxr, _bxw, _bxh), the frame it draws (where its bytes are, _bxpl and _bxph; _bxph 0:
+  // hidden), the message in it (_bxm, its place in the list, 0 none) and the first of its lines shown (_bxo). See textProgram.)
+  const box = () => {
+    area();
+    B.textBox = true;
+  };
+  const bv = (name) => v(`_bx${name}`);
+  // The widest box: 32 characters (BOX_MAX_WIDTH_7800), at most the screen's; the tallest, the screen's rows.
+  const boxMaxWidth = () => {
+    const {format, bytes} = B.backgroundData();
+    return Math.min(BOX_MAX_WIDTH_7800, Math.floor(160 / tileClocksOf(format, bytes)));
+  };
+  const boxMaxHeight = () => screenTileRows(B.options);
+  // A size into its byte, within BOX_MIN_SIZE_7800 and the most (a typed number made so here, a worked out one in the game).
+  const sizeLines = (block, input, name, most) => {
+    const given = value(block, input) || String(BOX_MIN_SIZE_7800);
+    const n = literalNumber(given);
+    if (n !== null) return [`${bv(name)} = ${Math.max(BOX_MIN_SIZE_7800, Math.min(most, n))}`];
+    return [`${bv(name)} = ${given}`, `if ${bv(name)} < ${BOX_MIN_SIZE_7800} then ${bv(name)} = ${BOX_MIN_SIZE_7800}`,
+      `if ${bv(name)} > ${most} then ${bv(name)} = ${most}`];
+  };
+  const placeLines = (block) => [`${bv('x')} = ${value(block, 'X') || '0'}`, `${bv('r')} = ${value(block, 'ROW') || '0'}`];
+  const sizeOf = (block) => [...sizeLines(block, 'WIDTH', 'w', boxMaxWidth()), ...sizeLines(block, 'HEIGHT', 'h', boxMaxHeight())];
+  // The frame a block names: recorded as used; a frame no longer on the Text tab stops the build with the block's text.
+  const frameOf = (block) => {
+    const id = String(block.getFieldValue('FRAME'));
+    if (!B.textFrameList) {
+      try {
+        B.textFrameList = new Map(processTextFramesStorageDefaults(useTextFramesStorage()).frames.map((frame) => [String(frame.id), frame]));
+      } catch (e) {
+        B.textFrameList = new Map();
+      }
+    }
+    if (!B.textFrameList.has(id)) {
+      throw new Error(`"${block.toString(40)}": the frame is not in the Text tab's Text Box Frames (deleted?): pick another, or add one.`);
+    }
+    if (!B.textFramesUsed.has(id)) B.textFramesUsed.set(id, B.textFramesUsed.size);
+    return id;
+  };
+  // (The rows of the old box lose its lines first, _bxclr; then the new place or size, and its message wrapped again, _bxapply.)
+  forBlock['text_7800_box_show'] = function(block) {
+    box();
+    const id = frameOf(block);
+    return code([...asm(['jsr _bxclr']), ...placeLines(block), ...sizeOf(block),
+      ...asm([`lda #<_bxst${id}`, `sta ${bv('pl')}`, `lda #>_bxst${id}`, `sta ${bv('ph')}`, 'jsr _bxapply'])]);
+  };
+  forBlock['text_7800_box_move'] = function(block) {
+    box();
+    return code([...asm(['jsr _bxclr']), ...placeLines(block), ...asm(['jsr _bxapply'])]);
+  };
+  forBlock['text_7800_box_resize'] = function(block) {
+    box();
+    return code([...asm(['jsr _bxclr']), ...sizeOf(block), ...asm(['jsr _bxapply'])]);
+  };
+  forBlock['text_7800_box_hide'] = function() {
+    box();
+    return code(asm(['jsr _bxhide']));
+  };
+  // A message in the box: by its place in the list (the box's tables are by place, see textProgram).
+  forBlock['text_7800_box_text'] = function(block) {
+    box();
+    if (isIdMode(block)) {
+      B.textBoxById = true;
+      return code([`${bv('m')} = ${value(block, 'VALUE') || '0'}`, ...asm(['jsr _bxtextid'])]);
+    }
+    const id = String(block.getFieldValue('TEXT_ID'));
+    const place = listTextStrings().findIndex((entry) => String(entry.id) === id) + 1;
+    if (place) B.textBoxIds.add(id);
+    return code([`${bv('m')} = ${place}`, ...asm(['jsr _bxtext'])]);
+  };
+
   // ---------------------------------------------------------------- What the program has
   // The messages the program has (those the blocks name, every one when a block picks one by number) with their lines, the scrolling
   // ones, the text typed in blocks, and the glyphs their letters use (labels in the font's order, the space left out: it is the empty
@@ -345,16 +468,20 @@ export default (Blockly, B) => {
     const scrolls = all.filter((entry) => isScrollable(entry.text) &&
       (this.textScrollById || this.textScrollIds.has(String(entry.id)))).map((entry) => ({entry, glyphs: scrollGlyphs(entry.text)}));
     const literals = [...this.textLiterals.values()];
+    // (The text box's messages: those its blocks name, every one when one picks by number.)
+    const boxes = !this.textBox ? [] : all.filter((entry) => this.textBoxById || this.textBoxIds.has(String(entry.id)))
+        .map((entry) => ({entry, ...boxMessageOf(entry.text)}));
     const usedLabels = new Set([...messages.flatMap(({lines}) => lines.flat()), ...scrolls.flatMap(({glyphs}) => glyphs),
-      ...literals.flatMap(({glyphs}) => glyphs)]);
+      ...literals.flatMap(({glyphs}) => glyphs), ...boxes.flatMap(({labels}) => labels)]);
     const glyphs = TEXT_GLYPH_ORDER.map(({label}, index) => ({label, index})).filter(({label}) => label !== '_sp' && usedLabels.has(label));
     // (With characters of 8 clocks, the pairs of letters: those of the lines, and of the scrolling text from its first and second letter.)
     const {format, bytes} = this.backgroundData();
     const pairable = tileClocksOf(format, bytes) === 8;
     const pairKeys = new Set(pairable ? [...messages.flatMap(({lines}) => lines.flatMap(pairsOf)), ...scrolls.flatMap(({glyphs: g}) => scrollPairs(g)),
-      ...literals.flatMap(({glyphs: g, kind}) => (kind === 'scroll' ? scrollPairs(g) : pairsOf(g)))] : []);
+      ...literals.flatMap(({glyphs: g, kind}) => (kind === 'scroll' ? scrollPairs(g) : pairsOf(g))),
+      ...boxes.flatMap(({labels}) => scrollPairs(labels))] : []);
     pairKeys.delete(SPACE_PAIR);
-    this.textDataMade = {all, messages, scrolls, literals, glyphs, pairable, pairs: [...pairKeys],
+    this.textDataMade = {all, messages, scrolls, literals, boxes, glyphs, pairable, pairs: [...pairKeys],
       paint: this.characterPaint(this.config.textPalette7800)};
     return this.textDataMade;
   };
@@ -389,6 +516,31 @@ export default (Blockly, B) => {
     const across = tileWidth / TEXT_GLYPH_WIDTH;
     return Array.from({length: zoneHeight}, (_, y) => data.glyphs.flatMap(({index}) => Array.from({length: tileWidth}, (__, x) =>
       lit(index, y, Math.floor(x / across)))));
+  };
+
+  // The pixels of the pieces of the frames the text box draws, rows of the zone's height, from the character frameBase on: each piece
+  // once (the same picture in two pieces or two frames is one character, an empty one the empty character 0). textFrameData: each
+  // frame's {id, palette, emptyFill, chars: the character of each piece}.
+  B.textFramePixels = function(tileWidth, zoneHeight, frameBase) {
+    const {format, bytes} = this.backgroundData();
+    const rows = Array.from({length: zoneHeight}, () => []);
+    const known = new Map();
+    const charOf = (pixels) => {
+      if (pixels.every((row) => row.every((pixel) => !pixel))) return 0;
+      const key = JSON.stringify(pixels);
+      if (!known.has(key)) {
+        known.set(key, frameBase + bytes * known.size);
+        pixels.forEach((row, y) => rows[y].push(...row));
+      }
+      return known.get(key);
+    };
+    this.textFrameData = [...this.textFramesUsed.keys()].map((id) => {
+      const frame = this.textFrameList.get(id);
+      const chars = Object.fromEntries(FRAME_PIECES_7800.map((key) => [key,
+        charOf(framePiece7800(frame, key, tileWidth, zoneHeight).map((row) => row.map((pixel) => clampValue(format, pixel))))]));
+      return {id, palette: paletteOf(frame, format), emptyFill: chars.c === 0, chars};
+    });
+    return rows;
   };
 
   // Whether the scroll cursor is on (the Text tab's switch), and whether it is drawn (with the text area: its place is the area's).
@@ -482,6 +634,83 @@ export default (Blockly, B) => {
     return lines;
   };
 
+  // ---------------------------------------------------------------- The text box's routines
+  // (See the top of this file. o, m, ss and ar: the text area's bytes; tx and tw: each row's x and width; count: the messages in the list.)
+  B.textBoxRoutines = function({zones, clocks, pairs, lo, hi, tx, tw, o, m, ss, ar, areaOff, count}) {
+    const [bx, br, bw, bh, pl, ph, bm, bo] = ['x', 'r', 'w', 'h', 'pl', 'ph', 'm', 'o'].map(bv);
+    const times = (n, line) => Array(n).fill(line);
+    const shift = Math.log2(clocks);
+    const anyEmptyFill = (this.textFrameData || []).some((frame) => frame.emptyFill);
+    return [
+      // The frame, each frame (temp5 the row, temp6 the box's row, temp7 its kind: 0 top, 1 middle, 2 bottom; temp8 the frame's palette
+      // byte, bit 0 an empty fill): on each row the left piece, then the run of edges or fills with the right piece, as many as the width
+      // takes from the end of the run (an empty fill: the right piece alone).
+      // (Its branches out are further than a branch goes: an rts beside them.)
+      '@_bxfp', `lda ${ph}`, 'bne _bxfp0', 'rts', '@_bxfp0', `lda ${pl}`, 'sta temp1', `lda ${ph}`, 'sta temp2', 'ldy #0', 'lda (temp1),y', 'sta temp8',
+      'lda #0', 'sta temp6', `lda ${br}`, 'sta temp5',
+      '@_bxfp1', 'lda temp5', `cmp #${zones}`, 'bcc _bxfp2', 'rts', '@_bxfp2', 'ldx #0', 'lda temp6', 'beq _bxfp3', 'ldx #1', 'clc', 'adc #1', `cmp ${bh}`,
+      'bne _bxfp3', 'ldx #2',
+      '@_bxfp3', 'stx temp7', 'lda _bxlft,x', 'clc', `adc ${pl}`, 'sta temp1', `lda ${ph}`, 'adc #0', 'sta temp2', 'lda temp8', 'and #$E0',
+      'ora #31', 'sta temp3', `lda ${bx}`, 'sta temp4', 'jsr plotcharacters', 'ldx temp7',
+      ...(anyEmptyFill ? ['cpx #1', 'bne _bxfp4', 'lda temp8', 'lsr', 'bcc _bxfp4', `lda ${pl}`, 'clc', 'adc #6', 'sta temp1', `lda ${ph}`,
+        'adc #0', 'sta temp2', `lda ${bw}`, 'sec', 'sbc #1', ...times(shift, 'asl'), 'clc', `adc ${bx}`, 'sta temp4', 'lda temp8',
+        'and #$E0', 'ora #31', 'sta temp3', 'jmp _bxfp5'] : []),
+      '@_bxfp4', 'lda _bxrun,x', 'clc', 'adc #32', 'sec', `sbc ${bw}`, 'clc', `adc ${pl}`, 'sta temp1', `lda ${ph}`, 'adc #0', 'sta temp2',
+      'lda #33', 'sec', `sbc ${bw}`, 'and #31', 'sta temp3', 'lda temp8', 'and #$E0', 'ora temp3', 'sta temp3', `lda ${bx}`, 'clc',
+      `adc #${clocks}`, 'sta temp4',
+      '@_bxfp5', 'jsr plotcharacters', 'inc temp5', 'inc temp6', 'lda temp6', `cmp ${bh}`, 'bcs _bxfp9', 'jmp _bxfp1',
+      '@_bxfp9', 'rts',
+      '@_bxlft', `.byte ${FRAME_LEFT_OFFSETS.join(',')}`, '@_bxrun', `.byte ${FRAME_ROW_OFFSETS.join(',')}`,
+      // The rows inside the box without their lines.
+      '@_bxclr', `ldx ${br}`, 'inx', `lda ${bh}`, 'sec', 'sbc #2', 'beq _bxclr9', 'bcc _bxclr9', 'tay',
+      '@_bxclr1', `cpx #${zones}`, 'bcs _bxclr9', 'lda #0', `sta ${hi},x`, 'inx', 'dey', 'bne _bxclr1', '@_bxclr9', 'rts',
+      // Its message wrapped again (after a new place or size), when it is shown and has one.
+      '@_bxapply', 'jsr _bxclr', `lda ${ph}`, 'beq _bxapply9', `lda ${bm}`, 'beq _bxapply9', 'jmp _bxwrap', '@_bxapply9', 'rts',
+      // Hidden: the frame and the message go (the area too, when it is the box).
+      '@_bxhide', 'jsr _bxclr', 'lda #0', `sta ${ph}`, `sta ${bm}`, `bit ${ss}`, 'bvc _bxhide9', ...areaOff, '@_bxhide9', 'rts',
+      // A message in the box (_bxm its place): the text area, from its first line.
+      '@_bxtextid', `lda ${bm}`, `cmp #${count + 1}`, 'bcc _bxtext', 'lda #0', `sta ${bm}`,
+      '@_bxtext', 'lda #0', `sta ${bo}`, `sta ${o}`, `sta ${m}`, 'lda #$40', `sta ${ss}`, `lda ${br}`, 'clc', 'adc #1', `sta ${ar}`,
+      'jmp _bxapply',
+      // The wrap: the message's words (temp1 and temp2 where their lengths are; temp5 the next) on lines as wide as the inside of the box
+      // (temp3, in letters); temp4 the place of the next letter, temp6 the line's letters, temp7 where it starts, temp8 the letters left of
+      // a word cut at the end of a line, temp9 the lines so far. A word that does not fit goes to the next line; one longer than a line
+      // is cut. The lines from _bxo on go on the rows inside the box (_bxwrec); _txtam (with the box the area) the first line that can be
+      // shown first.
+      '@_bxwrap', `ldx ${bm}`, 'lda _bxthi,x', 'bne _bxwr0', 'rts', '@_bxwr0', 'sta temp2', 'lda _bxtlo,x', 'sta temp1',
+      `lda ${bw}`, 'sec', 'sbc #2', 'bne _bxwr1', 'rts', '@_bxwr1', ...(pairs ? ['asl'] : []), 'sta temp3',
+      'lda #0', 'sta temp4', 'sta temp5', 'sta temp8', 'sta temp9',
+      '@_bxwl', 'lda temp4', 'sta temp7', 'lda #0', 'sta temp6',
+      '@_bxww', 'lda temp8', 'bne _bxww1', 'ldy temp5', 'lda (temp1),y', 'beq _bxwend', 'and #$7F',
+      '@_bxww1', 'tax', 'lda temp6', 'beq _bxww2', 'txa', 'sec', 'adc temp6', 'jmp _bxww3',
+      '@_bxww2', 'txa',
+      '@_bxww3', 'cmp temp3', 'beq _bxwfit', 'bcc _bxwfit', 'lda temp6', 'bne _bxwemit',
+      'txa', 'sec', 'sbc temp3', 'sta temp8', 'lda temp3', 'sta temp6', 'clc', 'adc temp4', 'sta temp4', 'jmp _bxwemit',
+      '@_bxwfit', 'sta temp6', 'txa', 'clc', 'adc temp4', 'sta temp4', 'inc temp4', 'lda #0', 'sta temp8',
+      'ldy temp5', 'lda (temp1),y', 'inc temp5', 'and #$80', 'bne _bxwemit', 'jmp _bxww',
+      '@_bxwemit', 'jsr _bxwrec', 'inc temp9', 'jmp _bxwl',
+      '@_bxwend', 'lda temp6', 'beq _bxwdone', 'jsr _bxwrec', 'inc temp9',
+      '@_bxwdone', `lda ${bh}`, 'sec', 'sbc #2', 'sta temp6', 'lda temp9', 'sec', 'sbc temp6', 'bcs _bxwd1', 'lda #0', '@_bxwd1', 'sta temp6',
+      `lda ${bo}`, 'cmp temp6', 'beq _bxwd2', 'bcc _bxwd2', 'lda temp6', `sta ${bo}`, 'jmp _bxapply',
+      '@_bxwd2', `bit ${ss}`, 'bvc _bxwd3', 'lda temp6', `sta ${m}`, `lda ${bo}`, `sta ${o}`, '@_bxwd3', 'rts',
+      // A line (temp7 its first letter, temp6 its letters, temp9 its number) on its row inside the box, when it is one shown: its
+      // characters, its x (the message's justify, _bxjs: 0 left, 1 centered, 2 right) and where they are.
+      '@_bxwrec', 'lda temp6', 'bne _bxwr2', 'rts', '@_bxwr2', 'lda temp9', 'sec', `sbc ${bo}`, 'bcs _bxwr3', 'rts',
+      '@_bxwr3', 'tax', 'clc', 'adc #2', `cmp ${bh}`, 'bcc _bxwr4', 'rts',
+      '@_bxwr4', 'txa', 'sec', `adc ${br}`, `cmp #${zones}`, 'bcc _bxwr5', 'rts', '@_bxwr5', 'tax',
+      'lda temp6', ...(pairs ? ['clc', 'adc #1', 'lsr'] : []), `sta ${tw},x`,
+      `ldy ${bm}`, 'lda _bxjs,y', 'beq _bxwr7', 'tay', `lda ${bw}`, 'sec', 'sbc #2', 'sec', `sbc ${tw},x`, 'cpy #2', 'beq _bxwr7', 'lsr',
+      '@_bxwr7', 'clc', 'adc #1', ...times(shift, 'asl'), 'clc', `adc ${bx}`, `sta ${tx},x`,
+      `ldy ${bm}`, 'lda temp7',
+      ...(pairs ? ['lsr', 'bcs _bxwr8', 'clc', 'adc _bxslo,y', `sta ${lo},x`, 'lda _bxshi,y', 'adc #0', `sta ${hi},x`, 'rts',
+        '@_bxwr8', 'clc', 'adc _bxolo,y', `sta ${lo},x`, 'lda _bxohi,y', 'adc #0', `sta ${hi},x`, 'rts'] :
+        ['clc', 'adc _bxslo,y', `sta ${lo},x`, 'lda _bxshi,y', 'adc #0', `sta ${hi},x`, 'rts']),
+      // The line scroll with the box the area: a line at a time (x lines), then the box wrapped again from there (_txtapply).
+      '@_bxlup', `lda ${o}`, 'beq _bxlup2', `dec ${o}`, 'dex', 'bne _bxlup', '@_bxlup2', 'jmp _txtapply',
+      '@_bxldn', `lda ${o}`, `cmp ${m}`, 'bcs _bxldn2', `inc ${o}`, 'dex', 'bne _bxldn', '@_bxldn2', 'jmp _txtapply',
+    ];
+  };
+
   // ---------------------------------------------------------------- The program's part
   // {subroutines, asmTables, setup}; null when no block uses text. glyphBase: the character of the first glyph in the graphic.
   B.textProgram = function(glyphBase) {
@@ -507,10 +736,26 @@ export default (Blockly, B) => {
     const [ar, ab, abh, o, m, ss] = withArea ? [v('_txtar'), v('_txtab'), v('_txtabh'), v('_txto'), v('_txtam'), v('_txtss')] : [];
     const areaOff = withArea ? [`lda ${ss}`, 'and #$FC', 'ora #2', `sta ${ss}`] : [];
     const paletteWidth = (chars) => `#$${((data.paint.palette << 5) | ((32 - chars) & 31)).toString(16).toUpperCase()}`;
+    // (Each row's x, _txtx, when a block gives a line its x or the box is used; each row's characters, _txtw, with the box: the lines of
+    // its message are as long as their words. Without them every line is lineChars characters at x, in the middle.)
+    const xRows = this.textXUsed || this.textBox;
+    const wRows = !!this.textBox;
+    const [tx, tw] = [xRows ? v('_txtx') : null, wRows ? v('_txtw') : null];
+    if (xRows) this.devVars.get(tx).bytes = zones;
+    if (wRows) this.devVars.get(tw).bytes = zones;
+    const xOfRow = xRows ? [`lda ${tx},x`] : [`lda #${x}`];
+    // (The palette and width byte of row x's line, and of its background row, as wide.)
+    const rowPaletteWidth = (chars) => (wRows ? ['lda #32', 'sec', `sbc ${tw},x`, 'and #31', `ora #$${(data.paint.palette << 5).toString(16)}`] :
+      [`lda ${paletteWidth(chars)}`]);
+    // (A row's x and width set for a line of the Text tab's, X its row: x from xFrom, see xLines.)
+    const rowSet = (xFrom) => [...(xRows ? [`lda ${xFrom}`, `sta ${tx},x`] : []), ...(wRows ? [`lda #${lineChars}`, `sta ${tw},x`] : [])];
+    // (The area's row given its x, from temp6, when a Show text or Scroll text block starts the area.)
+    const areaX = (n) => (xRows && this.textArea ? [`ldx ${v('_txtar')}`, `cpx #${zones}`, `bcs _txtarx${n}`, 'lda temp6', `sta ${tx},x`,
+      `@_txtarx${n}`] : []);
     // The background row (as wide as the line, and the cursor right of it) and the cursor: their characters.
     const bkRow = this.textBkRow();
     const cursor = this.textCursorDrawn();
-    const fillChars = lineChars + (cursor ? 1 : 0);
+    const fillChars = wRows ? FRAME_RUN : lineChars + (cursor ? 1 : 0);
     // (What a title screen's Text card plots its lines with: b7800/titlescreen.js.)
     this.textLayout = {lineChars, x, paletteWidth, fill: !!bkRow};
     // (Hidden text, Blink text's: its letters are not plotted, its background row and the cursor are.)
@@ -521,24 +766,31 @@ export default (Blockly, B) => {
       const [, hbyte, hbit] = /^(.*)\{(\d+)\}$/.exec(B.flagBit('txcur', 'hidden'));
       const blinkMask = resolveBlinkMask((this.config || {}).textScrollCursorBlinkSpeed);
       const register = this.characterPaint(this.config.textPalette7800, 2).register;
-      return [`lda ${hbyte}`, `and #${1 << Number(hbit)}`, 'bne _txtcur9', `lda ${ss}`, 'and #3', 'cmp #2', 'beq _txtcur9',
+      // (With the box the area, on its bottom row left of its corner, while it has a message.)
+      const boxCursor = this.textBox ? [`bit ${ss}`, 'bvc _txtcur0', `lda ${bv('ph')}`, 'beq _txtcur9', `lda ${bv('m')}`, 'beq _txtcur9',
+        `lda ${bv('r')}`, 'clc', `adc ${bv('h')}`, 'tax', 'dex', `cpx #${zones}`, 'bcs _txtcur9', 'stx temp5', `lda ${bv('w')}`, 'sec', 'sbc #2',
+        ...Array(Math.log2(clocks)).fill('asl'), 'clc', `adc ${bv('x')}`, 'sta temp4', 'jmp _txtcur2', '@_txtcur0'] : [];
+      return [`lda ${hbyte}`, `and #${1 << Number(hbit)}`, 'bne _txtcur9', `lda ${ss}`, 'and #3', 'cmp #2', 'beq _txtcur9', ...boxCursor,
         `ldx ${ar}`, `lda ${ss}`, 'and #$10', 'beq _txtcur1', 'inx', '@_txtcur1', `cpx #${zones}`, 'bcs _txtcur9', `lda ${hi},x`, 'beq _txtcur9',
-        'stx temp5', `lda ${o}`, `cmp ${m}`, 'bcs _txtcur3',
+        'stx temp5', ...xOfRow, ...(xRows ? ['clc', `adc #${lineChars * clocks}`] : [`lda #${x + lineChars * clocks}`]), 'sta temp4',
+        '@_txtcur2', `lda ${o}`, `cmp ${m}`, 'bcs _txtcur3',
         ...(blinkMask ? [`lda ${v('_frame')}`, `and #${blinkMask}`, 'beq _txtcur9'] : []),
         `lda ${v('_txtcc')}`, `sta ${register}`, 'lda #<_txtcurc', 'sta temp1', 'lda #>_txtcurc', 'jmp _txtcur4',
         '@_txtcur3', `lda ${v('_txtec')}`, `sta ${register}`, 'lda #<_txtendc', 'sta temp1', 'lda #>_txtendc',
-        '@_txtcur4', 'sta temp2', `lda ${paletteWidth(1)}`, 'sta temp3', `lda #${x + lineChars * clocks}`, 'sta temp4', 'jsr plotcharacters',
+        '@_txtcur4', 'sta temp2', `lda ${paletteWidth(1)}`, 'sta temp3', 'jsr plotcharacters',
         '@_txtcur9'];
     })() : [];
     const routines = [
+      // (The box's frame first, under its letters, drawn while the text blinks too.)
+      ...(this.textBox ? ['jsr _bxfp'] : []),
       ...this.textFrameWork(),
       `ldx #${zones - 1}`,
       '@_txtplot1', `lda ${hi},x`, 'beq _txtplot2',
-      ...(bkRow ? ['lda #<_txtfill', 'sta temp1', 'lda #>_txtfill', 'sta temp2', `lda ${paletteWidth(fillChars)}`, 'sta temp3', `lda #${x}`,
+      ...(bkRow ? ['lda #<_txtfill', 'sta temp1', 'lda #>_txtfill', 'sta temp2', ...rowPaletteWidth(fillChars), 'sta temp3', ...xOfRow,
         'sta temp4', 'stx temp5', `stx ${index}`, 'jsr plotcharacters', `ldx ${index}`] : []),
       ...hiddenCheck,
       ...(bkRow ? [`lda ${hi},x`] : []), 'sta temp2', `lda ${lo},x`, 'sta temp1',
-      `lda ${paletteWidth(lineChars)}`, 'sta temp3', `lda #${x}`, 'sta temp4',
+      ...rowPaletteWidth(lineChars), 'sta temp3', ...xOfRow, 'sta temp4',
       'stx temp5', `stx ${index}`, 'jsr plotcharacters', `ldx ${index}`,
       '@_txtplot2', 'dex', 'bpl _txtplot1', ...cursorLines, 'rts',
       // (The background row's characters, and the cursor's two.)
@@ -550,22 +802,27 @@ export default (Blockly, B) => {
         '@_txtshow', `lda ${row}`, `sta ${ar}`, 'lda temp1', `sta ${ab}`, 'lda temp2', `sta ${abh}`, 'lda #0', `sta ${o}`,
         // (The lines past: 4 times their number in temp3, made lineChars times it.)
         'lda temp3', 'and #$FC', ...(pairs ? ['lsr'] : []), `sta ${m}`, 'asl', `adc ${m}`, `sta ${m}`, 'lda temp3', 'and #2', 'asl', 'asl', 'asl',
-        `sta ${ss}`,
-        // The area's rows, from where its message is and how far in it is (not when it is off).
-        '@_txtapply', `lda ${ss}`, 'and #3', 'cmp #2', 'beq _txtapply1', `ldx ${ar}`, `cpx #${zones}`, 'bcs _txtapply1',
+        `sta ${ss}`, ...areaX(1),
+        // The area's rows, from where its message is and how far in it is (not when it is off; with the box the area, the box's lines from
+        // its first shown, see _bxwrap).
+        '@_txtapply', `lda ${ss}`, 'and #3', 'cmp #2', 'beq _txtapply1',
+        ...(this.textBox ? [`bit ${ss}`, 'bvc _txtapplyn', `lda ${o}`, `sta ${bv('o')}`, 'jmp _bxapply', '@_txtapplyn'] : []),
+        `ldx ${ar}`, `cpx #${zones}`, 'bcs _txtapply1',
         // (With letter pairs, a text scrolling a letter at a time is at half its place, in the pairs from its second letter when the
         // place is odd: temp2 how far on those are.)
         `lda ${o}`, ...(pairs ? ['ldy #0', 'sta temp1', `lda ${ss}`, 'and #8', 'beq _txtapply0', 'lda temp1', 'lsr', 'sta temp1',
           'bcc _txtapply0', `ldy ${v('_txtod')}`, '@_txtapply0', 'sty temp2', 'lda temp1'] : []),
         'clc', `adc ${ab}`, `sta ${lo},x`, `lda ${abh}`, 'adc #0', `sta ${hi},x`,
         ...(pairs ? [`lda ${lo},x`, 'clc', 'adc temp2', `sta ${lo},x`, `lda ${hi},x`, 'adc #0', `sta ${hi},x`] : []),
+        ...(wRows ? [`lda #${lineChars}`, `sta ${tw},x`] : []),
         `lda ${ss}`, 'and #$10', 'beq _txtapply1',
         'inx', `cpx #${zones}`, 'bcs _txtapply1', `lda ${lo}-1,x`, 'clc', `adc #${lineChars}`, `sta ${lo},x`, `lda ${hi}-1,x`, 'adc #0',
-        `sta ${hi},x`, '@_txtapply1', 'rts',
+        `sta ${hi},x`, ...rowSet(`${tx}-1,x`), '@_txtapply1', 'rts',
       ] : [
-        '@_txtshow', `ldx ${row}`, `cpx #${zones}`, 'bcs _txtshow1', 'lda temp1', `sta ${lo},x`, 'lda temp2', `sta ${hi},x`, 'lda temp3',
+        '@_txtshow', `ldx ${row}`, `cpx #${zones}`, 'bcs _txtshow1', 'lda temp1', `sta ${lo},x`, 'lda temp2', `sta ${hi},x`,
+        ...rowSet('temp6'), 'lda temp3',
         'and #2', 'beq _txtshow1', 'inx', `cpx #${zones}`, 'bcs _txtshow1', 'lda temp1', 'clc', `adc #${lineChars}`, `sta ${lo},x`,
-        'lda temp2', 'adc #0', `sta ${hi},x`, '@_txtshow1', 'rts',
+        'lda temp2', 'adc #0', `sta ${hi},x`, ...rowSet('temp6'), '@_txtshow1', 'rts',
       ]),
       ...(this.textById ? [
         // The message at place _txtn of the list (0 and past the last: none).
@@ -579,7 +836,7 @@ export default (Blockly, B) => {
         '@_txtscroll', `lda ${row}`, `sta ${ar}`, 'lda temp1', `sta ${ab}`, 'lda temp2', `sta ${abh}`, 'lda temp3', `sta ${m}`,
         'ldy #$08', 'lda #0', 'ldx temp4', 'beq _txtscroll1', 'ldy #$0C', 'lda temp3', 'beq _txtscroll1', 'ldy #$2C',
         '@_txtscroll1', `sta ${o}`, `sty ${ss}`, ...(pairs ? ['lda temp5', `sta ${v('_txtod')}`] : []), `lda ${v('_txtsz')}`, 'bne _txtscroll2',
-        'lda #1', '@_txtscroll2', `sta ${v('_txtst')}`,
+        'lda #1', '@_txtscroll2', `sta ${v('_txtst')}`, ...areaX(2),
         'jmp _txtapply',
       ] : []),
       ...(this.textScrollById ? [
@@ -591,7 +848,8 @@ export default (Blockly, B) => {
         // A line (temp1 and temp2) on the area's row (temp3 0) or the row under it (1), the other blank; the area is off.
         '@_txtshowrow', ...areaOff, `ldx ${ar}`, `cpx #${zones}`, 'bcs _txtshowrow2', 'lda #0', `sta ${hi},x`, 'inx', `cpx #${zones}`,
         'bcs _txtshowrow1', `sta ${hi},x`, '@_txtshowrow1', `ldx ${ar}`, 'lda temp3', 'beq _txtshowrow3', 'inx', `cpx #${zones}`,
-        'bcs _txtshowrow2', '@_txtshowrow3', 'lda temp1', `sta ${lo},x`, 'lda temp2', `sta ${hi},x`, '@_txtshowrow2', 'rts',
+        'bcs _txtshowrow2', '@_txtshowrow3', 'lda temp1', `sta ${lo},x`, 'lda temp2', `sta ${hi},x`,
+        ...(xRows ? [`ldy ${ar}`] : []), ...rowSet(`${tx},y`), '@_txtshowrow2', 'rts',
       ] : []),
       ...(withArea && this.textById ? [
         '@_txtshowrowid', `ldx ${v('_txtn')}`, 'lda #0', `cpx #${data.all.length + 1}`, 'bcs _txtshowrowid1', 'lda _txtmlo,x',
@@ -599,9 +857,9 @@ export default (Blockly, B) => {
       ] : []),
       ...(this.textLineScroll ? [
         // The area's lines up or down x lines (not past its first or last; not of a scrolling message, or when it is off).
-        '@_txtlup', `lda ${ss}`, 'and #$0A', 'bne _txtlup3', '@_txtlup1', `lda ${o}`, 'beq _txtlup2', 'sec', `sbc #${lineChars}`,
+        '@_txtlup', `lda ${ss}`, 'and #$0A', 'bne _txtlup3', ...(this.textBox ? [`bit ${ss}`, 'bvc _txtlup1', 'jmp _bxlup'] : []), '@_txtlup1', `lda ${o}`, 'beq _txtlup2', 'sec', `sbc #${lineChars}`,
         `sta ${o}`, 'dex', 'bne _txtlup1', '@_txtlup2', 'jmp _txtapply', '@_txtlup3', 'rts',
-        '@_txtldn', `lda ${ss}`, 'and #$0A', 'bne _txtldn3', '@_txtldn1', `lda ${o}`, `cmp ${m}`, 'bcs _txtldn2', `adc #${lineChars}`,
+        '@_txtldn', `lda ${ss}`, 'and #$0A', 'bne _txtldn3', ...(this.textBox ? [`bit ${ss}`, 'bvc _txtldn1', 'jmp _bxldn'] : []), '@_txtldn1', `lda ${o}`, `cmp ${m}`, 'bcs _txtldn2', `adc #${lineChars}`,
         `sta ${o}`, 'dex', 'bne _txtldn1', '@_txtldn2', 'jmp _txtapply', '@_txtldn3', 'rts',
       ] : []),
       // Clear a row (the area goes off when it is one of its rows), and every row.
@@ -609,9 +867,35 @@ export default (Blockly, B) => {
       ...(withArea ? [`cpx ${ar}`, 'beq _txtclearrow2', 'dex', `cpx ${ar}`, 'bne _txtclearrow1', `lda ${ss}`, 'and #$10',
         'beq _txtclearrow1', '@_txtclearrow2', ...areaOff] : []),
       '@_txtclearrow1', 'rts',
-      '@_txtclear', `ldx #${zones - 1}`, 'lda #0', '@_txtclear1', `sta ${hi},x`, 'dex', 'bpl _txtclear1', ...areaOff, 'rts',
+      '@_txtclear', `ldx #${zones - 1}`, 'lda #0', '@_txtclear1', `sta ${hi},x`, 'dex', 'bpl _txtclear1', ...areaOff,
+      ...(this.textBox ? ['lda #0', `sta ${bv('m')}`] : []), 'rts',
+      ...(this.textBox ? this.textBoxRoutines({zones, clocks, pairs, lo, hi, tx, tw, o, m, ss, ar, areaOff, count: data.all.length}) : []),
     ];
     const byPlace = (pick) => [0, ...data.all.map((entry) => pick(entry))];
+    // The text box's: each frame's bytes (its palette byte, bit 0 an empty fill; its pieces; its three rows, see FRAME_ROW_OFFSETS), and
+    // each message's word lengths, its letters' characters (with letter pairs, from its first letter and from its second), and by place
+    // where they are and its justify (0 left, 1 centered, 2 right).
+    const boxOf = new Map(data.boxes.map((boxed) => [String(boxed.entry.id), boxed]));
+    const inBox = (entry, pick) => (boxOf.has(String(entry.id)) ? pick(entry) : 0);
+    const boxTables = !this.textBox ? [] : [
+      ...(this.textFrameData || []).flatMap(({id, palette, emptyFill, chars}) => {
+        const c = (key) => chars[key];
+        const run = (edge, right) => `.byte ${[...Array(FRAME_RUN - 1).fill(c(edge)), c(right)].join(',')}`;
+        return [`@_bxst${id}`, `.byte ${(palette << 5) | (emptyFill ? 1 : 0)},${FRAME_PIECES_7800.map(c).join(',')}`, run('t', 'tr'), run('c', 'r'),
+          run('b', 'br')];
+      }),
+      ...data.boxes.flatMap(({entry, tokens, labels}) => [`@_bxt${entry.id}`, `.byte ${tokens.join(',')}`, `@_bxs${entry.id}`,
+        `.byte ${lineBytes(labels)}`, ...(pairs ? [`@_bxo${entry.id}`, `.byte ${lineBytes(labels.slice(1))}`] : [])]),
+      '@_bxtlo', `.byte ${byPlace((entry) => inBox(entry, () => `<_bxt${entry.id}`)).join(',')}`,
+      '@_bxthi', `.byte ${byPlace((entry) => inBox(entry, () => `>_bxt${entry.id}`)).join(',')}`,
+      '@_bxslo', `.byte ${byPlace((entry) => inBox(entry, () => `<_bxs${entry.id}`)).join(',')}`,
+      '@_bxshi', `.byte ${byPlace((entry) => inBox(entry, () => `>_bxs${entry.id}`)).join(',')}`,
+      ...(pairs ? ['@_bxolo', `.byte ${byPlace((entry) => inBox(entry, () => `<_bxo${entry.id}`)).join(',')}`,
+        '@_bxohi', `.byte ${byPlace((entry) => inBox(entry, () => `>_bxo${entry.id}`)).join(',')}`] : []),
+      '@_bxjs', `.byte ${byPlace((entry) => inBox(entry, () => ({center: 1, right: 2})[entry.justify] || 0)).join(',')}`,
+    ];
+    data.boxes.forEach(({entry, tokens, labels}) => this.addRomBytes('text', entry.id, tokens.length +
+      this.byteRowBytes([`.byte ${lineBytes(labels)}`, ...(pairs ? [`.byte ${lineBytes(labels.slice(1))}`] : [])])));
     const scrollOf = new Map(data.scrolls.map(({entry, glyphs}) => [String(entry.id), glyphs]));
     const asmTables = asm([
       ...data.messages.flatMap(({entry, lines}) => [`@_txtmsg${entry.id}`, ...lines.map((line) => `.byte ${lineBytes(line)}`)]),
@@ -632,6 +916,9 @@ export default (Blockly, B) => {
         '@_txtsmx', `.byte ${byPlace((entry) => (scrollOf.has(String(entry.id)) ? scrollMax(scrollOf.get(String(entry.id))) : 0)).join(',')}`,
         '@_txtsod', `.byte ${byPlace((entry) => (scrollOf.has(String(entry.id)) ? oddPlace(scrollOf.get(String(entry.id))) : 0)).join(',')}`,
       ] : []),
+      // (The middle of the screen for a line, where a Show text block with no x puts it.)
+      ...(xRows ? [`@_txtcx = ${x}`] : []),
+      ...boxTables,
     ]).join('\n');
     // (Each message's ROM bytes: its lines, its scrolling letters, and a byte in each table by number.)
     data.messages.forEach(({entry, lines}) => this.addRomBytes('text', entry.id, this.byteRowBytes(lines.map((line) => `.byte ${lineBytes(line)}`))));
@@ -640,7 +927,7 @@ export default (Blockly, B) => {
     if (tablesById) data.all.forEach((entry) => this.addRomBytes('text', entry.id, tablesById));
     const hex = (n) => `$${(n & 255).toString(16).toUpperCase().padStart(2, '0')}`;
     const bkStart = Number((this.config || {}).textBkColor);
-    const setup = ['asm', 'jsr _txtclear', 'end',
+    const setup = ['asm', ...(this.textBox ? ['lda #0', `sta ${bv('ph')}`, `sta ${bv('h')}`] : []), 'jsr _txtclear', 'end',
       ...(this.textColorUsed ? [`${v('_txtcol')} = ${hex(data.paint.color)}`] : []),
       ...(bkRow ? [`${bkRow.register} = ${hex(Number.isFinite(bkStart) ? bkStart : 0)}`] : []),
       ...(cursor ? [`${v('_txtcc')} = ${hex(CURSOR_COLOR)}`, `${v('_txtec')} = ${hex(CURSOR_COLOR)}`] : [])];

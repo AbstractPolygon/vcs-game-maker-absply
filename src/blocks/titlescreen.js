@@ -3,8 +3,10 @@
 import * as Blockly from 'blockly/core';
 
 import {TITLE_ICON} from './icon';
-import {useTitleScreenStorage} from '../hooks/project';
+import {usePicturesStorage, useTitleScreenStorage} from '../hooks/project';
+import {pictureFrames7800, processPicturesStorageDefaults} from '../utils/pictures-7800';
 import {cardOptions} from '../utils/card-refs';
+import {projectIs7800} from '../utils/console';
 
 const TITLESCREEN_COLOR = 'rgb(233, 30, 99)';
 
@@ -643,7 +645,7 @@ export const processTitleScreenStorageDefaults = (storage) => {
 // picture less the window); 0 for a graphic that does not scroll.
 export const titleScrollStartOf = (card) => {
   const windowRows = Number(card.scrollWindow) || 0;
-  const height = cardFrameHeight(card);
+  const height = titleCardRows(card);
   if (!(windowRows > 0 && windowRows < height)) return 0;
   return Math.max(0, Math.min(height - windowRows, Math.round(Number(card.scrollStart) || 0)));
 };
@@ -676,10 +678,23 @@ export const setDrawnTitleScreenIds = (ids) => {
 // The title screens as they are compiled: a page no "Draw title screen" block names is left out (it can not be shown), and so are the cards a
 // card's eye button has hidden (card.hidden), so that they take no ROM, no kernel copy and no variables, and a block that names one does nothing
 // (as with a deleted one). The Title tab and the dropdowns of the blocks still see every page and card.
-export const processTitleScreenStorageForBuild = (storage) => {
+// A Picture card (a picture of the Pictures tab, the second console's: TITLE_PICTURE_CARD) is left out unless pictures is set (the second
+// console's title, generators/b7800/titlescreen.js): the 2600's kernel has no such card.
+export const TITLE_PICTURE_CARD = 'picture';
+// A Picture card's color for palette color n (0 to 11) of its picture's group: its card's (card.colors7800, 12 color bytes or null), else
+// null for the title's palette color. The page writes such a color in a free register, as it does a row color of a graphic.
+export const titlePictureCardColor = (card, n) => {
+  const value = card && Array.isArray(card.colors7800) ? card.colors7800[n] : null;
+  return value !== null && value !== undefined && value !== '' && Number.isInteger(Number(value)) ? Number(value) & 255 : null;
+};
+// Whether the Set color and Fade blocks leave palette color n of a Picture card as it is (card.fixedColors7800: the colors an old graphic
+// made into a picture did not have them change, its ball's and its palette pixels': utils/title-pictures-7800.js).
+export const titlePictureCardFixed = (card, n) => !!card && Array.isArray(card.fixedColors7800) && card.fixedColors7800.map(Number).includes(n);
+export const processTitleScreenStorageForBuild = (storage, {pictures = false} = {}) => {
   const data = processTitleScreenStorageDefaults(storage);
   const screens = drawnTitleScreenIds ? data.screens.filter((screen) => drawnTitleScreenIds.has(String(screen.id))) : data.screens;
-  return {...data, screens: screens.map((screen) => ({...screen, cards: (screen.cards || []).filter((card) => !card.hidden)}))};
+  return {...data, screens: screens.map((screen) => ({...screen, cards: (screen.cards || []).filter((card) => !card.hidden &&
+    (pictures || card.type !== TITLE_PICTURE_CARD))}))};
 };
 
 // Every screen's  id/name, for the "Draw title screen" block's
@@ -763,6 +778,27 @@ Blockly.Blocks['titlescreen_start'] = {
 
 // The graphics (cards with pictures) of every title screen that pass the test, as dropdown
 // options valued "screenId:cardId" (a card's id is only unique within its screen).
+// A Picture card's picture (the second console's Pictures tab), or null; the rows of a card's picture (a Picture card's: its picture's).
+const titleCardPicture = (card) => {
+  if (!card || card.type !== TITLE_PICTURE_CARD) return null;
+  try {
+    return processPicturesStorageDefaults(usePicturesStorage()).pictures.find((picture) => String(picture.id) === String(card.pictureId)) || null;
+  } catch (e) {
+    return null;
+  }
+};
+const titleCardRows = (card) => {
+  const picture = titleCardPicture(card);
+  return picture ? pictureFrames7800(picture)[0].pixels.length : cardFrameHeight(card);
+};
+const titleCardLabel = (screen, card) => {
+  const screenLabel = screen.name || `Title Screen ${screen.id}`;
+  if (card.type === TITLE_PICTURE_CARD) {
+    const picture = titleCardPicture(card);
+    return `${screenLabel} → picture ${picture ? picture.name || `Picture ${picture.id}` : '(none)'} (ID:${card.id})`;
+  }
+  return `${screenLabel} → ${card.type}${isSingleColorDoubleLine(card) ? ' single color' : ''} (ID:${card.id})`;
+};
 const buildCardOptions = (isWanted, emptyLabel) => () => {
   try {
     const {screens} = processTitleScreenStorageDefaults(useTitleScreenStorage());
@@ -770,8 +806,7 @@ const buildCardOptions = (isWanted, emptyLabel) => () => {
     screens.forEach((screen) => {
       (screen.cards || []).forEach((card) => {
         if (!isWanted(card)) return;
-        const screenLabel = screen.name || `Title Screen ${screen.id}`;
-        options.push([`${screenLabel} → ${card.type}${isSingleColorDoubleLine(card) ? ' single color' : ''} (ID:${card.id})`, `${screen.id}:${card.id}`]);
+        options.push([titleCardLabel(screen, card), `${screen.id}:${card.id}`]);
       });
     });
     return options.length ? options : [[emptyLabel, '']];
@@ -780,12 +815,16 @@ const buildCardOptions = (isWanted, emptyLabel) => () => {
     return [['Error', '']];
   }
 };
+// (Picture cards, the second console's, in each: blocks/generators/b7800/titlescreen.js.)
+const isPictureCard = (card) => !!card && card.type === TITLE_PICTURE_CARD;
 const buildBoxCardOptions = buildCardOptions(
-    (card) => (TITLE_SCREEN_KERNEL_TYPES[card.type] || {}).width === 48, 'No 48-wide graphics');
-const buildColorCardOptions = buildCardOptions(isColorTitleCard, 'No single-color graphics, game select or score');
-const buildFadeCardOptions = buildCardOptions((card) => isColorTitleCard(card) || card.type === '48x2',
-    'No single-color graphics, 48x2 graphics, game select or score');
-const buildFrameCardOptions = buildCardOptions((card) => isCardAnimated(card), 'No graphics with more than one frame');
+    (card) => (TITLE_SCREEN_KERNEL_TYPES[card.type] || {}).width === 48 || isPictureCard(card), 'No 48-wide graphics or pictures');
+const buildColorCardOptions = buildCardOptions((card) => isColorTitleCard(card) || isPictureCard(card),
+    'No single-color graphics, pictures, game select or score');
+const buildFadeCardOptions = buildCardOptions((card) => isColorTitleCard(card) || card.type === '48x2' || isPictureCard(card),
+    'No single-color graphics, 48x2 graphics, pictures, game select or score');
+const buildFrameCardOptions = buildCardOptions((card) => isCardAnimated(card) ||
+  (isPictureCard(card) && !!titleCardPicture(card) && pictureFrames7800(titleCardPicture(card)).length > 1), 'No graphics with more than one frame');
 
 [buildBoxCardOptions, buildColorCardOptions, buildFadeCardOptions, buildFrameCardOptions].forEach((builder) => cardOptions('titlecard', builder));
 
@@ -801,7 +840,9 @@ Blockly.Blocks['titlescreen_card_color_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Changes the color of a single-color graphic (48x1, or single color 48x2 or 96x2), or of the score card, while the title screen shows. "Title screen start" resets it (the score card to the score color). The score color of the game stays as it is. Graphics with a color for every row keep the Title tab colors.');
+    this.setTooltip(() => projectIs7800() ?
+      'Changes the color of a picture card (every color it shows, all to this one), while the title screen shows. "Title screen start" resets it to the title\'s palettes.' :
+      'Changes the color of a single-color graphic (48x1, or single color 48x2 or 96x2), or of the score card, while the title screen shows. "Title screen start" resets it (the score card to the score color). The score color of the game stays as it is. Graphics with a color for every row keep the Title tab colors.');
   },
 };
 
@@ -821,7 +862,9 @@ Blockly.Blocks['titlescreen_card_color_fade'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Fades a graphic\'s color toward the given color over about that many frames. It keeps going by itself once started; "Title screen start" resets it. A 48x2 graphic with a color for every row fades from its first frame\'s row colors and needs a color picker block and a typed-in number of frames. The score card fades from the score color, on the title screen only.');
+    this.setTooltip(() => projectIs7800() ?
+      'Fades every color of a picture card toward the given color over about that many frames, each from its color in the title\'s palettes. It keeps going by itself once started; "Title screen start" resets it.' :
+      'Fades a graphic\'s color toward the given color over about that many frames. It keeps going by itself once started; "Title screen start" resets it. A 48x2 graphic with a color for every row fades from its first frame\'s row colors and needs a color picker block and a typed-in number of frames. The score card fades from the score color, on the title screen only.');
   },
 };
 
@@ -839,7 +882,9 @@ Blockly.Blocks['titlescreen_box_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Shows or hides the area behind a 48-wide graphic (the Title tab\'s "Picture background"): right behind the picture, off, or across the screen. "Title screen start" resets it.');
+    this.setTooltip(() => projectIs7800() ?
+      'Shows or hides the area behind a picture card (the Title tab\'s "Picture background"), on its lines: right behind the picture, off, or across the screen. "Title screen start" resets it.' :
+      'Shows or hides the area behind a 48-wide graphic (the Title tab\'s "Picture background"): right behind the picture, off, or across the screen. "Title screen start" resets it.');
   },
 };
 
@@ -854,7 +899,7 @@ Blockly.Blocks['titlescreen_box_color_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Changes the color of the area behind a 48-wide graphic. Only shows where the picture background is on. "Title screen start" resets it.');
+    this.setTooltip(() => `Changes the color of the area behind a ${projectIs7800() ? 'picture card' : '48-wide graphic'}. Only shows where the picture background is on. "Title screen start" resets it.`);
   },
 };
 
@@ -943,11 +988,10 @@ const buildScrollableCardOptions = () => {
     const options = [];
     screens.forEach((screen) => {
       (screen.cards || []).forEach((card) => {
-        const height = cardFrameHeight(card);
+        const height = titleCardRows(card);
         const scrollWindow = Number(card.scrollWindow) || 0;
         if (!(scrollWindow > 0 && scrollWindow < height)) return;
-        const screenLabel = screen.name || `Title Screen ${screen.id}`;
-        options.push([`${screenLabel} → ${card.type}${isSingleColorDoubleLine(card) ? ' single color' : ''} (ID:${card.id})`, `${screen.id}:${card.id}`]);
+        options.push([titleCardLabel(screen, card), `${screen.id}:${card.id}`]);
       });
     });
     if (!options.length) return [['No scrolling graphics configured', '']];
@@ -971,7 +1015,7 @@ Blockly.Blocks['titlescreen_scroll_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Scrolls a graphic whose "Window height" is smaller than its frame: 0 shows the top rows, higher values scroll down. Animation frames keep playing. Only graphics with scrolling enabled are listed.');
+    this.setTooltip(() => (projectIs7800() ? 'Pictures: the rows are lines. ' : '') + 'Scrolls a graphic whose "Window height" is smaller than its frame: 0 shows the top rows, higher values scroll down. Animation frames keep playing. Only graphics with scrolling enabled are listed.');
   },
 };
 

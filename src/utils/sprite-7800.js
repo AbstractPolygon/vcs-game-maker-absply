@@ -176,6 +176,25 @@ export const palettes7800ToFill = (config, owner) => {
   const complete = DEFAULT_PALETTES_7800.every((colors, p) => colors.every((_, c) => backgroundPaletteColor7800(owner, p, c) !== null));
   return complete ? null : backgroundPalettes7800Of(config, owner);
 };
+// A background's palettes (asked 2026-12-20: "if a playfield palette has not been edited, it should match the overall palette colors
+// set when a card isn't selected"): it keeps only the colors its card sets, null for the project's, so a change of the project's colors
+// reaches the ones it does not set (the title screen keeps all 24, above). A color the same as the project's is the project's (that
+// also takes out the copies of the project's colors of the full copy it kept from 2026-12-17). The colors to store, or null when they
+// are already so (App.vue keeps them so on the second console).
+export const palettes7800FollowingProject = (config, owner) => {
+  if (!owner || !Array.isArray(owner.palettes7800)) return null;
+  const project = palettes7800Of(config);
+  const next = DEFAULT_PALETTES_7800.map((colors, p) => colors.map((_, c) => {
+    const set = backgroundPaletteColor7800(owner, p, c);
+    return set === null || set === project[p][c] ? null : set;
+  }));
+  const same = next.every((colors, p) => colors.every((color, c) => {
+    const stored = Array.isArray(owner.palettes7800[p]) ? owner.palettes7800[p][c] : undefined;
+    return color === null ? stored === null || stored === undefined : stored === color;
+  }));
+  if (same) return null;
+  return next.every((colors) => colors.every((color) => color === null)) ? [] : next;
+};
 // How many of the colors a title or background shows are not the project's (the Palettes label).
 export const paletteColorsApart7800 = (config, owner) => {
   const project = palettes7800Of(config);

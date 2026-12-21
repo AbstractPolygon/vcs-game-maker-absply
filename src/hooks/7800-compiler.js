@@ -57,9 +57,12 @@ const compileError = (stage, text) => {
  * @param {string} source The 7800basic program.
  * @param {Object<string, Uint8Array>} files Files the program includes (incgraphic's PNGs), by name.
  * @param {function(string, string=)} log Called with each line for the build log (and its level).
+ * @param {!Array<{source: string, bin: string, asm: string}>=} packs Graphics to keep packed (generators/b7800/background.js
+ *     characterGraphics): each a separate program (set dumpgraphics) whose graphics block 7800basic writes out first, put in the work
+ *     folder as bin (the block, which the program packs with inccompress) and asm (its labels, at the place it is unpacked to).
  * @return {Promise<{output: Uint8Array, bin: Uint8Array, symbols: string, list: string, asm: string}>}
  */
-export const compile7800basic = async (source, files, log) => {
+export const compile7800basic = async (source, files, log, packs = []) => {
   const say = (text, level = 'info') => {
     if (log) log(text, level);
   };
@@ -71,6 +74,24 @@ export const compile7800basic = async (source, files, log) => {
     work[fileName] = toByteString(bytes);
   });
   const run = (program, args, stdin = '') => runWasi(tool(program), args, stdin, {'.': work, [BASIC_DIR]: includes}, say);
+
+  // (The packed graphics' blocks: 7800basic writes each out as dump_gfx_00.bin and dump_gfx_00.asm.)
+  for (const pack of packs || []) {
+    const dumpWork = {[name]: pack.source};
+    Object.entries(files || {}).forEach(([fileName, bytes]) => {
+      dumpWork[fileName] = toByteString(bytes);
+    });
+    const dumpPre = await runWasi(tool('7800preprocess'), [], pack.source, {}, say);
+    if (dumpPre.exitCode !== 0) throw compileError('Errors while preprocessing a packed graphic.', dumpPre.stdout + dumpPre.stderr);
+    dumpWork[`${name}.pre`] = dumpPre.stdout;
+    const dump = await runWasi(tool('7800basic'), ['-i', BASIC_DIR, '-b', name, '-p', `${name}.pre`], '',
+        {'.': dumpWork, [BASIC_DIR]: includes}, () => {});
+    const bin = dump.rawFiles['./dump_gfx_00.bin'];
+    const labels = dump.rawFiles['./dump_gfx_00.asm'];
+    if (dump.exitCode !== 0 || !bin || !labels) throw compileError('Errors while writing out a packed graphic.', dump.stdout + dump.stderr);
+    work[pack.bin] = toByteString(bin);
+    work[pack.asm] = toByteString(labels);
+  }
 
   const pre = await runWasi(tool('7800preprocess'), [], source, {}, say);
   if (pre.exitCode !== 0) throw compileError('Errors while preprocessing.', pre.stdout + pre.stderr);

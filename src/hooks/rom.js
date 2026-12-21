@@ -1901,7 +1901,7 @@ export const buildRom = async () => {
         soundEffects: processSoundEffectsStorageDefaults(useSoundEffectsStorage()).soundEffects || [], songs: (useSongsStorage().value || {}).songs || [],
         titleScreens: (useTitleScreenStorage().value || {}).screens || []});
       return await build7800Rom(withGeneratorWarnings7800(generate7800Code), () => B7800.graphicFiles || {}, measure,
-          () => B7800.variableUsage, () => B7800.controllerKinds);
+          () => B7800.variableUsage, () => B7800.controllerKinds, () => B7800.graphicPacks || []);
     } finally {
       buildInProgress.value = false;
       setEmulatorPaused(false);
@@ -3287,7 +3287,7 @@ const buildPreviewRom = async ({name, xml, titleScreen = false, configOverride =
           romOutdated.value = wasOutdated;
         }
       };
-      return await build7800PreviewRom(name, withGeneratorWarnings7800(generate), () => B7800.graphicFiles || {});
+      return await build7800PreviewRom(name, withGeneratorWarnings7800(generate), () => B7800.graphicFiles || {}, () => B7800.graphicPacks || []);
     } finally {
       buildInProgress.value = false;
       setEmulatorPaused(false);

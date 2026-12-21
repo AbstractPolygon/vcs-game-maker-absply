@@ -25,7 +25,7 @@ import installMotion from './b7800/motion';
 import installBackground from './b7800/background';
 import installSolid from './b7800/solid';
 import installScore from './b7800/score';
-import installText from './b7800/text';
+import installText, {TEXT_X_TYPES_7800} from './b7800/text';
 import installSound from './b7800/sound';
 import installSpeech from './b7800/speech';
 import installTriggers from './b7800/triggers';
@@ -142,6 +142,10 @@ B7800.init = function(workspace) {
   // The bytes at the start of the cartridge's RAM ($4000) a part of the program dimmed itself (the map kept in RAM: b7800/background.js);
   // the variables that go to the cartridge's RAM come after them (see variableDims).
   this.cartRamReserved = 0;
+  // The last byte of the cartridge's RAM the variables can have: below the packed tile sets' place at its top (b7800/background.js
+  // charPacking), else its end.
+  this.cartRamEnd = CART_RAM_END_7800;
+  this.charPackingMade = undefined;
   this.repeatDepth = 0;
   this.repeatDepthMax = 0;
   // The sprites the blocks name (Player 0 and up), the animation tables they read, and the graphics (see b7800/sprites.js).
@@ -152,6 +156,7 @@ B7800.init = function(workspace) {
   this.spriteTablesUsed = new Set();
   this.spriteGraphicsMade = null;
   this.graphicFiles = {};
+  this.graphicPacks = [];
   // The ROM bytes of each item of the project this build put in (the tabs show them beside the IDs, see utils/graphic-bytes.js):
   // {kind: {id: bytes}}, kind sprites, backgrounds, data, sounds, songs, text, title (by "page:card") or pictures (the Pictures tab's);
   // titleGraphics the title's pictures. (titleCode: the labels each title card's code is between, [{ref, start, end}], which the build
@@ -235,6 +240,16 @@ B7800.init = function(workspace) {
   // (Whether a block sets the text's background color, which gives the text its background row: known first, for the graphic.)
   this.textBkUsed = this.enabledBlocks.some((block) => block.type === 'text_minikernel_set_background');
   this.textBkRowMade = undefined;
+  // (Text anywhere on the screen and the text box, asked 2026-12-20: whether a Show text block gives a line its x, and whether a text
+  // box block is used, known first: a row then keeps its x (and with the box its width); the box's messages by id, every one by
+  // number, and the frames it draws, by id, with their place.)
+  this.textXUsed = this.enabledBlocks.some((block) => TEXT_X_TYPES_7800.includes(block.type) && !!block.getInputTargetBlock('X'));
+  this.textBox = this.enabledBlocks.some((block) => /^text_7800_box_/.test(block.type));
+  this.textBoxIds = new Set();
+  this.textBoxById = false;
+  this.textFramesUsed = new Map();
+  this.textFrameData = null;
+  this.textFrameList = null;
   // The triggers of the scenes (see b7800/triggers.js): the checks and the scenes, and whether a check is made.
   this.triggerUsed = false;
   this.triggerScan();
@@ -486,15 +501,19 @@ B7800.variableDims = function(userNames) {
   let cart = CART_RAM_START_7800 + (cartRam ? this.cartRamReserved : 0);
   // (Where each variable went, for the variable lists of the ROM space panel: see variableUsage below.)
   const users = new Set(userNames);
+  // (The project's lists by the name the program gives them, which the debug info lists a byte at a time under the project's name: see
+  // collectDebugVariables7800 in hooks/debug-symbols.js.)
+  const listNames = new Map([...this.lists.entries()].map(([listName, list]) => [list.name, listName]));
   const placed = {letter: [], varSlot: [], extraRam: [], cartRam: []};
   const place = (list, slot, name, bytes = 1) => {
     dims.push(`dim ${name} = ${slot}`);
-    placed[list].push({slot, name: bytes > 1 ? `${name} (${bytes} bytes)` : name, isUserVariable: users.has(name)});
+    placed[list].push({slot, name: bytes > 1 ? `${name} (${bytes} bytes)` : name, isUserVariable: users.has(name),
+      ...(listNames.has(name) ? {isList: true, listName: listNames.get(name)} : {})});
   };
   // (A byte or a run in the console's RAM from $2200 while it fits, else in the cartridge's when it has some; past both, counted on
   // in the console's, for the error below.)
   const placeRun = (name, bytes) => {
-    if (cartRam && extra + bytes - 1 > EXTRA_RAM_END && cart + bytes - 1 <= CART_RAM_END_7800) {
+    if (cartRam && extra + bytes - 1 > EXTRA_RAM_END && cart + bytes - 1 <= this.cartRamEnd) {
       place('cartRam', hex4(cart), name, bytes);
       cart += bytes;
       return;
@@ -516,7 +535,7 @@ B7800.variableDims = function(userNames) {
     letters: {used: placed.letter.length, available: LETTERS.length},
     varSlots: {used: placed.varSlot.length, available: VAR_SLOTS.length},
     extraRam: {used: extra - EXTRA_RAM_START, available: EXTRA_RAM_END + 1 - EXTRA_RAM_START},
-    cartRam: {used: cart - CART_RAM_START_7800, available: cartRam ? CART_RAM_END_7800 + 1 - CART_RAM_START_7800 : 0},
+    cartRam: {used: cart - CART_RAM_START_7800, available: cartRam ? this.cartRamEnd + 1 - CART_RAM_START_7800 : 0},
     superchip: {used: 0, available: 0},
     superchipRw: {used: 0, available: 0},
     dpcPlus: {used: 0, available: 0},
@@ -625,11 +644,14 @@ B7800.finish = function(code) {
   const pictures = this.pictureProgram(sprites ? sprites.blockUsed : undefined);
   const common = [this.commonGameLogic(), ...(sprites ? sprites.common : []), ...this.soundFrameLines(), ...this.speechFrameLines()].join('\n');
   // (The blocks of the graphics before the title's: whether the title's fit with them, see titleGraphics.)
-  this.otherGraphicBlocks = graphicBlocks([...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : []), ...(pictures ? pictures.graphics : [])]).length;
+  this.otherGraphicBlocks = graphicBlocks([...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : []), ...(pictures ? pictures.graphics : []),
+    ...(chars ? chars.laterLines : [])]).length;
   const title = this.titleProgram();
   const bands = this.bandsProgram();
   // (The bands' interrupts in the last bank when the title's pages are in separate banks: bank 1 is not there while one shows.)
   const lastBankCode = [...(title ? title.lastBankCode : []), ...(bands && title && title.interruptsInLastBank ? [bands.subroutines] : [])];
+  // (The character sets packed: written out first, each by a separate program, see hooks/7800-compiler.js.)
+  this.graphicPacks = chars && chars.packed ? chars.packed.packs : [];
   this.graphicFiles = {...(chars ? chars.files : {}), ...(sprites ? sprites.files : {}), ...(pictures ? pictures.files : {}), ...(title ? title.files : {})};
   const subroutines = [...this.subroutines.entries()].map(([name, lines]) => [`@${name}`, lines, 'return'].join('\n'));
   this.drawFrames.forEach((game) => subroutines.push([`@${game ? '_drawframe' : '_drawframetitle'}`, ...this.frameLines(game), 'return'].join('\n')));
@@ -666,7 +688,9 @@ B7800.finish = function(code) {
   const keypadSetup = [...this.keypadsUsed].sort().map((port) => `changecontrol ${port} keypad`);
   const controllers = this.controllerSetup();
   // (The characters first: they start a graphics block, see b7800/background.js.)
-  const graphics = [...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : []), ...(pictures ? pictures.graphics : []), ...(title ? title.graphics : [])];
+  // (The other character sets, each starting a graphics block, after the pictures: b7800/background.js characterGraphics.)
+  const graphics = [...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : []), ...(pictures ? pictures.graphics : []),
+    ...(chars ? chars.laterLines : []), ...(title ? title.graphics : [])];
   // A bankswitched size: the graphics go in the last bank, which is always there (MARIA reads them while any bank is in), and the
   // program fills bank 1, which is never switched out: the layout of 32k, its code at $8000 and its graphics from $C000. In bank 1 the
   // graphics took the whole bank (two blocks of 8K with 16-line zones) and left no room for the program. The blocks the last bank has no

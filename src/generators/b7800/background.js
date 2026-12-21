@@ -38,8 +38,8 @@ import {processBackgroundStorageDefaults} from '../../blocks/background';
 import {encodeIndexedPng} from '../../utils/png-indexed';
 import {FORMATS_7800, backgroundPaletteColor7800, backgroundScreenColor7800Of, clampValue, incgraphicColors, palettes7800Of,
   pngIndexOf} from '../../utils/sprite-7800';
-import {ensureTiles7800, mapRowsOf, scoreShown7800, screenTilesAcrossOf, tileBandPalette7800, tileClocksOf, tileFormatOf, tileWidthOf}
-from '../../utils/tiles-7800';
+import {backgroundTileSets7800, backgroundTiles7800, ensureTiles7800, mapRowsOf, scoreShown7800, screenTilesAcrossOf, tileBandPalette7800,
+  tileClocksOf, tileFormatOf, tileWidthOf} from '../../utils/tiles-7800';
 
 // (The PNG's colors only have to differ: incgraphic reads the index.)
 const PNG_PALETTE = Array.from({length: 16}, (_, i) => [(i * 53) & 255, (i * 97 + 40) & 255, (i * 151 + 80) & 255]);
@@ -69,10 +69,32 @@ export default (BlocklyArg, B) => {
     const copy = ensureTiles7800(structuredClone(stored), this.options, scoreShown7800(config));
     const format = tileFormatOf(copy, this.options.displayMode);
     const step = FORMATS_7800[format].paletteStep;
-    const tiles = copy.tiles7800;
-    const indexOfId = new Map(tiles.map((tile, i) => [tile.id, i]));
     // (A character's bytes: 2 with doublewide on, see hooks/rom-7800.js.)
     const bytes = this.options.charBytes;
+    // The tile sets the backgrounds use (utils/tiles-7800.js): each different choice of sets is a character set, a graphics block of
+    // its tiles (in the order of the sets), by its place; a background's tiles are the ones of its character set (its sets'). One tile set
+    // makes one character set of every tile, as before there were sets.
+    const setKeys = [];
+    const setOfBackground = new Map();
+    copy.backgrounds.forEach((background) => {
+      const key = backgroundTileSets7800(copy, background).join(',');
+      if (!setKeys.includes(key)) setKeys.push(key);
+      setOfBackground.set(background.id, setKeys.indexOf(key));
+    });
+    if (!setKeys.length) setKeys.push(backgroundTileSets7800(copy, null).join(','));
+    const charSets = setKeys.map((key) => {
+      const tiles = backgroundTiles7800(copy, {tileSets7800: key.split(',').map(Number)});
+      const indexOfId = new Map(tiles.map((tile, i) => [tile.id, i]));
+      return {
+        tiles,
+        // (A tile's character: its number times a character's bytes, the empty tile being 0.)
+        charOf: (id) => (indexOfId.has(id) ? bytes * (indexOfId.get(id) + 1) : 0),
+        palettes: tiles.map((tile) => tileBandPalette7800(tile, null, step)),
+        // (Each tile's palette in the zones of the top and of the bottom status band: its palette unless it sets one for the band.)
+        bandPalettes: {top: tiles.map((tile) => tileBandPalette7800(tile, 'top', step)), bottom: tiles.map((tile) => tileBandPalette7800(tile, 'bottom', step))},
+      };
+    });
+    const tiles = charSets[0].tiles;
     this.bgDataMade = {
       format,
       bytes,
@@ -80,12 +102,16 @@ export default (BlocklyArg, B) => {
       clocks: tileClocksOf(format, bytes),
       shift: Math.log2(tileClocksOf(format, bytes)),
       across: screenTilesAcrossOf(format, bytes),
+      // (The first character set's tiles; charSets all of them, setOf a background's by its id, tileCount the most tiles one has.)
       tiles,
-      // (A tile's character: its number times a character's bytes, the empty tile being 0.)
-      charOf: (id) => (indexOfId.has(id) ? bytes * (indexOfId.get(id) + 1) : 0),
-      palettes: tiles.map((tile) => tileBandPalette7800(tile, null, step)),
-      // (Each tile's palette in the zones of the top and of the bottom status band: its palette unless it sets one for the band.)
-      bandPalettes: {top: tiles.map((tile) => tileBandPalette7800(tile, 'top', step)), bottom: tiles.map((tile) => tileBandPalette7800(tile, 'bottom', step))},
+      charSets,
+      setOf: (id) => setOfBackground.get(id) || 0,
+      tileCount: Math.max(...charSets.map((set) => set.tiles.length)),
+      // (A tile's character in a background's character set.)
+      charOf: (id, backgroundId) => charSets[setOfBackground.get(backgroundId) || 0].charOf(id),
+      // (The palettes of the tiles of every character set, one after the other, as bandPalettes: what they use.)
+      palettes: charSets.flatMap((set) => set.palettes),
+      bandPalettes: {top: charSets.flatMap((set) => set.bandPalettes.top), bottom: charSets.flatMap((set) => set.bandPalettes.bottom)},
       backgrounds: copy.backgrounds,
       rows: mapRowsOf(this.options, scoreShown7800(config)),
     };
@@ -142,7 +168,7 @@ export default (BlocklyArg, B) => {
   forBlock['background_tile_set'] = function(block) {
     // (Tile n is the Playfield tab's Tile n: character 2n, n with Double-wide tiles off; numbers past the last tile are the empty tile.)
     const tile = value(block, 'TILE') || '0';
-    const count = B.backgroundData().tiles.length;
+    const count = B.backgroundData().tileCount;
     const charVar = v('_bgch');
     return [`${charVar} = ${tile}`, `if ${charVar} > ${count} then ${charVar} = 0`].join('\n') + '\n' + writeCell(block, B.backgroundData().bytes === 2 ? `${charVar} * 2` : charVar);
   };
@@ -155,8 +181,9 @@ export default (BlocklyArg, B) => {
   // On: the first solid tile; off: no tile; flip: the one it is not.
   forBlock['background_change_pixel'] = function(block) {
     const data = B.backgroundData();
+    // (With more than one character set, the first solid tile of the one in: _tilefsc, see backgroundProgram.)
     const first = Math.max(0, data.tiles.findIndex((tile) => tile.solid));
-    const solidChar = data.bytes * (first + 1);
+    const solidChar = data.charSets.length > 1 ? v('_tilefsc') : data.bytes * (first + 1);
     const op = block.getFieldValue('OPERATION');
     if (op === 'on') return writeCell(block, String(solidChar));
     if (op === 'off') return writeCell(block, '0');
@@ -284,7 +311,8 @@ export default (BlocklyArg, B) => {
   // The tiles as one graphic: the empty tile, then each tile.
   // The characters as one graphic: the empty tile, the tiles (when a block uses a background), the score's digits (when it is shown,
   // see b7800/score.js), the filled characters of the background rows (fillPixels), the text's scroll cursor (the arrow and the end
-  // icon), then the text's glyphs (when a block uses text, b7800/text.js); they have to be in the tiles' graphics block.
+  // icon), the pieces of the text box's frames, then the text's glyphs (when a block uses text, b7800/text.js); they have to be in the
+  // tiles' graphics block.
   // {name, files, lines, digitBase and glyphBase: the character of the first digit and glyph, fillChar: a filled character's by its
   // pixel, cursorChar: the arrow's}; null when there are no characters.
   B.characterGraphics = function() {
@@ -299,11 +327,15 @@ export default (BlocklyArg, B) => {
     const zone = this.options.zoneHeight;
     const bytes = data.bytes;
     const tileWidth = tileWidthOf(format, bytes);
-    const tiles = this.bg.used ? data.tiles : [];
-    const rows = Array.from({length: zone}, (_, y) => [
+    // (Each character set's tiles, all as many as the set with the most: the score's digits and the rest after them are at the same
+    // characters in every one, see charSetLines below.)
+    const tileCount = this.bg.used ? data.tileCount : 0;
+    const tileRows = (tiles) => Array.from({length: zone}, (_, y) => [
       ...Array(tileWidth).fill(0),
       ...tiles.flatMap((tile) => Array.from({length: tileWidth}, (__, x) => (tile.pixels[y] || [])[x] || 0)),
+      ...Array(tileWidth * (tileCount - tiles.length)).fill(0),
     ]);
+    const rows = Array.from({length: zone}, () => Array(tileWidth * (tileCount + 1)).fill(0));
     const digits = withScore ? this.scoreDigitPixels(tileWidth, zone) : [];
     digits.forEach((row, y) => rows[y].push(...row));
     // (The filled characters of the background rows, one for each pixel they are drawn in: see fillPixels.)
@@ -313,6 +345,9 @@ export default (BlocklyArg, B) => {
     // (The text's scroll cursor: the arrow, then the end icon.)
     const cursorChar = bytes * rows[0].length / tileWidth;
     if (this.textCursorDrawn && this.textCursorDrawn()) this.textCursorPixels(tileWidth, zone).forEach((row, y) => rows[y].push(...row));
+    // (The pieces of the text box's frames: b7800/text.js textFramePixels.)
+    const frameBase = bytes * rows[0].length / tileWidth;
+    if (this.textFramesUsed && this.textFramesUsed.size) this.textFramePixels(tileWidth, zone, frameBase).forEach((row, y) => rows[y].push(...row));
     const glyphBase = bytes * rows[0].length / tileWidth;
     const glyphs = this.textUsed ? this.textGlyphPixels(tileWidth, zone, glyphBase) : [];
     glyphs.forEach((row, y) => rows[y].push(...row));
@@ -320,18 +355,70 @@ export default (BlocklyArg, B) => {
     // (A graphics block line is 256 bytes: a character is 2, or 1.)
     if (width / tileWidth * bytes > 256) {
       throw new Error(`The tiles and the score's digits are ${width / tileWidth * bytes} bytes across, more than the 256 of a graphics block: ` +
-        'take tiles away (or the secondary score font, or letters from the messages shown)');
+        (data.charSets.length > 1 ? 'take tiles away from the tile sets a background uses together' : 'take tiles away') +
+        ' (or the secondary score font, or letters from the messages shown)');
     }
-    const pixels = rows.flatMap((row) => row.map((raw, x) => pngIndexOf(format, clampValue(format, raw), x)));
     const colors = incgraphicColors(format);
-    const name = this.nameDB_.getName('tiles7800', Blockly.Names.DEVELOPER_VARIABLE_TYPE).replace(/[^A-Za-z0-9]/g, '');
-    this.charGraphicsMade = {name, files: {[`gfx/${name}.png`]: encodeIndexedPng(width, zone, pixels, PNG_PALETTE.slice(0, colors.length))},
-      lines: [`incgraphic gfx/${name}.png ${format} ${colors.join(' ')}`], digitBase: bytes * (tiles.length + 1), glyphBase,
-      fillChar: (pixel) => fillBase + bytes * fills.indexOf(pixel), cursorChar};
+    // (A character set's graphic: its tiles, then what follows them in every set.)
+    const sets = this.bg.used ? data.charSets : [data.charSets[0]];
+    const tail = rows.map((row) => row.slice(tileWidth * (tileCount + 1)));
+    const files = {};
+    const names = sets.map((set, k) => {
+      const name = this.nameDB_.getName(k ? `tiles7800s${k}` : 'tiles7800', Blockly.Names.DEVELOPER_VARIABLE_TYPE).replace(/[^A-Za-z0-9]/g, '');
+      const setRows = tileRows(this.bg.used ? set.tiles : []).map((row, y) => [...row, ...tail[y]]);
+      const pixels = setRows.flatMap((row) => row.map((raw, x) => pngIndexOf(format, clampValue(format, raw), x)));
+      files[`gfx/${name}.png`] = encodeIndexedPng(width, zone, pixels, PNG_PALETTE.slice(0, colors.length));
+      return name;
+    });
+    const incgraphic = (name) => `incgraphic gfx/${name}.png ${format} ${colors.join(' ')}`;
+    // Packed (the Options tab's Pack tile sets, with RAM on the cartridge): each character set kept packed in ROM (7800basic's
+    // inccompress, LZSA1) and unpacked into the cartridge's RAM, at its top, when a background of it is chosen (see packedCharSets).
+    const packing = this.charPacking(width / tileWidth * bytes);
+    // (Not packed, each character set starts a graphics block: the first set's the first block, the others each after the rest.)
+    const lines = packing ? [] : [incgraphic(names[0])];
+    const laterLines = packing ? [] : names.slice(1).flatMap((name) => ['newblock', incgraphic(name)]);
+    this.charGraphicsMade = {name: names[0], names, files, lines, laterLines, digitBase: bytes * (tileCount + 1), glyphBase,
+      fillChar: (pixel) => fillBase + bytes * fills.indexOf(pixel), cursorChar,
+      packed: packing ? {address: packing.address, packs: names.map((name) => ({name, bin: `${name}z.bin`, asm: `${name}.asm`,
+        source: packing.dumpSource(incgraphic(name))}))} : null};
     return this.charGraphicsMade;
   };
 
-  // The palette colors of the backgrounds (b7800/background.js _bgselect puts them in; each keeps all 24, see palettes7800ToFill): [p, c]
+  // Whether the character sets are packed (asked 2026-12-20: "implement lzh compression for 7800 graphics", "compression should be
+  // checkbox options under ROM options"): the Options tab's Pack tile sets, a ROM size with RAM on the cartridge, and room at the top of
+  // that RAM for a graphics block (a line of 256 bytes for each line of a zone: $7000 with 16-line zones, $7800 with 8) above the map
+  // kept in RAM. {address, dumpSource: the program that writes a graphic's block out (set dumpgraphics), for hooks/7800-compiler.js};
+  // null when not packed (with a warning when asked for and it cannot be). widthBytes: the characters' bytes across.
+  B.charPacking = function(widthBytes) {
+    if (this.charPackingMade !== undefined) return this.charPackingMade;
+    const made = (() => {
+      if (!this.bg.used || !this.config || this.config.packTiles7800 !== true) return null;
+      if (!hasCartRam7800(this.options.romSize)) {
+        this.warnings.push('Pack tile sets is on, but the ROM size has no RAM on the cartridge to unpack them into: they are kept unpacked.');
+        return null;
+      }
+      const blockBytes = this.options.zoneHeight * 256;
+      const address = 0x8000 - blockBytes;
+      const data = this.backgroundData();
+      const mapBytes = this.bg.ram ? Math.max(1, ...data.backgrounds.map((background) => background.map7800.width * background.map7800.height)) : 0;
+      if (0x4000 + mapBytes > address) {
+        this.warnings.push(`Pack tile sets is on, but the map kept in the cartridge's RAM (${mapBytes} bytes) leaves no room for the ` +
+          `tiles (${blockBytes} bytes at its top): they are kept unpacked.`);
+        return null;
+      }
+      this.cartRamEnd = address - 1;
+      const hex = '$' + address.toString(16).toUpperCase();
+      const dumpSource = (incgraphic) => [`set romsize ${this.options.romSize}`, `set zoneheight ${this.options.zoneHeight}`,
+        `set screenheight ${this.options.screenHeight}`, ...(this.options.charBytes === 2 ? ['set doublewide on'] : []),
+        `displaymode ${this.options.displayMode}`, `set dumpgraphics ${hex}`, incgraphic, 'main', 'drawscreen', 'goto main']
+          .map((line) => (line === 'main' ? line : ` ${line}`)).join('\n') + '\n';
+      return {address, hex, widthBytes, dumpSource};
+    })();
+    this.charPackingMade = made;
+    return made;
+  };
+
+  // The palette colors of the backgrounds (b7800/background.js _bgselect puts them in; each keeps those its card sets, see palettes7800FollowingProject): [p, c]
   // (c from 0) of each color one has apart from the project's,
   // and where the game keeps the color that is in (the color registers cannot be read): _palcol's byte with the color blocks, else a
   // byte for it (_bgpc), which the title screen's and the bands' restores read (b7800/titlescreen.js titleGameColorWrites).
@@ -439,6 +526,25 @@ export default (BlocklyArg, B) => {
     const paletteStores = paletteColors.flatMap(([p, c]) => [`lda _bgp${p}${c + 1},x`, `sta P${p}C${c + 1}`, `sta ${this.bgPaletteRam(p, c)}`]);
     const projectPalettes = palettes7800Of(this.config);
     const setup = this.colorFxUsed ? [] : paletteColors.map(([p, c]) => `${this.bgPaletteRam(p, c)} = ${hexByte(projectPalettes[p][c])}`);
+    // The character sets (the tile sets the backgrounds use, see backgroundData): with more than one, the tables by tile of each in ROM
+    // (name and the set's place) and the one of the set in copied into RAM (name, which the program reads), see _bgchars; packed, see
+    // charPacking.
+    const multiSet = data.charSets.length > 1;
+    const packed = graphics.packed;
+    const charSet = multiSet || packed ? v('_bgcs') : null;
+    const padded = (list) => [...list, ...Array(data.tileCount - list.length).fill(0)];
+    const palTable = (palettes) => [0, 0, ...padded(palettes).flatMap((palette) => [palette << 5, 0])];
+    const solidTable = (tiles) => [0, ...padded(tiles.map((tile) => (tile.solid ? 1 : 0)))];
+    const firstSolidChar = (tiles) => data.bytes * (Math.max(0, tiles.findIndex((tile) => tile.solid)) + 1);
+    const setTables = !multiSet ? [] : [
+      ...(onePalette ? [] : [{name: '_tilepalc', of: (set) => palTable(set.palettes)}]),
+      ...bandTables.map((band) => ({name: `_tilepal${band[0]}`, of: (set) => palTable(set.bandPalettes[band])})),
+      {name: '_tilesolid', of: (set) => solidTable(set.tiles)},
+      {name: '_tilefsc', of: (set) => [firstSolidChar(set.tiles)]},
+    ].map((table) => ({...table, length: table.of(data.charSets[0]).length}));
+    setTables.forEach(({name, length}) => {
+      if (this.devVar(name, length) !== name) throw new Error(`The table ${name} has another name`);
+    });
     // Choosing a background (_bgnew its id): its size and cells (copied into RAM when the blocks change tiles), the view at the top
     // left, its screen color, its palette colors and its status bands (b7800/bands.js). An id that is no background's shows none.
     subroutines.push('@_bgselect', ...asm([
@@ -450,7 +556,21 @@ export default (BlocklyArg, B) => {
         `lda #>${ram}`, 'sta temp9', `sta ${bh}`, `ldx ${h}`, '@_bgcopyrow', 'ldy #0', '@_bgcopycell', 'lda (temp6),y', 'sta (temp8),y',
         'iny', `cpy ${w}`, 'bne _bgcopycell', ...addTo('temp6', 'temp7', w, '_bgcopy1'), ...addTo('temp8', 'temp9', w, '_bgcopy2'), 'dex',
         'bne _bgcopyrow', '@_bgselectdone'] : []),
-    ]), ...this.bandSelectLines(), 'return');
+    ]), ...(multiSet ? asm([`ldx ${cur}`, 'lda _bgcset,x', 'cmp #255', 'beq _bgcsetsame', `cmp ${charSet}`, 'beq _bgcsetsame',
+      'jsr _bgchars', '@_bgcsetsame']) : []), ...this.bandSelectLines(), 'return');
+    // The character set (A, its place) put in (asked 2026-12-20: a background's tile sets; packed, unpacked into the cartridge's RAM, see
+    // charPacking): CHARBASE pointed at it (packed, the place they are unpacked to, always the same, see the setup), and with more than
+    // one character set its tables (the tiles' palettes by character and whether each tile is solid, which differ from set to set) copied
+    // where the program reads them. _bgcs the set in (255: none yet). Takes temp1 to temp9 (lzsa1_unpack's).
+    if (multiSet || packed) {
+      subroutines.push(...asm(['@_bgchars', `sta ${charSet}`, 'tax',
+        ...(packed ? ['lda _bgzlo,x', 'sta LZSA_SRC_LO', 'lda _bgzhi,x', 'sta LZSA_SRC_HI', `lda #<${packed.address}`, 'sta LZSA_DST_LO',
+          `lda #>${packed.address}`, 'sta LZSA_DST_HI', 'jsr lzsa1_unpack', `ldx ${charSet}`] : ['lda _bgchr,x', 'sta sCHARBASE', 'sta CHARBASE']),
+        ...setTables.flatMap(({name, length}) => [`lda ${name}lo,x`, 'sta temp1', `lda ${name}hi,x`, 'sta temp2', `ldy #${length - 1}`,
+          `@${name}cp`, 'lda (temp1),y', `sta ${name},y`, 'dey', 'cpy #255', `bne ${name}cp`]),
+        'rts']));
+      setup.push(`${charSet} = 255`, ...asm(['lda #0', 'jsr _bgchars']));
+    }
     // The cell at _bgcc, _bgcr (see cellLines).
     if (this.bg.cell) {
       subroutines.push(...asm([
@@ -703,7 +823,7 @@ export default (BlocklyArg, B) => {
       hi.push(background ? `>${label}` : 0);
       wid.push(background ? background.map7800.width : 0);
       hgt.push(background ? background.map7800.height : 0);
-      if (background) maps.push(`@${label}`, ...background.map7800.cells.map((row) => `.byte ${row.map((cell) => data.charOf(cell)).join(',')}`));
+      if (background) maps.push(`@${label}`, ...background.map7800.cells.map((row) => `.byte ${row.map((cell) => data.charOf(cell, id)).join(',')}`));
       // (Its ROM bytes: a byte a cell, and its place, width and height in the tables by id.)
       if (background) this.addRomBytes('backgrounds', id, background.map7800.cells.reduce((total, row) => total + row.length, 0) + 4);
     }
@@ -723,20 +843,30 @@ export default (BlocklyArg, B) => {
         const color = byId.has(id) ? backgroundPaletteColor7800(byId.get(id), p, c) : null;
         return hexByte(color === null ? projectPalettes[p][c] : color);
       }))),
-      // (By character, a tile's at 2 times its number: the run loop of _bgframefull reads it so.)
-      ...(onePalette ? [] : byteRows('_tilepalc', [0, 0, ...data.palettes.flatMap((palette) => [palette << 5, 0])])),
+      // (By character, a tile's at 2 times its number: the run loop of _bgframefull reads it so. With more than one character set, in
+      // RAM, see setTables.)
+      ...(onePalette || multiSet ? [] : byteRows('_tilepalc', palTable(data.charSets[0].palettes))),
       // (A band's: its palettes by character, and by configuration the zones it starts the rows that read them at: the top band's rows
       // are those under its zone count, the bottom band's those from the screen's zones less its zone count, 255 with no bottom band.)
       ...bandTables.flatMap((band) => [
-        ...byteRows(`_tilepal${band[0]}`, [0, 0, ...data.bandPalettes[band].flatMap((palette) => [palette << 5, 0])]),
+        ...(multiSet ? [] : byteRows(`_tilepal${band[0]}`, palTable(data.charSets[0].bandPalettes[band]))),
         ...byteRows(`_bandz${band[0]}`, bandConfigs.configs.map((config) => (band === 'top' ? config.top : config.bottom ? zoneCount - config.bottom : 255))),
       ]),
-      ...byteRows('_tilesolid', [0, ...data.tiles.map((tile) => (tile.solid ? 1 : 0))]),
+      ...(multiSet ? [] : byteRows('_tilesolid', solidTable(data.charSets[0].tiles))),
+      // (Each character set's tables, and by set where they are; by background id its set, 255 for none.)
+      ...setTables.flatMap(({name, of}) => [...data.charSets.flatMap((set, k) => byteRows(`${name}${k}`, of(set))),
+        ...byteRows(`${name}lo`, data.charSets.map((_, k) => `<${name}${k}`)), ...byteRows(`${name}hi`, data.charSets.map((_, k) => `>${name}${k}`))]),
+      ...(multiSet ? byteRows('_bgcset', Array.from({length: maxId + 1}, (_, id) => (byId.has(id) ? data.setOf(id) : 255))) : []),
+      ...(multiSet && !packed ? byteRows('_bgchr', graphics.names.map((name) => `>${name}`)) : []),
+      ...(packed ? [...byteRows('_bgzlo', packed.packs.map(({bin}) => `<${bin.replace(/\.bin$/, '')}`)),
+        ...byteRows('_bgzhi', packed.packs.map(({bin}) => `>${bin.replace(/\.bin$/, '')}`))] : []),
       ...maps,
       ...drawn.tables,
       // (The tiles start a graphics block: a tile's character is its place in it.)
-      `if <${graphics.name} != 0`, 'echo "The tiles do not start a graphics block"', 'err', 'endif',
-    ]).join('\n');
+      ...graphics.names.flatMap((name) => [`if <${name} != 0`, 'echo "The tiles do not start a graphics block"', 'err', 'endif']),
+      // (Packed: where the character sets' labels are, from their graphics blocks written out, see hooks/7800-compiler.js.)
+      ...(packed ? packed.packs.map(({asm: file}) => ` include ${file}`) : []),
+    ]).join('\n') + (packed ? '\n' + packed.packs.map(({bin}) => `inccompress ${bin}`).join('\n') : '');
     return {subroutines: subroutines.join('\n'), asmTables, dims, setup};
   };
 };

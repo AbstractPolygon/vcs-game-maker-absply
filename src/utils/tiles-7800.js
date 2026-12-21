@@ -160,3 +160,43 @@ export const ensureTiles7800 = (data, options, scoreShown) => {
 
 // Whether the score line is shown (the Options tab's Show score, on unless turned off): it takes the screen's last zone.
 export const scoreShown7800 = (config) => ((config && config.showScore) ?? true) !== false;
+
+// Tile sets (asked 2026-12-20: "add ability to have multiple tile sets - tile sets used by a scene can be unpacked into ram when
+// available", "a scene playfield/background can use multiple tile sets"): data.tileSets7800 [{id, name}] (missing: one set, id 1), a
+// tile's set its set7800 (missing or not a set's id: the first set), and a background's sets its card's tileSets7800 (ids) together with
+// the sets of the tiles on its map, in the order of the sets (none chosen and no tiles: the first set). The build puts the tiles of a
+// background's sets in one graphics block (generators/b7800/background.js), so a tile's number in the blocks is its place among them.
+export const defaultTileSetName7800 = (id) => `Tile set ${id}`;
+export const tileSets7800Of = (data) => {
+  const stored = data && Array.isArray(data.tileSets7800) ? data.tileSets7800.filter((set) => set && set.id > 0) : [];
+  return stored.length ? stored : [{id: 1, name: defaultTileSetName7800(1)}];
+};
+export const tileSetOf7800 = (data, tile, sets = tileSets7800Of(data)) =>
+  (tile && sets.some((set) => set.id === tile.set7800) ? tile.set7800 : sets[0].id);
+export const tilesOfSet7800 = (data, setId) => {
+  const sets = tileSets7800Of(data);
+  return ((data && data.tiles7800) || []).filter((tile) => tileSetOf7800(data, tile, sets) === setId);
+};
+// The sets a background uses: those its card chooses and those of the tiles on its map (always), in the order of the sets.
+export const backgroundTileSets7800 = (data, background) => {
+  const sets = tileSets7800Of(data);
+  const chosen = new Set(background && Array.isArray(background.tileSets7800) ? background.tileSets7800 : []);
+  const setOfTile = new Map(((data && data.tiles7800) || []).map((tile) => [tile.id, tileSetOf7800(data, tile, sets)]));
+  const cells = (background && background.map7800 && background.map7800.cells) || [];
+  const onMap = new Set(cells.flatMap((row) => row.filter((id) => id && setOfTile.has(id)).map((id) => setOfTile.get(id))));
+  const used = sets.filter((set) => chosen.has(set.id) || onMap.has(set.id)).map((set) => set.id);
+  return used.length ? used : [sets[0].id];
+};
+// The sets used by tiles on a background's map (they cannot be taken off its card).
+export const backgroundMapTileSets7800 = (data, background) => {
+  const sets = tileSets7800Of(data);
+  const setOfTile = new Map(((data && data.tiles7800) || []).map((tile) => [tile.id, tileSetOf7800(data, tile, sets)]));
+  const cells = (background && background.map7800 && background.map7800.cells) || [];
+  return [...new Set(cells.flatMap((row) => row.filter((id) => id && setOfTile.has(id)).map((id) => setOfTile.get(id))))];
+};
+// The tiles of a background's sets, in the order of the sets.
+export const backgroundTiles7800 = (data, background) => {
+  const sets = tileSets7800Of(data);
+  const used = backgroundTileSets7800(data, background);
+  return used.flatMap((id) => ((data && data.tiles7800) || []).filter((tile) => tileSetOf7800(data, tile, sets) === id));
+};

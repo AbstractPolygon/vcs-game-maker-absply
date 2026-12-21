@@ -153,6 +153,8 @@
       let gopher2600AdaptiveFrameSkip = true;
       // The variables the debug info shows (see setDebugWatch below), kept for a replacement worker.
       let debugWatch = [];
+      // A 7800 program's waits for the screen, [[from, to]] (see setDebugIdle7800 below), kept for a replacement worker.
+      let debugIdle7800 = [];
 
       // Two emulators can sit behind window.gopher2600: 6502.ts (public/js/stellerator-worker.js,
       // the default: much faster, with screen effects) and gopher2600
@@ -441,6 +443,7 @@
         gopher2600Worker.postMessage({type: 'setting', name: 'cpuAccuracy', value: emulatorSettings.cpuAccuracy});
         gopher2600Worker.postMessage({type: 'setting', name: 'debugOverlay', value: !!emulatorSettings.debugOverlay});
         gopher2600Worker.postMessage({type: 'setting', name: 'debugWatch', value: debugWatch});
+        gopher2600Worker.postMessage({type: 'setting', name: 'debugIdle7800', value: debugIdle7800});
         gopher2600Worker.postMessage({type: 'setting', name: 'palette7800', value: emulatorSettings.palette7800});
         // A fatal trap shows up as an error event on the worker (rate-limited
         // below: a ROM that crashes the emulator every frame would otherwise
@@ -533,6 +536,12 @@
       window.gopher2600.setDebugWatch = (watch) => {
         debugWatch = Array.isArray(watch) ? watch : [];
         gopher2600Worker.postMessage({type: 'setting', name: 'debugWatch', value: debugWatch});
+      };
+      // The addresses of a 7800 program's waits for the screen, [[from, to]] (the app takes them from the last build's symbols): the
+      // 7800 worker's debug info counts the time spent there as free time. The 2600 workers leave the setting alone.
+      window.gopher2600.setDebugIdle7800 = (ranges) => {
+        debugIdle7800 = Array.isArray(ranges) ? ranges : [];
+        gopher2600Worker.postMessage({type: 'setting', name: 'debugIdle7800', value: debugIdle7800});
       };
       // Entering or leaving full screen changes the size the picture is drawn at.
       document.addEventListener('fullscreenchange', () => {

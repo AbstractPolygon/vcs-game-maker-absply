@@ -81,7 +81,42 @@
             @change="handleSetFormat"
             @click.native.stop
           />
-          <v-btn small text class="plain-btn" :disabled="tiles.length >= maxTiles" title="Add a tile" @click.stop="handleAddTile">
+          <!-- The tile set whose tiles the cards below show (asked 2026-12-20: "add ability to have multiple tile sets", a dropdown in
+               the tile toolbar): pick one, add one, rename the one shown; the button beside it deletes it with its tiles (the maps lose
+               them). A background uses the sets its card picks and those of the tiles painted on it (utils/tiles-7800.js). -->
+          <v-text-field
+            v-if="renamingTileSet"
+            v-model="tileSetName"
+            class="tiles-7800-set"
+            label="Tile set name"
+            dense
+            hide-details
+            autofocus
+            @click.native.stop
+            @blur="finishRenameTileSet"
+            @keyup.enter="finishRenameTileSet"
+          />
+          <v-select
+            v-else
+            :key="tileSetSelectKey"
+            class="tiles-7800-set"
+            :value="currentTileSetId"
+            :items="tileSetItems"
+            label="Tile set"
+            title="The tile set shown: a background uses the tile sets its card picks and those of the tiles painted on it"
+            dense
+            hide-details
+            @change="handleTileSetMenu"
+            @click.native.stop
+          />
+          <confirm-delete-menu
+            v-if="tileSets.length > 1"
+            :title="() => tileSetDeleteQuestion"
+            :activator-title="() => 'Delete this tile set and its tiles (the backgrounds lose them)'"
+            icon-btn-class="player-icon-btn-size"
+            @confirm="handleDeleteTileSet"
+          />
+          <v-btn small text class="plain-btn" :disabled="tiles.length >= maxTiles" title="Add a tile to this tile set" @click.stop="handleAddTile">
             <v-icon left small>mdi-plus</v-icon>Add tile
           </v-btn>
         </div>
@@ -149,10 +184,10 @@
                     v-bind="tileDragAttrs(index)"
                     v-on="tileDragHandleListeners(index)"
                   />
-                  <div class="tile-id-badge" title="The number of this tile">ID:{{ index + 1 }}</div>
+                  <div class="tile-id-badge" :title="tileSets.length > 1 ? 'The number of this tile in its tile set (the blocks number a background\'s tiles through its tile sets, in their order)' : 'The number of this tile'">ID:{{ index + 1 }}</div>
                   <div class="tile-corner-toolbar">
                     <confirm-delete-menu
-                      v-if="tiles.length > 1"
+                      v-if="allTiles.length > 1"
                       :title="() => tileDeleteQuestion(tile)"
                       :selected="tile.id === selectedTileId && selectedTileIds.includes(tile.id)"
                       :activator-title="() => tileDeleteQuestion(tile).replace('?', ' (the backgrounds lose it too)')"
@@ -276,6 +311,17 @@
           >
             <v-icon>mdi-broom</v-icon>
           </v-btn>
+          <!-- (Shown while the background sets palette colors: all of them back to the project's, one Undo step; asked 2026-12-20.) -->
+          <v-btn
+            v-if="paletteColorsSet(background)"
+            icon
+            small
+            :title="`Use the project's palette colors: background ${background.id} sets ${paletteColorsSet(background)} (the dots on the palette cards with it selected); this clears them`"
+            class="player-icon-btn-size"
+            @click.stop="handleUseProjectColors(background)"
+          >
+            <v-icon>mdi-palette-outline</v-icon>
+          </v-btn>
           <!-- Import of a Tiled map (utils/tmx-7800.js): into this background, or a new one after it (as the Sprites tab's frame import). -->
           <v-menu
             top
@@ -381,6 +427,21 @@
             @click.native.stop="selectBandCard(background)"
           />
         </div>
+        <!-- The tile sets this background uses (with more than one set): those of the tiles on its map cannot be taken off. -->
+        <div v-if="!isMapCollapsed(background) && tileSets.length > 1" class="background-name-row map-7800-bands">
+          <v-select
+            class="background-name-field map-7800-tile-sets"
+            :value="backgroundSetIds(background)"
+            :items="backgroundSetItems(background)"
+            label="Tile sets"
+            title="The tile sets this background uses, put in one graphics block by the build; the sets of the tiles painted on it stay"
+            multiple
+            dense
+            hide-details
+            @change="(ids) => handleSetBackgroundSets(background, ids)"
+            @click.native.stop
+          />
+        </div>
         <div v-if="!isMapCollapsed(background)" class="map-7800-canvas">
           <tile-map-canvas
             :map="background.map7800"
@@ -415,7 +476,8 @@ import PixelEditor from './PixelEditor.vue';
 import Palettes7800 from './Palettes7800.vue';
 import PixelGridToggle from './PixelGridToggle.vue';
 import TileMapCanvas from './TileMapCanvas.vue';
-import {useBackgroundCardColumnsStorage, useBackgroundsStorage, useConfigurationStorage, useErrorStorage, useWorkspaceStorage} from '../hooks/project';
+import {useBackgroundCardColumnsStorage, useBackgroundsStorage, useConfigurationStorage, useErrorStorage, usePixelGridOverlayStorage,
+  useWorkspaceStorage} from '../hooks/project';
 import {beginCardDelete, recordCardDelete} from '../hooks/delete-history';
 import {openFileDialogMultiple} from '../utils/file';
 import {importTmx7800} from '../utils/tmx-7800';
@@ -435,11 +497,12 @@ import {buildBackgroundPreviewRom, useBuildInProgress} from '../hooks/rom';
 import {processBackgroundStorageDefaults} from '../blocks/background';
 import {recordFieldsChange} from '../utils/row-color-history';
 import {CLOCK_ASPECT} from '../utils/pixel-aspect';
-import {FORMATS_7800, FORMAT_DESCRIPTIONS_7800, backgroundPalettes7800Of, cellColors7800Of, clampValue, formatsOfScreen, indexColors7800Of,
+import {DEFAULT_PALETTES_7800, FORMATS_7800, FORMAT_DESCRIPTIONS_7800, backgroundPaletteColor7800, backgroundPalettes7800Of, cellColors7800Of, clampValue, formatsOfScreen, indexColors7800Of,
   palettes7800Of, palettesShownOf, palettesUsableOf, shownColor, shownCss, shownScreenColor7800Of, color7800ToCss} from '../utils/sprite-7800';
 import {MAX_MAP_HEIGHT_7800, MAX_MAP_WIDTH_7800, MAX_TILES_7800, emptyMap, ensureTiles7800, fitTilePixels,
   mapRowsOf, newMapSize7800, resizeMap, scoreShown7800, screenTileRows, screenTilesAcrossOf, solidBlockTile, tileClocksOf, tileFormatOf, tileWidthOf,
-  TILE_BAND_PALETTE_FIELDS_7800, tileBandPalette7800} from '../utils/tiles-7800';
+  TILE_BAND_PALETTE_FIELDS_7800, backgroundMapTileSets7800, backgroundTileSets7800, defaultTileSetName7800, tileBandPalette7800,
+  tileSetOf7800, tileSets7800Of} from '../utils/tiles-7800';
 
 // The Tiles section's zoom steps (the 2600 tab's): below 100% the tiles are a sheet.
 const TILE_ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
@@ -478,7 +541,14 @@ export default defineComponent({
     ensure();
     watch(() => [options.value.zoneHeight, options.value.screenHeight, options.value.displayMode, options.value.charBytes, scoreShown.value], ensure);
 
-    const tiles = computed(() => (data.value && data.value.tiles7800) || []);
+    // Every tile, and the tiles of the tile set shown (the cards: see the tile set dropdown).
+    const allTiles = computed(() => (data.value && data.value.tiles7800) || []);
+    const tileSets = computed(() => tileSets7800Of(data.value));
+    const currentTileSetId = ref(tileSets.value[0].id);
+    watch(tileSets, (sets) => {
+      if (!sets.some((set) => set.id === currentTileSetId.value)) currentTileSetId.value = sets[0].id;
+    });
+    const tiles = computed(() => allTiles.value.filter((tile) => tileSetOf7800(data.value, tile, tileSets.value) === currentTileSetId.value));
     const backgrounds = computed(() => (data.value && data.value.backgrounds) || []);
     const format = computed(() => tileFormatOf(data.value, options.value.displayMode));
     const formatItems = computed(() => formatsOfScreen(options.value.displayMode)
@@ -512,7 +582,9 @@ export default defineComponent({
       const canvas = Math.max(8, Math.round(8 * tileClocksOf(format.value, bytes.value) * CLOCK_ASPECT * tileZoom.value));
       return {'width': `${tilesSheet.value ? canvas : Math.max(132, canvas + 34)}px`, '--tile-canvas-width': `${canvas}px`};
     });
-    const showPixelGrid = ref(true);
+    // (The grid's on or off kept as the other tabs keep it, asked 2026-12-20: "when i leave playfield and return, image grid is back on even if
+    // I left it off".)
+    const showPixelGrid = usePixelGridOverlayStorage();
     const {isCollapsed: isTilesCollapsed, toggleCollapsed: toggleTilesCollapsed} = useCollapsedIds('background-7800-tiles');
     // The Tiles section opened or closed by its header (event: the click) without a jump of the tab (hooks/collapse.js).
     const toggleTilesInPlace = (event) => toggleKeepingInPlace(event.currentTarget.closest('.tiles-section'), () => toggleTilesCollapsed({id: 'tiles'}));
@@ -539,7 +611,7 @@ export default defineComponent({
     // (band: 'top' or 'bottom' for a status band's rows, the palette a tile has there.)
     const picturesIn = (palettesShown, band = null) => {
       const pictures = {};
-      tiles.value.forEach((tile) => {
+      allTiles.value.forEach((tile) => {
         const palette = tileBandPalette7800(tile, band, step.value);
         pictures[tile.id] = (tile.pixels || []).map((row) => row.map((_, x) => {
           const shown = shownColor(format.value, palette, row, x);
@@ -610,6 +682,9 @@ export default defineComponent({
     const mapBrush = ref(null);
     const handleSelectTile = (id, event) => {
       mapBrush.value = null;
+      // (A tile picked on a map from another tile set shows that set.)
+      const picked = id ? allTiles.value.find((tile) => tile.id === id) : null;
+      if (picked) currentTileSetId.value = tileSetOf7800(data.value, picked, tileSets.value);
       selectTile(id, event);
       if (selectedTileId.value !== null) paintTileId.value = selectedTileId.value;
       activateSelectedTile();
@@ -637,7 +712,7 @@ export default defineComponent({
     // The tiles a delete takes: the selected ones when this is one of them (never the Empty tile, and never every tile).
     const tilesToDelete = (tile) => {
       const doomed = tileIdsToDelete(tile.id).filter((id) => id !== 0);
-      return doomed.length >= tiles.value.length ? doomed.filter((id) => id !== tiles.value[0].id) : doomed;
+      return doomed.length >= allTiles.value.length ? doomed.filter((id) => id !== allTiles.value[0].id) : doomed;
     };
     const tileDeleteQuestion = (tile) => {
       const count = tilesToDelete(tile).length;
@@ -645,9 +720,12 @@ export default defineComponent({
     };
     const {dragAttrs: tileDragAttrs, dragCardClass: tileDragCardClass, dragHandleListeners: tileDragHandleListeners,
       dragTargetListeners: tileDragTargetListeners} = useDragReorder(
-        () => data.value.tiles7800,
+        () => tiles.value,
         (items) => {
-          data.value.tiles7800 = items;
+          // (The tile set's tiles in their new order, in the places its tiles had among all of them.)
+          const shown = new Set(tiles.value.map((tile) => tile.id));
+          const next = items.slice();
+          data.value.tiles7800 = data.value.tiles7800.map((tile) => (shown.has(tile.id) ? next.shift() : tile));
           save();
         },
         () => tiles.value.map((tile, index) => (selectedTileIds.value.includes(tile.id) ? index : -1)).filter((index) => index >= 0),
@@ -706,6 +784,74 @@ export default defineComponent({
       save();
     };
     const allMaps = () => backgrounds.value.map((background) => ({owner: background, fields: ['map7800']}));
+
+    // The tile sets (see the top of the Tiles section): the dropdown's sets, then Add and Rename (it shows the set picked again after).
+    const tileSetSelectKey = ref(0);
+    const renamingTileSet = ref(false);
+    const tileSetName = ref('');
+    const currentTileSet = computed(() => tileSets.value.find((set) => set.id === currentTileSetId.value) || tileSets.value[0]);
+    const tileSetItems = computed(() => [...tileSets.value.map((set) => ({value: set.id, text: set.name || defaultTileSetName7800(set.id)})),
+      {divider: true}, {value: 'add', text: 'Add a tile set'}, {value: 'rename', text: 'Rename this tile set'}]);
+    const putTileSets = (sets) => change([{owner: data.value, fields: ['tileSets7800']}], () => Vue.set(data.value, 'tileSets7800', sets));
+    const handleTileSetMenu = (value) => {
+      tileSetSelectKey.value += 1;
+      if (value === 'add') {
+        const sets = tileSets.value.map((set) => ({...set}));
+        const id = Math.max(...sets.map((set) => set.id)) + 1;
+        putTileSets([...sets, {id, name: defaultTileSetName7800(id)}]);
+        currentTileSetId.value = id;
+        return;
+      }
+      if (value === 'rename') {
+        tileSetName.value = currentTileSet.value.name || '';
+        renamingTileSet.value = true;
+        return;
+      }
+      currentTileSetId.value = value;
+    };
+    const finishRenameTileSet = () => {
+      if (!renamingTileSet.value) return;
+      renamingTileSet.value = false;
+      const name = tileSetName.value.trim() || defaultTileSetName7800(currentTileSet.value.id);
+      if (name === currentTileSet.value.name) return;
+      putTileSets(tileSets.value.map((set) => (set.id === currentTileSet.value.id ? {...set, name} : {...set})));
+    };
+    const tileSetDeleteQuestion = computed(() => `Delete ${currentTileSet.value.name} and its ${tiles.value.length} tile${tiles.value.length === 1 ? '' : 's'}?`);
+    // Deletes the tile set shown with its tiles: the maps show nothing where they were, the cards forget the set.
+    const handleDeleteTileSet = () => {
+      if (tileSets.value.length < 2) return;
+      const setId = currentTileSet.value.id;
+      const doomed = tiles.value.map((tile) => tile.id);
+      change([{owner: data.value, fields: ['tileSets7800', 'tiles7800']}, ...allMaps(),
+        ...backgrounds.value.map((background) => ({owner: background, fields: ['tileSets7800']}))], () => {
+        // (The tiles without a set are the first set's: given it, for when the first set is the one deleted.)
+        const firstId = tileSets.value[0].id;
+        data.value.tiles7800.forEach((tile) => {
+          if (tileSetOf7800(data.value, tile, tileSets.value) === firstId) Vue.set(tile, 'set7800', firstId);
+        });
+        data.value.tiles7800 = data.value.tiles7800.filter((tile) => !doomed.includes(tile.id));
+        Vue.set(data.value, 'tileSets7800', tileSets.value.filter((set) => set.id !== setId).map((set) => ({...set})));
+        backgrounds.value.forEach((background) => {
+          background.map7800.cells = background.map7800.cells.map((row) => row.map((id) => (doomed.includes(id) ? 0 : id)));
+          if (Array.isArray(background.tileSets7800)) Vue.set(background, 'tileSets7800', background.tileSets7800.filter((id) => id !== setId));
+        });
+      });
+      if (doomed.includes(paintTileId.value)) paintTileId.value = 0;
+      if (mapBrush.value && mapBrush.value.cells.some((row) => row.some((id) => doomed.includes(id)))) mapBrush.value = null;
+      if (doomed.includes(activeTileId.value)) {
+        activeTileId.value = null;
+        activeEditor.value = null;
+      }
+      deselectTile();
+    };
+    // A background's tile sets on its card (those of the tiles on its map cannot be taken off).
+    const backgroundSetIds = (background) => backgroundTileSets7800(data.value, background);
+    const backgroundSetItems = (background) => {
+      const locked = backgroundMapTileSets7800(data.value, background);
+      return tileSets.value.map((set) => ({value: set.id, text: set.name || defaultTileSetName7800(set.id), disabled: locked.includes(set.id)}));
+    };
+    const handleSetBackgroundSets = (background, ids) => change([{owner: background, fields: ['tileSets7800']}], () =>
+      Vue.set(background, 'tileSets7800', tileSets.value.map((set) => set.id).filter((id) => ids.includes(id))));
 
     // The Play button of a background card: a ROM showing that background alone (one build at a time).
     const testingId = ref(null);
@@ -775,17 +921,18 @@ export default defineComponent({
       });
     });
     const handleAddTile = () => change([{owner: data.value, fields: ['tiles7800']}], () => {
-      const id = Math.max(0, ...tiles.value.map((tile) => tile.id)) + 1;
+      const id = Math.max(0, ...allTiles.value.map((tile) => tile.id)) + 1;
       const tile = solidBlockTile(id, format.value, zoneHeight.value, bytes.value);
       tile.pixels = tile.pixels.map((row) => row.map(() => 0));
       tile.solid = false;
+      if (Array.isArray(data.value.tileSets7800)) tile.set7800 = currentTileSetId.value;
       data.value.tiles7800.push(tile);
       handleSelectTile(id);
     });
     // A copy of the tile right after it.
     const handleDuplicateTile = (tile) => change([{owner: data.value, fields: ['tiles7800']}], () => {
-      if (data.value.tiles7800.length >= MAX_TILES_7800) return;
-      const id = Math.max(0, ...tiles.value.map((other) => other.id)) + 1;
+      if (tiles.value.length >= MAX_TILES_7800) return;
+      const id = Math.max(0, ...allTiles.value.map((other) => other.id)) + 1;
       const copy = {...JSON.parse(JSON.stringify(tile)), id};
       data.value.tiles7800.splice(data.value.tiles7800.indexOf(tile) + 1, 0, copy);
       handleSelectTile(id);
@@ -799,7 +946,7 @@ export default defineComponent({
           background.map7800.cells = background.map7800.cells.map((row) => row.map((id) => (doomed.includes(id) ? 0 : id)));
         });
       });
-      if (doomed.includes(paintTileId.value)) paintTileId.value = (data.value.tiles7800[0] || {}).id || 0;
+      if (doomed.includes(paintTileId.value)) paintTileId.value = (tiles.value[0] || data.value.tiles7800[0] || {}).id || 0;
       if (mapBrush.value && mapBrush.value.cells.some((row) => row.some((id) => doomed.includes(id)))) mapBrush.value = null;
       if (doomed.includes(activeTileId.value)) {
         activeTileId.value = null;
@@ -913,6 +1060,13 @@ export default defineComponent({
         background.map7800.cells = cells.map((row) => row.map(() => 0));
       });
     };
+    // The palette colors a background's card sets (not the project's), and all of them given back to the project's (one Undo step).
+    const paletteColorsSet = (background) => DEFAULT_PALETTES_7800.reduce((sum, colors, p) =>
+      sum + colors.filter((_, c) => backgroundPaletteColor7800(background, p, c) !== null).length, 0);
+    const handleUseProjectColors = (background) => {
+      if (!paletteColorsSet(background)) return;
+      change([{owner: background, fields: ['palettes7800']}], () => Vue.delete(background, 'palettes7800'));
+    };
     const handleDuplicateMap = (background) => {
       const copy = JSON.parse(JSON.stringify(background));
       copy.name = `${background.name || 'Background'} copy`;
@@ -938,6 +1092,7 @@ export default defineComponent({
         return;
       }
       const before = beginCardDelete();
+      if (Array.isArray(data.value.tileSets7800)) result.newTiles.forEach((tile) => tile.set7800 = currentTileSetId.value);
       data.value.tiles7800.push(...result.newTiles);
       if (replaceMapOnImport.value) {
         Vue.set(background, 'map7800', result.map);
@@ -974,7 +1129,9 @@ export default defineComponent({
     return {
       measuredGraphicBytes, estimateBackgroundBytes7800, BACKGROUND_BYTES_ESTIMATE_TITLE_7800,
       paletteCardsSelected, paletteCardsUsable, paletteCardTitle, handleSelectPalette, testingId, buildInProgress, handleTestBackground,
-      bytes, tiles, backgrounds, format, formatItems, tileWidth, zoneHeight, paletteItems, tilePalette, zoom,
+      bytes, tiles, allTiles, tileSets, currentTileSetId, tileSetItems, tileSetSelectKey, renamingTileSet, tileSetName, handleTileSetMenu,
+      finishRenameTileSet, tileSetDeleteQuestion, handleDeleteTileSet, backgroundSetIds, backgroundSetItems, handleSetBackgroundSets,
+      backgrounds, format, formatItems, tileWidth, zoneHeight, paletteItems, tilePalette, zoom,
       paletteBandCardsSelected, paletteBandCardTitle, handleSelectBandPalette, tileAspect, tileBoxWidth, tileBoxHeight,
       mapCardWidth, cardColumns, tileZoom, tilesSheet, tileCardStyle, TILE_ZOOM_LEVELS, isTilesCollapsed, toggleTilesInPlace, tilesEntry: {id: 'tiles'},
       showPixelGrid, drawValue, indexColors, drawColor, cellColors, normalizer, activeTileId, activeEditor, activeTile, handleActivate,
@@ -983,7 +1140,7 @@ export default defineComponent({
       selectedMapId, selectedMapIds, selectedBackground, BANDS_7800, bandItems, bandValue, handleSetBand, selectBandCard, selectMap, mapDeleteQuestion, isMapCollapsed, toggleMapCollapsed,
       dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, handleDeselectCards, graphicToolbarHeight,
       strokeKey, save, handleSetFormat, handleAddTile, handleDuplicateTile, handleDeleteTile, handleSetTileField, copiedTilePixels,
-      handleCopyTile, handlePasteTile, handlePaint, handleSetCells, handlePick, TILE_MAP_TOOLS, pixelTool, handleResize, sizeFieldsKey, handleSizeFocus, handleSizeInput, handleSizeBlur, handleSetBackgroundName, handleAddMap, handleDeleteMap, handleClearMap,
+      handleCopyTile, handlePasteTile, handlePaint, handleSetCells, handlePick, TILE_MAP_TOOLS, pixelTool, handleResize, sizeFieldsKey, handleSizeFocus, handleSizeInput, handleSizeBlur, handleSetBackgroundName, handleAddMap, handleDeleteMap, handleClearMap, paletteColorsSet, handleUseProjectColors,
       handleDuplicateMap, importMenuOpenId, replaceMapOnImport, handleImportTmx,
       maxTiles: MAX_TILES_7800, maxMapWidth: MAX_MAP_WIDTH_7800, maxMapHeight: MAX_MAP_HEIGHT_7800,
       screenColumns,
@@ -1050,6 +1207,10 @@ export default defineComponent({
   margin: 8px 0 12px;
 }
 
+.tiles-7800-set {
+  flex: 0 0 180px;
+  max-width: 180px;
+}
 .tiles-7800-format {
   flex: 0 1 300px;
   margin-top: 0;
