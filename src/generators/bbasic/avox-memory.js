@@ -559,6 +559,30 @@ export default (Blockly) => {
     return [...slotLines(slot), ...fileLines(block), ' temp3 = 2', memoryCall(), ` if temp6 = 0 then goto ${skip}`, ` ${variable} = temp5`, `@ ${skip}`].join('\n') + '\n';
   };
 
+  // Save game and Load game: the Options tab's Saved variables (Blockly.BBasic.savedVariables, see bbasic.js), a slot each from the last
+  // slot of the last data file of the Vox tab's range down (255, 254, ...: clear of the high scores' table, which takes the first 31 slots
+  // when it shares the file). A memory that does not answer leaves the rest unsaved, or the variables as they were.
+  const savedSlots = () => {
+    const range = Blockly.BBasic.avoxFileRange || {start: 65, end: 65};
+    const file = Blockly.BBasic.avoxHighScoresUsed && range.end > range.start ? range.end - 1 : range.end;
+    return (Blockly.BBasic.savedVariables || []).map((model, i) =>
+      ({name: Blockly.BBasic.nameDB_.getName(model.getId(), Blockly.VARIABLE_CATEGORY_NAME), slot: 255 - i, file}));
+  };
+  Blockly.BBasic['game_save'] = function() {
+    const slots = savedSlots();
+    if (!Blockly.BBasic.saveGameUsed || !slots.length) return ' rem save game: no Saved variables on the Options tab\n';
+    const done = label('saved');
+    return slots.flatMap(({name, slot, file}) => [` temp5 = ${name}`, ` temp4 = ${slot}`, ` temp6 = ${file}`, ' temp3 = 1', memoryCall(),
+      ` if temp6 = 0 then goto ${done}`]).concat(`@ ${done}`).join('\n') + '\n';
+  };
+  Blockly.BBasic['game_load'] = function() {
+    const slots = savedSlots();
+    if (!Blockly.BBasic.saveGameUsed || !slots.length) return ' rem load game: no Saved variables on the Options tab\n';
+    const done = label('loaded');
+    return slots.flatMap(({name, slot, file}) => [` temp4 = ${slot}`, ` temp6 = ${file}`, ' temp3 = 2', memoryCall(),
+      ` if temp6 = 0 then goto ${done}`, ` ${name} = temp5`]).concat(`@ ${done}`).join('\n') + '\n';
+  };
+
   // The table of the 10 best scores (in the last save file of the range): add the score of the game, put a place of the table in the score, wipe the table.
   Blockly.BBasic['avox_highscore_add'] = function(block) {
     const variable = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);

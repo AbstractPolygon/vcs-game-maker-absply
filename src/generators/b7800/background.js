@@ -392,7 +392,8 @@ export default (BlocklyArg, B) => {
   B.charPacking = function(widthBytes) {
     if (this.charPackingMade !== undefined) return this.charPackingMade;
     const made = (() => {
-      if (!this.bg.used || !this.config || this.config.packTiles7800 !== true) return null;
+      // (Not with banksets: the graphics chip reads its half of the cartridge's RAM, which the program can not read back while unpacking.)
+      if (!this.bg.used || !this.config || this.config.packTiles7800 !== true || this.options.bankset) return null;
       if (!hasCartRam7800(this.options.romSize)) {
         this.warnings.push('Pack tile sets is on, but the ROM size has no RAM on the cartridge to unpack them into: they are kept unpacked.');
         return null;
@@ -503,7 +504,8 @@ export default (BlocklyArg, B) => {
     if (this.bg.ram) {
       const bytes = Math.max(1, ...data.backgrounds.map((background) => background.map7800.width * background.map7800.height));
       ram = v('_bgram');
-      if (hasCartRam7800(this.options.romSize)) {
+      // (Not with banksets: the graphics chip would read the other half of the cartridge's RAM.)
+      if (hasCartRam7800(this.options.romSize) && !this.options.bankset) {
         this.devVars.delete(ram);
         dims.push(`dim ${ram} = $4000`);
         this.cartRamReserved = bytes;
@@ -860,7 +862,7 @@ export default (BlocklyArg, B) => {
       ...(multiSet && !packed ? byteRows('_bgchr', graphics.names.map((name) => `>${name}`)) : []),
       ...(packed ? [...byteRows('_bgzlo', packed.packs.map(({bin}) => `<${bin.replace(/\.bin$/, '')}`)),
         ...byteRows('_bgzhi', packed.packs.map(({bin}) => `>${bin.replace(/\.bin$/, '')}`))] : []),
-      ...maps,
+      ...this.chipTables(maps),
       ...drawn.tables,
       // (The tiles start a graphics block: a tile's character is its place in it.)
       ...graphics.names.flatMap((name) => [`if <${name} != 0`, 'echo "The tiles do not start a graphics block"', 'err', 'endif']),

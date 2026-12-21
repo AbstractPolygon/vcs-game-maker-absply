@@ -6,6 +6,7 @@ import {buildTextStringOptions, processTextStringsStorageDefaults} from './text-
 import {useTextStringsStorage} from '../hooks/project';
 import {encodeSpeech, voiceBytes, voiceById} from '../utils/speakjet';
 import {speechWordsFor} from '../utils/speakjet-text';
+import {projectIs7800} from '../utils/console';
 import {speakBytes, speechTimeHint} from '../utils/speech-preview';
 import {speakJetEffectOptions} from '../utils/speakjet-codes';
 
@@ -252,6 +253,31 @@ Blockly.Blocks['avox_highscore_clear'] = {
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
     this.setTooltip('Sets all 10 places of the best scores table in the AtariVox memory to 0.');
+  },
+};
+
+// Save game and Load game: the variables of the Options tab's Saved variables list, all at once (see generators/bbasic/avox-memory.js and
+// generators/b7800/blocks.js).
+const savedWhere = () => (projectIs7800() ?
+  'a SaveKey or AtariVox in the Player 2 port, or a High Score Cart (the game ID on the Options tab tells the games apart)' :
+  'the AtariVox memory (on the PXE kernel, the cartridge\'s save data): the last slots of the last save file of the Vox tab, one a variable');
+Blockly.Blocks['game_save'] = {
+  init: function() {
+    this.appendDummyInput().appendField('save game');
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setColour(SPEECH_COLOR);
+    this.setTooltip(() => `Saves the variables of the Options tab's Saved variables list (up to 25) to ${savedWhere()}, kept when the console is off. Does nothing when there is nothing to save to. Takes a moment and the picture can jump: do it between games.`);
+  },
+};
+
+Blockly.Blocks['game_load'] = {
+  init: function() {
+    this.appendDummyInput().appendField('load game');
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setColour(SPEECH_COLOR);
+    this.setTooltip(() => `Loads the variables of the Options tab's Saved variables list from ${savedWhere()}. With nothing to load from, or nothing saved yet, the variables are unchanged. Takes a moment: do it once, not every frame.`);
   },
 };
 

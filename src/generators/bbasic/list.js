@@ -15,7 +15,8 @@ const AREAS = 6;
 // The List blocks that a list block of the project names, enabled, with their item counts (1 to 128); the first List block of a name counts.
 export const listDefinitions = (blocks) => {
   const enabled = blocks.filter((block) => block.isEnabled());
-  const named = new Set(enabled.filter((block) => /^list_(set|change|get|length)$/.test(block.type)).map((block) => block.getFieldValue('LIST')));
+  const named = new Set(enabled.filter((block) => /^list_(set|change|get|length|copy|fill)$/.test(block.type))
+      .flatMap((block) => [block.getFieldValue('LIST'), block.type === 'list_copy' ? block.getFieldValue('FROM') : null]).filter(Boolean));
   const lists = new Map();
   enabled.filter((block) => block.type === 'list_define').forEach((block) => {
     const name = block.getFieldValue('NAME');
@@ -126,6 +127,44 @@ export default (Blockly) => {
     const setup = index === null ? ` temp1 = ${indexCode}\n` : '';
     const read = place.kind === 'dpc' ? 'lda DF6DATA' : `lda ${operand(place, index)}`;
     return [`${setup}${['asm', ...reach(place, index), read, `sta ${result}`, '@end'].join('\n')}\n${result}`, Blockly.BBasic.ORDER_ATOMIC];
+  };
+
+  // A label for the loops of Copy list and Fill list (counted from 0 each build, see listPlacements in generators/bbasic.js; marked with @ in the
+  // block's lines, see normalizeIndents).
+  const loopLabel = (kind) => `_list${kind}_${Blockly.BBasic.listLoopCount = (Blockly.BBasic.listLoopCount || 0) + 1}`;
+  // The lines that point fetcher 6 at the byte of a list in Display RAM (DPC+) whose offset is in X.
+  const pointAtX = (place) => {
+    const base = dpcAddress(place, 0);
+    return ['txa', 'clc', `adc #<(${base})`, 'sta DF6LOW', `lda #(>(${base})) & $0F`, 'adc #0', 'sta DF6HI'];
+  };
+  // An item of a list with its offset in X: a read into A, and a write of A (on DPC+ through fetcher 6, pointed at it first).
+  const readAtX = (place) => (place.kind === 'dpc' ? [...pointAtX(place), 'lda DF6DATA'] : [`lda ${operand(place, null)}`]);
+  const writeAtX = (place) => (place.kind === 'dpc' ? ['pha', ...pointAtX(place), 'pla', 'sta DF6WRITE'] : [`sta ${operand(place, null)}`]);
+
+  // Every item, the last first, X counting down to 0.
+  Blockly.BBasic['list_copy'] = function(block) {
+    const from = Blockly.BBasic.listPlacements && Blockly.BBasic.listPlacements.get(block.getFieldValue('FROM'));
+    const place = placementOf(block);
+    if (!from || !place) return ' rem copy list: no List block of that name\n';
+    if (from === place) return '';
+    const count = Math.min(from.count, place.count);
+    const loop = loopLabel('copy');
+    return asm([`ldx #${count - 1}`, `@${loop}`, ...readAtX(from), ...writeAtX(place), 'dex', `bpl ${loop}`]);
+  };
+
+  Blockly.BBasic['list_fill'] = function(block) {
+    const place = placementOf(block);
+    if (!place) return ` rem fill list: no List block named ${block.getFieldValue('LIST') || '(none)'}\n`;
+    const valueCode = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
+    const value = constant(valueCode);
+    const setup = value === null ? ` temp2 = ${valueCode}\n` : '';
+    const load = value === null ? 'lda temp2' : `lda #${value}`;
+    const loop = loopLabel('fill');
+    // (DPC+: the fetcher steps on a byte at each write, so it is pointed at the first item once.)
+    if (place.kind === 'dpc') {
+      return setup + asm([...reach(place, 0), load, `ldx #${place.count}`, `@${loop}`, 'sta DF6WRITE', 'dex', `bne ${loop}`]);
+    }
+    return setup + asm([load, `ldx #${place.count - 1}`, `@${loop}`, `sta ${operand(place, null)}`, 'dex', `bpl ${loop}`]);
   };
 
   Blockly.BBasic['list_length'] = function(block) {

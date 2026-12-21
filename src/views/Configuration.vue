@@ -78,6 +78,36 @@
             persistent-hint
             class="option-switch"
           />
+          <!-- (7800basic's set debug color: hooks/rom-7800.js, asked 2026-12-20.) -->
+          <v-checkbox
+            :input-value="configurationState.debugColor7800 === true"
+            @change="(on) => { configurationState.debugColor7800 = !!on; handleChangeConfiguration(); }"
+            label="Show frame time"
+            hint="For testing: when a frame's work runs on into the time the screen is drawn, the drawing of the next frame has to wait, and the background turns red from that line to the bottom of the screen. Red shows the game running slower than the screen (red from top to bottom: a lot slower); no red, the work fits. The background is black otherwise, whatever color the game sets. Turn it off for the finished game."
+            persistent-hint
+            class="option-switch"
+          />
+          <!-- (Save game and Load game, asked 2026-12-20: utils/saved-variables.js.) -->
+          <v-autocomplete
+            :value="savedVariables"
+            @change="handleChangeSavedVariables"
+            :items="savedVariableItems"
+            label="Saved variables"
+            hint="The variables the Save game and Load game blocks (Save/Load category) keep, up to 25: on a SaveKey or AtariVox in the Player 2 port, or a High Score Cart."
+            persistent-hint
+            multiple
+            small-chips
+            deletable-chips
+          />
+          <v-text-field
+            :value="configurationState.saveGameId7800 || ''"
+            @change="(id) => { configurationState.saveGameId7800 = String(id || '').trim(); handleChangeConfiguration(); }"
+            :placeholder="defaultSaveGameId"
+            :rules="[(id) => !id || /^\$?[0-9a-fA-F]{4}$/.test(String(id).trim()) || 'Four hex digits, such as 1A2B']"
+            label="Game ID for saving"
+            hint="Four hex digits the saves are kept under, so games on the same SaveKey or High Score Cart don't mix (7800basic's set hssupport). Empty: one made from the project title. Before sharing the game, a free number can be reserved on AtariAge's High Score Cart list."
+            persistent-hint
+          />
           <v-select
             v-model="configurationState.sprites7800"
             @change="handleChangeConfiguration"
@@ -125,10 +155,19 @@
           />
           <!-- (Packing, asked 2026-12-20: "compression should be checkbox options under ROM options"; generators/b7800/background.js
                charPacking.) -->
+          <!-- (Banksets, asked 2026-12-20: "add an option checkbox to rom options to use banking"; generators/b7800.js.) -->
           <v-checkbox
-            :input-value="configurationState.packTiles7800 === true"
+            :input-value="configurationState.bankset7800 === true"
+            @change="(on) => { configurationState.bankset7800 = !!on; handleChangeConfiguration(); }"
+            label="Banksets (twice the ROM)"
+            hint="The ROM is twice the size: the program and its tables in one half, the graphics in the other, which only the graphics chip reads. The maps and the Text tab's messages are kept in both halves. Pack tile sets is off with it, and a map the blocks change is kept in the console's RAM, not the cartridge's."
+            persistent-hint
+            class="option-switch"
+          />
+          <v-checkbox
+            :input-value="configurationState.packTiles7800 === true && configurationState.bankset7800 !== true"
             @change="(on) => { configurationState.packTiles7800 = !!on; handleChangeConfiguration(); }"
-            :disabled="!/RAM$/.test(String(configurationState.romSize7800 || ''))"
+            :disabled="!/RAM$/.test(String(configurationState.romSize7800 || '')) || configurationState.bankset7800 === true"
             label="Pack tile sets"
             hint="The tiles of each background's tile sets are kept packed in the ROM (LZSA1) and unpacked into the cartridge's RAM, at its top (4K, 2K with 8-line zones), when a background of other tile sets is chosen; the screen shows stray tiles for the few frames that takes. Needs a ROM size with RAM; the map kept in RAM and the variables there have the rest of it."
             persistent-hint
@@ -364,6 +403,19 @@
           hint="Builds in the AtariVox blocks and instruments (speech, sound, memory chip on the Player 2 port) and plugs one into the emulator. The Player 2 joystick can't be used."
           persistent-hint
           class="option-switch"
+        />
+        <!-- (Save game and Load game, asked 2026-12-20: utils/saved-variables.js. The AtariVox memory, or PXE's save data.) -->
+        <v-autocomplete
+          v-if="configurationState.pxe || configurationState.enableAtariVox"
+          :value="savedVariables"
+          @change="handleChangeSavedVariables"
+          :items="savedVariableItems"
+          label="Saved variables"
+          hint="The variables the Save game and Load game blocks (Save/Load category) keep, up to 25: in the AtariVox memory (PXE: the cartridge's save data), the last slots of the Vox tab's last save file, one a variable."
+          persistent-hint
+          multiple
+          small-chips
+          deletable-chips
         />
         <v-checkbox
           v-model="configurationState.muteAllAudio"
@@ -688,7 +740,9 @@ import {useBackgroundsStorage, useConfigurationStorage,
   useColorblindModeStorage, useDarkModeStorage, useDesaturateBlocklyColorsStorage, useErrorStorage,
   useAdaptiveFrameSkipStorage, useHideDescriptionTextStorage, useHideToolbarLabelsStorage, useHideSidebarStorage, useHideTopToolbarStorage, useLoadLastProjectStorage, useCheckForUpdatesStorage,
   useMuteBlocklySoundsStorage, useShowStartupTipsStorage,
-  useProjectAutoIncrementVersionStorage, useStellaPathStorage} from '../hooks/project';
+  useProjectAutoIncrementVersionStorage, useStellaPathStorage, useWorkspaceStorage} from '../hooks/project';
+import {MAX_SAVED_VARIABLES, defaultSaveGameId as defaultSaveGameIdOf, savedVariableNames} from '../utils/saved-variables';
+import {workspaceVariableNames} from '../utils/scene';
 import {MAX_UNDO_LIMIT, MIN_UNDO_LIMIT, useUndoLimitStorage} from '../hooks/undo-limit';
 import {useEmulatorSettings} from '../hooks/emulator-settings';
 import {optionToReveal} from '../hooks/option-reveal';
@@ -1257,7 +1311,19 @@ export default defineComponent({
       handleChangeConfiguration();
     };
 
+    // The Saved variables list (Save game and Load game blocks): the Blocks tab's variables to pick from (the workspace as it is when the
+    // tab opens), and a name on the list that the Blocks tab no longer has, so it can be taken off.
+    const workspaceNames = workspaceVariableNames(useWorkspaceStorage().value);
+    const savedVariables = computed(() => savedVariableNames(configurationState.value));
+    const savedVariableItems = computed(() => [...workspaceNames, ...savedVariables.value.filter((name) => !workspaceNames.includes(name))]);
+    const handleChangeSavedVariables = (names) => {
+      configurationState.value.savedVariables = (names || []).slice(0, MAX_SAVED_VARIABLES);
+      handleChangeConfiguration();
+    };
+    const defaultSaveGameId = computed(() => defaultSaveGameIdOf(configurationState.value.projectTitle));
+
     return {
+      savedVariables, savedVariableItems, handleChangeSavedVariables, defaultSaveGameId,
       pfWidthOf, pxePfWidthOptions, handleChangePxePfWidth: handlePxePfWidthChange,
       configurationState,
       handleChangeConfiguration, handleToggleCycleScore, handleToggleScanlinesScore,

@@ -63,6 +63,14 @@ const PATCHES = [
       '      }\n      if (!lock) {\n'],
     ['export {', 'export {\n  SetPortHook,\n  SetPotHook,'],
   ]},
+  // POKEY runs 113.5 of its clocks a line (the CPU's), two samples a line: a sample takes 56.75 clocks, 57, 57, 57 then 56, and not 57
+  // every time (which played POKEY 0.44% sharp, about 8 cents above the TIA).
+  {file: /[\\/]prosystem[\\/]Pokey\.js$/, edits: [
+    ['var clock_count = new Array(0, 0, 0);', 'var clock_count = new Array(0, 0, 0);\nvar pokey_clockFraction = 0;'],
+    ['    for (pcycles = 0; pcycles < (CYCLES_PER_SCANLINE / 8); pcycles++) {',
+      '    pokey_clockFraction += CYCLES_PER_SCANLINE / 8;\n    var pcount = Math.floor(pokey_clockFraction);\n' +
+      '    pokey_clockFraction -= pcount;\n    for (pcycles = 0; pcycles < pcount; pcycles++) {'],
+  ]},
   // The debug info's CPU time (worker-entry.js): each instruction's address (-1 for an interrupt's start) and the clocks it took.
   {file: /[\\/]prosystem[\\/]ProSystem\.js$/, edits: [
     ['function cpu_Step() {\n  var start = prosystem_cycles;\n', 'var cpu_step_hook = null;\nfunction SetCpuStepHook(hook) {\n' +
@@ -88,7 +96,7 @@ const js7800Plugin = {
       return stub ? {path: path.join(__dirname, 'stubs', stub.file)} : undefined;
     });
     // The core files that are changed (see PATCHES).
-    build.onLoad({filter: /[\\/]prosystem[\\/](Riot|Memory|Tia|ProSystem)\.js$/}, (args) => {
+    build.onLoad({filter: /[\\/]prosystem[\\/](Riot|Memory|Tia|ProSystem|Pokey)\.js$/}, (args) => {
       const patch = PATCHES.find((entry) => entry.file.test(args.path));
       if (!patch) return undefined;
       let text = fs.readFileSync(args.path, 'utf8').replace(/\r\n/g, '\n');

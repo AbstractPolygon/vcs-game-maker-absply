@@ -42,10 +42,13 @@ export const DISPLAY_MODES_7800 = ['160A', '320A', '320B'];
 // 7800basic's set doublewide, characters (the tiles, the score's digits, the letters) 2 bytes wide, or 1 when it is off. pokeySound: the POKEY sound
 // option, POKEY's four channels from a chip on the cartridge, see utils/pokey.js. topBand7800 and bottomBand7800: the zones of the status
 // bands, 0 for none, see generators/b7800/bands.js. pausesGame7800: the Pause button pauses the game (7800basic's built-in pause; off:
-// set pauseroutine off, the blocks read the button); zoneProtection7800: set zoneprotection on, asked 2026-12-17.)
+// set pauseroutine off, the blocks read the button); zoneProtection7800: set zoneprotection on, asked 2026-12-17; debugColor7800: set debug color,
+// the background red while a plot waits for the screen to be drawn, asked 2026-12-20; bankset7800: set bankset on, the graphics in a
+// second half of the ROM only the graphics chip reads, asked 2026-12-20.)
 export const DEFAULTS_7800 = {romSize7800: '32k', zoneHeight7800: 16, screenHeight7800: 192, displayMode7800: '160A',
   sprites7800: DEFAULT_SPRITE_COUNT_7800, scorePalette7800: 7, scoreColor7800: 3, textPalette7800: 0, doubleWide7800: true,
-  titlePalettes7800: 4, pokeySound: false, topBand7800: 0, bottomBand7800: 0, pausesGame7800: true, zoneProtection7800: false};
+  titlePalettes7800: 4, pokeySound: false, topBand7800: 0, bottomBand7800: 0, pausesGame7800: true, zoneProtection7800: false,
+  debugColor7800: false, bankset7800: false};
 
 // The most zones a status band takes (topBand7800, bottomBand7800: see generators/b7800/bands.js): a third of the screen, so the sprites'
 // area between them keeps the time 7800basic's work at its top and bottom needs.
@@ -69,6 +72,8 @@ export const options7800Of = (config) => {
     // (The Pause button pauses the game unless turned off; zone protection off unless turned on.)
     pausesGame: config.pausesGame7800 !== false,
     zoneProtection: config.zoneProtection7800 === true,
+    debugColor: config.debugColor7800 === true,
+    bankset: config.bankset7800 === true,
   };
 };
 
@@ -213,7 +218,8 @@ export const build7800Rom = async (generate, graphicFiles = () => ({}), measure 
     showError(errorStorage, 'Error while building the 7800 ROM', source, e);
     return false;
   }
-  loadInEmulator(config, result.output, !!config.enableAtariVox, controllerKinds() || {});
+  // (A game that saves gets a memory in the Player 2 port, as a SaveKey would be: the emulator's AtariVox has one.)
+  loadInEmulator(config, result.output, !!config.enableAtariVox || /^\s*(save|load)memory\b/m.test(source), controllerKinds() || {});
   setCompiledRomBytes(result);
   const space = romSpaceOf7800(buildLines, options.romSize);
   setRomCapacity(space && {...space, variableUsage: variableUsage()});

@@ -794,8 +794,8 @@ export default (Blockly, B) => {
       'stx temp5', `stx ${index}`, 'jsr plotcharacters', `ldx ${index}`,
       '@_txtplot2', 'dex', 'bpl _txtplot1', ...cursorLines, 'rts',
       // (The background row's characters, and the cursor's two.)
-      ...(bkRow ? ['@_txtfill', `.byte ${Array(fillChars).fill(graphics.fillChar(bkRow.pixel)).join(',')}`] : []),
-      ...(cursor ? ['@_txtcurc', `.byte ${graphics.cursorChar}`, '@_txtendc', `.byte ${graphics.cursorChar + bytes}`] : []),
+      ...this.chipTables([...(bkRow ? ['@_txtfill', `.byte ${Array(fillChars).fill(graphics.fillChar(bkRow.pixel)).join(',')}`] : []),
+        ...(cursor ? ['@_txtcurc', `.byte ${graphics.cursorChar}`, '@_txtendc', `.byte ${graphics.cursorChar + bytes}`] : [])]),
       // A message's lines (temp1 and temp2 where its first is, temp3 the show byte) on row _txtrow and, with two shown, the one under it.
       ...(withArea ? [
         // (The area: the message's place, its lines past those shown (12 times the number in temp3's bits 2-7), two rows or one.)
@@ -897,7 +897,8 @@ export default (Blockly, B) => {
     data.boxes.forEach(({entry, tokens, labels}) => this.addRomBytes('text', entry.id, tokens.length +
       this.byteRowBytes([`.byte ${lineBytes(labels)}`, ...(pairs ? [`.byte ${lineBytes(labels.slice(1))}`] : [])])));
     const scrollOf = new Map(data.scrolls.map(({entry, glyphs}) => [String(entry.id), glyphs]));
-    const asmTables = asm([
+    // (With banksets the graphics chip reads them from the start of the program: see chipTables in generators/b7800.js.)
+    const asmTables = asm(this.chipTables([
       ...data.messages.flatMap(({entry, lines}) => [`@_txtmsg${entry.id}`, ...lines.map((line) => `.byte ${lineBytes(line)}`)]),
       // (A scrolling text's symbol "o": how far on its characters from its second letter are.)
       ...data.scrolls.flatMap(({entry, glyphs}) => [`@_txtscr${entry.id}o = ${oddPlace(glyphs)}`, `@_txtscr${entry.id}`,
@@ -919,7 +920,7 @@ export default (Blockly, B) => {
       // (The middle of the screen for a line, where a Show text block with no x puts it.)
       ...(xRows ? [`@_txtcx = ${x}`] : []),
       ...boxTables,
-    ]).join('\n');
+    ])).join('\n');
     // (Each message's ROM bytes: its lines, its scrolling letters, and a byte in each table by number.)
     data.messages.forEach(({entry, lines}) => this.addRomBytes('text', entry.id, this.byteRowBytes(lines.map((line) => `.byte ${lineBytes(line)}`))));
     data.scrolls.forEach(({entry, glyphs}) => this.addRomBytes('text', entry.id, this.byteRowBytes(scrollBytes(glyphs).map((line) => `.byte ${line}`))));

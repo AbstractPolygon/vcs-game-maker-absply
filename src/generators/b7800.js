@@ -16,6 +16,7 @@
 // block or a data table at column 0, and every other line gets a space in front (normalize).
 import Blockly from 'blockly/core';
 import {useConfigurationStorage} from '../hooks/project';
+import {saveGameIdOf, savedVariablesOf, usesSaveGame} from '../utils/saved-variables';
 import {CART_RAM_END_7800, CART_RAM_START_7800, hasCartRam7800, lastBank7800, lastBankBlocks7800, options7800Of} from '../hooks/rom-7800';
 import {RESERVED_NAMES_7800} from './b7800/reserved-names';
 import {SCREEN_COLOR_EMPTY_PROJECT_7800, palettes7800Of, screenColor7800Of} from '../utils/sprite-7800';
@@ -102,6 +103,9 @@ B7800.init = function(workspace) {
   this.nameDB_.populateProcedures(workspace);
   this.config = (useConfigurationStorage() && useConfigurationStorage().value) || {};
   this.options = options7800Of(this.config);
+  // The Save game and Load game blocks: the variables they keep (the Options tab's Saved variables), see game_save in b7800/blocks.js.
+  this.saveGameUsed = usesSaveGame(this.enabledBlocks);
+  this.savedVariables = this.saveGameUsed ? savedVariablesOf(this.config, workspace) : [];
   // The screen's background color at the start (register BACKGRND, as text $XX): the one set on the Playfield tab (screenColor7800), else
   // the starting game's green with no blocks and black with them.
   const screenColor = screenColor7800Of(this.config);
@@ -142,6 +146,8 @@ B7800.init = function(workspace) {
   // The bytes at the start of the cartridge's RAM ($4000) a part of the program dimmed itself (the map kept in RAM: b7800/background.js);
   // the variables that go to the cartridge's RAM come after them (see variableDims).
   this.cartRamReserved = 0;
+  // Banksets (see chipTables): the tables the graphics chip reads, gathered at the start of the program.
+  this.chipTableLines = [];
   // The last byte of the cartridge's RAM the variables can have: below the packed tile sets' place at its top (b7800/background.js
   // charPacking), else its end.
   this.cartRamEnd = CART_RAM_END_7800;
@@ -275,6 +281,17 @@ B7800.byteRowBytes = (lines) => lines.reduce((total, line) => {
   const match = /^\s*\.byte\s+(.*)$/.exec(String(line));
   return total + (match ? match[1].split(',').length : 0);
 }, 0);
+
+// The tables the graphics chip reads from ROM, not only the program (the maps, the text's lines and its fill and cursor characters, the
+// text box frames, the score's fill), as assembly lines: with banksets (the ROM Options checkbox) the graphics chip reads the other half
+// of the ROM, so these are gathered at the start of the program (low in the ROM, away from the graphics at its top) between _chipstart
+// and _chipend, and the build copies them to the same place in the graphics half (hooks/7800-compiler.js); returns no lines then.
+// Without banksets they stay where they are (the lines given back).
+B7800.chipTables = function(lines) {
+  if (!this.options.bankset) return lines;
+  this.chipTableLines.push(...lines);
+  return [];
+};
 
 // A new label for a block's code, unique in the program.
 B7800.newLabel = function(kind) {
@@ -486,6 +503,10 @@ B7800.eventCode = function(eventName) {
   return (this.gameEvents[eventName] || []).filter((code) => code.trim()).join('\n');
 };
 
+// The generator's RAM the graphics chip reads (by the start of the name): the map shown in RAM, the display list list of fine scrolling, the
+// score's characters and its bars'.
+const CHIP_RAM_7800 = ['_bgram', '_bgdll', '_scorechars', '_scorebarchars'];
+
 // The dim lines: every variable a byte (or its run of bytes), a to z first, then var0 to var99, then the RAM from $2200, then (a ROM
 // size with RAM on the cartridge) the cartridge's RAM from $4000: what fits in the console's RAM stays there, as without it. Throws when
 // they do not fit.
@@ -512,8 +533,10 @@ B7800.variableDims = function(userNames) {
   };
   // (A byte or a run in the console's RAM from $2200 while it fits, else in the cartridge's when it has some; past both, counted on
   // in the console's, for the error below.)
+  // (With banksets the graphics chip reads the other half of the cartridge's RAM, so the bytes it reads stay in the console's.)
+  const chipReads = (name) => this.options.bankset && CHIP_RAM_7800.some((prefix) => name.startsWith(prefix));
   const placeRun = (name, bytes) => {
-    if (cartRam && extra + bytes - 1 > EXTRA_RAM_END && cart + bytes - 1 <= this.cartRamEnd) {
+    if (cartRam && !chipReads(name) && extra + bytes - 1 > EXTRA_RAM_END && cart + bytes - 1 <= this.cartRamEnd) {
       place('cartRam', hex4(cart), name, bytes);
       cart += bytes;
       return;
@@ -623,6 +646,7 @@ B7800.finish = function(code) {
     const value = field.getValue && field.getValue();
     if (typeof value === 'string') named.add(value);
   })));
+  this.savedVariables.forEach((variable) => named.add(variable.getId()));
   const userNames = this.workspace.getAllVariables().filter((variable) => named.has(variable.getId()))
       .map((variable) => this.variableName(variable.getId()));
   // (A project with no blocks shows Player 0, Player 1 and the first background, as a new 2600 project does.)
@@ -701,21 +725,28 @@ B7800.finish = function(code) {
   // (See lastBankBlocks7800: it was 16K over a block's bytes, 4 with 8-line zones, and the fourth went below the bank.)
   const blocksInLastBank = lastBank ? lastBankBlocks7800(options.zoneHeight) : blocks.length;
   const lastBankGraphics = blocks.slice(0, blocksInLastBank).flatMap((block, i) => [...(i ? ['newblock'] : []), ...block]);
-  const lastBankFull = lastBankCode.length > 0 && blocks.length >= blocksInLastBank;
+  // (With banksets the graphics are in the other half: the code of the last bank has its main area, and dmahole does nothing there.)
+  const lastBankFull = !options.bankset && lastBankCode.length > 0 && blocks.length >= blocksInLastBank;
   // (No newblock before bank 1's first: 7800basic would count an empty block at $8000, where the program is.)
   const bank1Graphics = blocks.slice(blocksInLastBank).flatMap((block, i) => [...(i ? ['newblock'] : []), ...block]);
   const program = [
     'rem Generated by VCS Game Maker for the Atari 7800 (7800basic).',
     `set romsize ${options.romSize}`,
+    // (Banksets, the ROM Options checkbox: see hooks/rom-7800.js.)
+    ...(options.bankset ? ['set bankset on'] : []),
     `set zoneheight ${options.zoneHeight}`,
     `set screenheight ${options.screenHeight}`,
     ...(speech ? speech.options : []),
     ...(sound && sound.options ? sound.options : []),
     // (The tiles and the score's digits are characters 2 bytes wide, unless Double-wide tiles is off: before displaymode, which reads it.)
     ...(chars && this.options.charBytes === 2 ? ['set doublewide on'] : []),
-    // (The Options tab's Pause button and Zone protection, see hooks/rom-7800.js.)
+    // (The Options tab's Pause button, Zone protection and Frame time color, see hooks/rom-7800.js.)
     ...(options.pausesGame ? [] : ['set pauseroutine off']),
     ...(options.zoneProtection ? ['set zoneprotection on'] : []),
+    // (set debug color defines DEBUGCOLOR, but the routines of this 7800basic test DEBUGWAITCOLOR: a const defines that too.)
+    ...(options.debugColor ? ['set debug color', 'const DEBUGWAITCOLOR = 1'] : []),
+    // (Save game and Load game: 7800basic's saving to a SaveKey, AtariVox or High Score Cart, under the Options tab's game ID.)
+    ...(this.saveGameUsed ? [`set hssupport $${saveGameIdOf(this.config)}`] : []),
     ...controllers.options,
     `displaymode ${options.displayMode}`,
     '',
@@ -724,6 +755,8 @@ B7800.finish = function(code) {
     '',
     ...(lastBank ? [] : lastBankGraphics),
     '',
+    // (Banksets: the tables the graphics chip reads, see chipTables.)
+    ...(this.chipTableLines.length ? ['goto _chipend', 'asm', '@_chipstart', ...this.chipTableLines, '@_chipend_', 'end', '@_chipend', ''] : []),
     ...keypadSetup,
     ...controllers.setup,
     `BACKGRND = ${this.startScreenColor}`,

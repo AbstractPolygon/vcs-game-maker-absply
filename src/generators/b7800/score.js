@@ -613,7 +613,7 @@ export default (Blockly, B) => {
         'jsr plotcharacters'];
     }).flat() : [];
     const scoreTables = [
-      ...(bkRow ? ['@_scorefill', `.byte ${Array(Math.min(PLOT_MAX, across)).fill(this.characterGraphics().fillChar(bkRow.pixel)).join(',')}`] : []),
+      ...this.chipTables(bkRow ? ['@_scorefill', `.byte ${Array(Math.min(PLOT_MAX, across)).fill(this.characterGraphics().fillChar(bkRow.pixel)).join(',')}`] : []),
       ...(bars ? ['@_scorebarglyph', `.byte ${Array.from({length: bars.patterns}, (_, i) => (i ? barBase + (i - 1) * bytes : 0)).join(',')}`] : []),
       ...(several ? [...tableOf('_scorelw', (key) => paletteWidth(split(key))), ...tableOf('_scorelx', leftX),
         ...tableOf('_scorerw', (key) => (split(key) === width ? 0 : paletteWidth(width - split(key)))), ...tableOf('_scoreroff', split),

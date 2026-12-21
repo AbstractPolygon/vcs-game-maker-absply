@@ -136,8 +136,11 @@ const build2600ToolboxXml = (enablePlayer0SpriteColors, enablePlayer1SpriteColor
     kernelIsDpcPlus,
     // (No AtariVox on PXE: its ARM program can not write to the controller ports.)
     atariVoxOn: !!atariVoxOn && !isPxe((useConfigurationStorage() || {}).value),
-    // The PXE kernel has the memory blocks without an AtariVox (the Save/Load category of the toolbox, there with the AtariVox too).
-    saveLoadOn: !!atariVoxOn || isPxe((useConfigurationStorage() || {}).value),
+    // The PXE kernel has the memory blocks without an AtariVox (the Save/Load category of the toolbox, there with the AtariVox too). An
+    // Atari 7800 project has the category for Save game and Load game (a SaveKey, an AtariVox or a High Score Cart), and the AtariVox memory
+    // blocks with the AtariVox on.
+    saveLoadOn: !!atariVoxOn || isPxe((useConfigurationStorage() || {}).value) || projectIs7800(),
+    avoxMemoryOn: !!atariVoxOn || isPxe((useConfigurationStorage() || {}).value),
     // The color table of the PXE kernel.
     paletteOn: isPxe((useConfigurationStorage() || {}).value),
     // The Sprite pool blocks share the virtual sprites, which only the DPC+ and PXE kernels have.

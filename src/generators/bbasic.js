@@ -3793,6 +3793,8 @@ Blockly.BBasic.init = function(workspace) {
     });
   }
   Blockly.BBasic.listPlacements = this.listPlacements;
+  // (The loops of Copy list and Fill list are numbered from 0 each build.)
+  Blockly.BBasic.listLoopCount = 0;
   if (this.dpcPlusScrollRows) {
     const colorOnlyBlocks = workspace.getAllBlocks(false).filter((block) => block.isEnabled() &&
       block.type === 'background_scroll_colors');
@@ -3954,6 +3956,13 @@ Blockly.BBasic.init = function(workspace) {
       if (field.referencesVariables && field.referencesVariables() && !literalSet) readIds.add(field.getValue());
     }));
   });
+  // The Options tab's Saved variables, which Save game and Load game keep (see generators/bbasic/avox-memory.js): kept even when no other
+  // block uses them, and counted as read.
+  Blockly.BBasic.savedVariables = Blockly.BBasic.saveGameUsed ? savedVariablesOf(useConfigurationStorage().value, workspace) : [];
+  Blockly.BBasic.savedVariables.forEach((model) => {
+    if (!allUsedVariables.includes(model)) allUsedVariables.push(model);
+    readIds.add(model.getId());
+  });
   const writeOnlyIds = new Set(allUsedVariables.map((model) => model.getId()).filter((id) => !readIds.has(id)));
   Blockly.BBasic.writeOnlyVariableIds = writeOnlyIds;
   const variables = allUsedVariables.filter((model) => !writeOnlyIds.has(model.getId()));
@@ -3967,7 +3976,7 @@ Blockly.BBasic.init = function(workspace) {
   // The user variables that can live in the display memory when the project runs out of ordinary variable space (see where they
   // are taken out of defvars below): the ones only the Variables blocks that read, set and change a variable use, and not in the
   // condition of a "while" (which is checked again every time round, where the byte a read leaves ahead of the statement would be stale).
-  const displayRamNotIds = new Set();
+  const displayRamNotIds = new Set(Blockly.BBasic.savedVariables.map((model) => model.getId()));
   // How many blocks use each user variable, so that when some have to go in the display memory it is the ones used least.
   const userVarUses = new Map();
   workspace.getAllBlocks(false).forEach((block) => {
@@ -10648,6 +10657,7 @@ import sound from './bbasic/sound';
 import avoxMemory, {PXE_SAVE_STATEMENT} from './bbasic/avox-memory';
 import {reservePxeOffsetDevVars, pxeOffsetPlacement, displayRamListPlaces} from './bbasic/offset-pxe';
 import list, {listDefinitions, listClearLines} from './bbasic/list';
+import {savedVariablesOf} from '../utils/saved-variables';
 import speech, {prepareSpeech, generateSpeechChecks, SPEECH_POSITION_VAR, SPEECH_POSITION_HIGH_VAR, SPEECH_QUEUE_VARS,
   HIGH_SCORE_VARS, voiceNoteCounterVar, voiceNoteTimerVar} from './bbasic/speech';
 import soundfx, {envelopeFlatOn, envelopeFlatOverflowed, setEnvelopeFlatDisabled, soundEffectChannelHasEnvelope, resetEnvelopeConfigs, resetSoundDescriptions, getSoundDescriptions, resetPitchTables,

@@ -40,17 +40,19 @@ function buildListOptions() {
   return names.map((name) => [name, name]);
 }
 
-const LIST_USER_TYPES = ['list_set', 'list_change', 'list_get', 'list_length'];
+const LIST_USER_TYPES = ['list_set', 'list_change', 'list_get', 'list_length', 'list_copy', 'list_fill'];
+// The fields that name a list (Copy list names two: the one it copies, FROM, and the one it copies into).
+const LIST_FIELDS = ['LIST', 'FROM'];
 
 const fixListNames = (workspace) => {
   const names = definedListNames(workspace);
   if (!names.length) return;
-  LIST_USER_TYPES.forEach((type) => workspace.getBlocksByType(type, false).forEach((block) => {
-    const field = block.getField('LIST');
+  LIST_USER_TYPES.forEach((type) => workspace.getBlocksByType(type, false).forEach((block) => LIST_FIELDS.forEach((name) => {
+    const field = block.getField(name);
     if (!field) return;
-    const current = block.getFieldValue('LIST');
+    const current = block.getFieldValue(name);
     setNameDropdownValue(field, names.includes(current) ? current : names[0]);
-  }));
+  })));
 };
 
 // A List block renamed takes the item blocks that named it along.
@@ -59,11 +61,11 @@ const cascadeListRename = (workspace, event) => {
   if (!event.oldValue || !event.newValue || event.oldValue === event.newValue) return;
   const changed = workspace.getBlockById(event.blockId);
   if (!changed || changed.type !== 'list_define') return;
-  LIST_USER_TYPES.forEach((type) => workspace.getBlocksByType(type, false).forEach((block) => {
-    if (block.getFieldValue('LIST') !== event.oldValue) return;
-    const field = block.getField('LIST');
+  LIST_USER_TYPES.forEach((type) => workspace.getBlocksByType(type, false).forEach((block) => LIST_FIELDS.forEach((name) => {
+    if (block.getFieldValue(name) !== event.oldValue) return;
+    const field = block.getField(name);
     if (field) setNameDropdownValue(field, event.newValue);
-  }));
+  })));
 };
 
 const ensureListListener = (workspace) => {
@@ -135,6 +137,40 @@ Blockly.Blocks['list_get'] = {
     this.setOutput(true, 'Number');
     this.setStyle('variable_blocks');
     this.setTooltip('An item of a list. ' + ITEM_TOOLTIP);
+    pickFirstList(this);
+  },
+};
+
+// The whole of a list at once (asked 2026-12-20: "copy or fill a list in one block"; on the second console 7800basic's memcpy and memset).
+Blockly.Blocks['list_copy'] = {
+  init: function() {
+    this.appendDummyInput()
+        .appendField('copy list')
+        .appendField(listField(this), 'FROM')
+        .appendField('into')
+        .appendField(listField(this), 'LIST');
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setStyle('variable_blocks');
+    this.setTooltip('Copies the items of a list into another list, item 0 into item 0 and so on. When one list is longer, only as many items as ' +
+      'the shorter one has are copied; the other items stay as they are.');
+    // (In the toolbox: the first list into the second, when there are two.)
+    pickFirstName(this, 'FROM', definedListNames);
+    pickFirstName(this, 'LIST', (workspace) => definedListNames(workspace).slice(1).concat(definedListNames(workspace)));
+  },
+};
+
+Blockly.Blocks['list_fill'] = {
+  init: function() {
+    this.appendDummyInput()
+        .appendField('fill list')
+        .appendField(listField(this), 'LIST');
+    this.appendValueInput('VALUE').setCheck('Number').appendField('with');
+    this.setInputsInline(true);
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setStyle('variable_blocks');
+    this.setTooltip('Sets every item of a list to the same number (0 to 255).');
     pickFirstList(this);
   },
 };

@@ -5,6 +5,7 @@
 // through the same WASI runner as batari Basic's (hooks/wasi-runner.js), in one work folder ('.')
 // the tools share, with the 7800basic folder (its includes) beside it.
 import {runWasi} from './wasi-runner';
+import {copyChipTables} from '../utils/bankset-7800';
 
 const BASIC_DIR = '/b7800';
 const tool = (name) => `7800basic/${name}.wasm`;
@@ -112,6 +113,7 @@ export const compile7800basic = async (source, files, log, packs = []) => {
   // A bankset ROM (set bankset on) has a second ROM assembled first; its symbols go to the main one.
   const bankset = work['banksetrom.asm'] !== undefined;
   let banksetBin = null;
+  let banksetList = '';
   if (bankset) {
     const banksetDasm = await run('dasm', [`${BASIC_DIR}/includes/banksetskeleton.asm`, `-I${BASIC_DIR}/includes`, '-f3',
       '-lbanksetrom.list.txt', '-p20', '-sbanksetrom.symbol.txt', '-obanksetrom.bin']);
@@ -122,6 +124,7 @@ export const compile7800basic = async (source, files, log, packs = []) => {
     }
     banksetBin = raw.slice();
     work = workFolderOf(banksetDasm);
+    banksetList = work['banksetrom.list.txt'] || '';
     const symbols = await run('banksetsymbols', []);
     work = workFolderOf(symbols);
   }
@@ -140,6 +143,13 @@ export const compile7800basic = async (source, files, log, packs = []) => {
   if (sign.exitCode !== 0) throw compileError('Errors while signing the ROM.', sign.stdout + sign.stderr);
   work = workFolderOf(sign);
   if (banksetBin) {
+    // (The tables the graphics chip reads too, copied to the same place in the graphics half: see utils/bankset-7800.js.)
+    const main = Uint8Array.from(work[`${name}.bin`], (character) => character.charCodeAt(0));
+    try {
+      banksetBin = copyChipTables(main, banksetBin, work[`${name}.symbol.txt`], banksetList);
+    } catch (e) {
+      throw compileError(e.message, '');
+    }
     work[`${name}.bin`] += toByteString(banksetBin);
   }
 

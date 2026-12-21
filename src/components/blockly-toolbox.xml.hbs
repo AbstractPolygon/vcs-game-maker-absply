@@ -1467,6 +1467,9 @@
     {{/if}}
     {{#if saveLoadOn}}
     <category name="Save/Load" colour="rgb(158, 157, 36)">
+        <block type="game_save"></block>
+        <block type="game_load"></block>
+        {{#if avoxMemoryOn}}
         <block type="avox_memory_save">
             <value name="VALUE"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
             <value name="SLOT"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
@@ -1482,6 +1485,7 @@
             <value name="PLACE"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
         </block>
         <block type="avox_highscore_clear"></block>
+        {{/if}}
     </category>
     {{/if}}
     <category name="Text" colour="rgb(233, 30, 99)">

@@ -517,8 +517,8 @@ export default (Blockly, B) => {
   // ---------------------------------------------------------------- Lists
   // A list is a run of bytes in the RAM from $2200 (see variableDims), an item read and written as name[index]. The first List block
   // of a name gives its count (1 to 128).
-  const listOf = (block) => {
-    const name = block.getFieldValue('LIST');
+  const listOf = (block, field = 'LIST') => {
+    const name = block.getFieldValue(field);
     if (!name) return null;
     if (!B.lists.has(name)) {
       const define = B.enabledBlocks.find((other) => other.type === 'list_define' && other.getFieldValue('NAME') === name);
@@ -530,6 +530,36 @@ export default (Blockly, B) => {
   };
   forBlock['list_define'] = function() {
     return '';
+  };
+  // Save game and Load game: 7800basic's savememory and loadmemory of the Options tab's Saved variables, in the area of a difficulty
+  // level the game does not use (gamedifficulty 3; the app shows no 7800basic high score table, so it is put back to 0 after).
+  const savedNames = () => B.savedVariables.map((variable) => B.variableName(variable.getId())).join(' ');
+  forBlock['game_save'] = function() {
+    if (!B.savedVariables.length) return 'rem save game: no Saved variables on the Options tab\n';
+    return `gamedifficulty = 3\nsavememory ${savedNames()}\ngamedifficulty = 0\n`;
+  };
+  forBlock['game_load'] = function() {
+    if (!B.savedVariables.length) return 'rem load game: no Saved variables on the Options tab\n';
+    return `gamedifficulty = 3\nloadmemory ${savedNames()}\ngamedifficulty = 0\n`;
+  };
+  // A whole list at once: 7800basic's memcpy (as many items as the shorter list has) and memset (a number; a value worked out is put in
+  // each item by a loop, as memset takes only a number).
+  forBlock['list_copy'] = function(block) {
+    const from = listOf(block, 'FROM');
+    const list = listOf(block);
+    if (!from || !list) return 'rem copy list: no List block of that name\n';
+    if (from === list) return '';
+    return `memcpy ${list.name} ${from.name} ${Math.min(from.count, list.count)}\n`;
+  };
+  forBlock['list_fill'] = function(block) {
+    const list = listOf(block);
+    if (!list) return `rem fill list: no List block named ${block.getFieldValue('LIST') || '(none)'}\n`;
+    const item = value(block, 'VALUE', B.ORDER_ASSIGNMENT) || '0';
+    const literal = literalOf(item);
+    if (literal !== null) return `memset ${list.name} ${literal & 255} ${list.count}\n`;
+    const held = B.devVar('_listindex');
+    const loop = B.newLabel('fill');
+    return `${held} = ${item}\nasm\nlda ${held}\nldx #${list.count - 1}\n@${loop}\nsta ${list.name},x\ndex\nbpl ${loop}\nend\n`;
   };
   // (7800basic takes a number or a variable as an index, not an expression or another list's item: one of those is worked out first.)
   const plainIndex = (index) => literalOf(index) !== null || /^[A-Za-z_]\w*$/.test(index);

@@ -9,6 +9,7 @@ import {processSoundEffectsStorageDefaults} from '../../blocks/soundfx';
 import {registerMemorySubroutine} from './avox-memory';
 import {isPxe} from '../../utils/pxe';
 import {is7800} from '../../utils/console';
+import {usesSaveGame} from '../../utils/saved-variables';
 import {isVoiceInstrument, noteSpeechBytes} from '../../utils/note-speech';
 import {musicSongIndexVarName} from './music';
 import {isIdMode} from '../../blocks/name-or-id';
@@ -113,7 +114,12 @@ export const prepareSpeech = (Blockly, workspace) => {
   const rangeStart = Blockly.BBasic.pxeMemory ? 0 : Math.max(0, Math.min(127, Math.round(Number(avoxConfig.avoxFileStart ?? 65))));
   const rangeEnd = Blockly.BBasic.pxeMemory ? 0 : Math.max(rangeStart, Math.min(127, Math.round(Number(avoxConfig.avoxFileEnd ?? 65))));
   Blockly.BBasic.avoxFileRange = {start: rangeStart, end: rangeEnd};
-  Blockly.BBasic.avoxMemoryUsed = Blockly.BBasic.avoxHighScoresUsed ||
+  // (Save game and Load game use it on the 2600; on the Atari 7800 they are 7800basic's savememory and loadmemory, see b7800/blocks.js.)
+  Blockly.BBasic.saveGameUsed = !is7800(config) && usesSaveGame(memoryBlocks);
+  if (!is7800(config) && !Blockly.BBasic.saveGameUsed && usesSaveGame(allBlocks)) {
+    appendCompileLog('The Save game and Load game blocks are left out: they keep the variables in the AtariVox memory, and the AtariVox is off (Options tab, ROM Options).', 'info');
+  }
+  Blockly.BBasic.avoxMemoryUsed = Blockly.BBasic.avoxHighScoresUsed || Blockly.BBasic.saveGameUsed ||
     memoryBlocks.some((block) => block.type === 'avox_memory_save' || block.type === 'avox_memory_load' || block.type === 'avox_memory_check');
   // (The save data of PXE is one file, so the file number of a block means nothing there.)
   if (Blockly.BBasic.pxeMemory && memoryBlocks.some((block) => {
