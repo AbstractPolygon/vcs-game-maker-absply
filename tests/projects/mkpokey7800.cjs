@@ -1,4 +1,5 @@
-// usage: node tests/projects/mkpokey7800.cjs -> tests/projects/pokey_7800.vcsgm, pokeyA_7800.vcsgm, pokeyB_7800.vcsgm (from
+// usage: node tests/projects/mkpokey7800.cjs -> tests/projects/pokey_7800.vcsgm, pokeyA_7800.vcsgm, pokeyB_7800.vcsgm, pokeyrough_7800.vcsgm,
+// pokeybuzzy_7800.vcsgm (from
 // gen_7800.vcsgm's configuration, Console 7800, the POKEY sound option on): POKEY's channels (2 to 5) in the second console's generator
 // (generators/b7800/sound.js). Check them with js7800/pokeyaudio.cjs (the pitch of the sound) and js7800/ramwatch.cjs (pokeydetected,
 // the variables below).
@@ -48,11 +49,11 @@ const songOf = (tracks) => ({songs: [{id: 1, name: 'Tune', tempo: 120, loop: fal
   tempo: 120, useOwnTempo: false, stepCount: 4, tracks}], sequence: [{id: 1, patternId: 1, count: 1}]}], instrumentColors: {}, subdivision: 8,
 noteLengthUnitsMigrated: true});
 
-const write = (file, title, songs, list) => {
+const write = (file, title, songs, list, soundEffects = cards) => {
   const doc = yaml.load(fs.readFileSync(path.join(dir, 'gen_7800.vcsgm'), 'utf8'));
   doc.configuration.projectTitle = title;
   doc.configuration.pokeySound = true;
-  doc['sound-effects'] = {soundEffects: cards};
+  doc['sound-effects'] = {soundEffects};
   doc.songs = songs;
   doc['blockly-workspace'] = '<xml xmlns="https://developers.google.com/blockly/xml"><variables><variable id="v_fc">fc</variable></variables>' +
     `<block type="event_block" x="20" y="20"><field name="EVENT">gameplay_update</field><statement name="DO">${chain([change('fc'), ...list])}` +
@@ -70,3 +71,8 @@ write('pokey_7800.vcsgm', 'POKEY 7800', songOf([
 write('pokeyA_7800.vcsgm', 'POKEY A 7800', songOf([{id: 1, soundEffectId: 1, channel: 2, notes: [note(0, 69, 128)]}]),
     [at(5, [play(1, false)])]);
 write('pokeyB_7800.vcsgm', 'POKEY B 7800', songOf([]), [at(5, [sfx(4, 5)])]);
+// The same with Blip as two of the waveforms whose pitch the build works out apart from the tone's, 120 frames, for js7800/pokeypreview.cjs:
+// Rough (5-bit) at 220 Hz, and Buzzy (4-bit) at 284.1 Hz, where the nearest AUDF (14) is silent on the chip.
+const blipAs = (settings) => cards.map((c) => (c.name === 'Blip' ? {...c, duration: 120, ...settings} : c));
+write('pokeyrough_7800.vcsgm', 'POKEY rough 7800', songOf([]), [at(5, [sfx(4, 5)])], blipAs({pokeyWave: 0x20, dpcFrequency: 220}));
+write('pokeybuzzy_7800.vcsgm', 'POKEY buzzy 7800', songOf([]), [at(5, [sfx(4, 5)])], blipAs({pokeyWave: 0xC0, dpcFrequency: 284.1}));

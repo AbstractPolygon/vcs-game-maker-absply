@@ -1,6 +1,7 @@
 // usage: node voxcheck.cjs rom.bin [frames] [speakjet.wasm] -> runs a ROM on 6502.ts with the AtariVox of tools/stellerator/atarivox.js in the
 // right port, as the app's worker does (the program's SWCHA and SWACNT writes with their CPU cycle, the speech rendered once a frame), and prints
 // the bytes the chip was sent, its sample rate and how much speech it made. The chip is public/js/speakjet.wasm unless another is given.
+// PEEK=hex,hex,... also prints those RAM addresses after the last frame (hex values).
 const P = require('../lib/paths.cjs');
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +18,8 @@ const [, , file, frames = '300', wasmArg] = process.argv;
 const wasmFile = wasmArg || ROOT + 'public/js/speakjet.wasm';
 globalThis.self = globalThis;
 self.importScripts = (name) => require(path.join(ROOT, 'public/js', name));
+// (DPC+'s ARM emulator then takes Node for a worker and reads its location.)
+self.location = {href: ''};
 globalThis.fetch = async () => new Response(fs.readFileSync(wasmFile), {headers: {'content-type': 'application/wasm'}});
 const {createAtariVox} = require(ROOT + 'tools/stellerator/atarivox');
 
@@ -73,5 +76,6 @@ const {createAtariVox} = require(ROOT + 'tools/stellerator/atarivox');
   const rate = vox.sampleRate;
   console.log(`${path.basename(file)} ${frames} frames: sent [${vox.state.sent.join(' ')}] rate ${rate} samples ${samples} sounding ${(sounding / rate).toFixed(2)}s ` +
     `peak ${peak.toFixed(3)} render ${(renderMs / Number(frames)).toFixed(3)} ms/frame`);
+  if (process.env.PEEK) console.log('peek ' + process.env.PEEK.split(',').map((a) => bus.peek(parseInt(a, 16)).toString(16)).join('/'));
   process.exit(0);
 })();
