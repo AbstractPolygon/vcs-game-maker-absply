@@ -3,6 +3,8 @@
 // samples' RMS) and its pitch (Hz, from the crossings of the middle level), and 7800basic's pokeydetected (non-zero: the emulator has POKEY).
 //
 //   node tests/js7800/pokeyaudio.cjs rom.a78 rom.sym [from] [to] [every]
+//
+// INPUT presses the console's reset, select and pause switches at given frames, e.g. INPUT=60:pause,62:pause:up.
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
@@ -27,6 +29,17 @@ const send = (data) => self.onmessage({data});
 const rom = fs.readFileSync(romPath);
 send({type: 'call', name: 'loadRom', args: [rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.length)]});
 
+const SWITCHES = {reset: 'Reset', select: 'Select', pause: 'Pause'};
+const input = new Map();
+(process.env.INPUT || '').split(',').filter(Boolean).forEach((item) => {
+  const [frame, control, state] = item.split(':');
+  if (!input.has(Number(frame))) input.set(Number(frame), []);
+  input.get(Number(frame)).push({control, down: state !== 'up'});
+});
+const apply = (frame) => (input.get(frame) || []).forEach(({control, down}) => {
+  if (SWITCHES[control]) send({type: 'call', name: (down ? 'press' : 'release') + SWITCHES[control], args: []});
+});
+
 const detected = symbols.has('pokeydetected') ? symbols.get('pokeydetected') : 0x2108;
 let t = 0;
 let window = [];
@@ -46,6 +59,7 @@ const report = (frame) => {
   console.log(`${frame} rms ${rms.toFixed(4)} pitch ${rms > 0.002 ? (crossings / 2 / seconds).toFixed(1) : '-'} Hz pokeydetected ${peek ? peek.values[0] : '?'}`);
 };
 for (let frame = 1; frame <= to; frame++) {
+  apply(frame);
   t += 1000 / 60;
   send({type: 'tick', timestamp: t});
   out.filter((m) => m.type === 'audio').forEach((m) => {
