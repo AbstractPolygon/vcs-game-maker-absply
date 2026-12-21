@@ -12,11 +12,11 @@ const baseOf = (length) => (length <= 0xC000 ? 0x10000 - length : 0x8000);
 
 // The places in the file the graphics half's listing (dasm -l) puts bytes at, [from, to) each: a line with bytes runs to the next line's
 // address (a line shows its first 4 bytes, and a * when it has more). A line is its number, its address, and then its bytes (up to 4 pairs
-// of hex digits, ended by a tab) before its source text.
+// of hex digits, ended by a tab, or by a space and a tab: dasm pads 3 bytes so) before its source text.
 export const listedRanges = (list, length) => {
   const base = baseOf(length);
   const lines = String(list || '').split(/\r?\n/).map((line) => {
-    const match = /^\s*\d+\s+(U?)([0-9a-fA-F]+)(?:[\t ]+((?:[0-9a-fA-F]{2} ){0,3}[0-9a-fA-F]{2})(\*?)\t)?/.exec(line);
+    const match = /^\s*\d+\s+(U?)([0-9a-fA-F]+)(?:[\t ]+((?:[0-9a-fA-F]{2} ){0,3}[0-9a-fA-F]{2})(\*?) ?\t)?/.exec(line);
     if (!match || match[1]) return null;
     return {address: parseInt(match[2], 16), bytes: match[3] ? match[3].split(' ').length : 0, more: match[4] === '*'};
   }).filter(Boolean);

@@ -857,7 +857,7 @@ import {titleKernelImagesToPictures7800, titlePicturesToKernelImages} from './ut
 import {buildRom, cancelBuild, useRomCapacity, useRomOutdated, useHasCompiledRom, useCompiledRomBytes,
   useBuildInProgress} from './hooks/rom';
 import {restartEmulatorRom, safeWithGopher2600} from './hooks/emulator';
-import {applyEmulatorConsole, is7800} from './hooks/rom-7800';
+import {applyEmulatorConsole, describeLastCrash7800, is7800} from './hooks/rom-7800';
 import {useLastLoadedRomBytes} from './hooks/rom-status';
 import {useRemountKey} from './hooks/delete-history';
 import {useEmulatorSettings, saveEmulatorSettings} from './hooks/emulator-settings';
@@ -1098,6 +1098,7 @@ export default {
     window.addEventListener('gopher2600-ready', this.handleGopher2600Ready);
     window.addEventListener('emulator-debug', this.handleEmulatorDebug);
     window.addEventListener('emulator-pxe-overrun', this.handlePxeOverrun);
+    window.addEventListener('emulator-crash', this.handleEmulatorCrash);
     this.sendDebugWatch();
     this.emulatorWatchdogTimer = window.setInterval(this.checkEmulatorCanvas, EMULATOR_WATCHDOG_INTERVAL);
   },
@@ -1111,6 +1112,7 @@ export default {
     window.removeEventListener('gopher2600-ready', this.handleGopher2600Ready);
     window.removeEventListener('emulator-debug', this.handleEmulatorDebug);
     window.removeEventListener('emulator-pxe-overrun', this.handlePxeOverrun);
+    window.removeEventListener('emulator-crash', this.handleEmulatorCrash);
     if (this.emulatorResizeObserver) {
       this.emulatorResizeObserver.disconnect();
       this.emulatorResizeObserver = null;
@@ -1654,6 +1656,11 @@ export default {
     // a line in the build log, once.
     handlePxeOverrun(event) {
       if (event.detail) appendCompileLogOnce(String(event.detail), 'warning');
+    },
+    // The second console's game crashed in the emulator (7800basic's yellow or red screen): what and where, in the build log.
+    handleEmulatorCrash(event) {
+      const text = event.detail ? describeLastCrash7800(event.detail) : '';
+      if (text) appendCompileLogOnce(text, 'error');
     },
     attachEmulator() {
       const container = document.getElementById('gopher2600-target-container');

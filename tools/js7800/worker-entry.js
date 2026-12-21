@@ -21,6 +21,11 @@
 //        {type: 'peek', id, values}                       the bytes a peek call asked for
 //        {type: 'debug', pc, a, x, y, s, flags, scanlines, cpuCycles, busyCycles, dmaCycles, frame, variables}
 //                                                         the debug info, after the frames of a tick while it is on
+//        {type: 'crash', frame, pc, s, background, memory}  once, the first frame the CPU is jammed (a KIL opcode: 7800basic's
+//                                                         crash screens end on one): where it stopped, the stack pointer, the
+//                                                         background color (7800basic's: $1A a BRK, $45 the stack canary) and
+//                                                         what the CPU sees of the RAM, the stack and the
+//                                                         cartridge (the banks in), 64K by address
 //
 // aspect is how wide a pixel is shown, over how tall: a 7800 pixel (320 to a line) is half a TIA
 // color clock, so it is one NTSC pixel, 0.91 as wide as tall.
@@ -379,6 +384,7 @@ const start = () => {
   loadPalette();
   state.framePeriod = 1000 / (ProSystem.GetFrequency() || 60);
   state.frames = 0;
+  state.crashPosted = false;
   state.accumulator = 0;
   state.lastTimestamp = null;
   return true;
@@ -420,6 +426,19 @@ const postDebug = () => {
   });
 };
 
+// The crash, once (see the 'crash' message above). App.vue says in the build log what crashed and where (hooks/rom-7800.js).
+const postCrash = () => {
+  if (state.crashPosted || !Sally.IsSallyJammed()) return;
+  state.crashPosted = true;
+  const memory = new Uint8Array(0x10000);
+  // (The RAM, the stack and the cartridge: the TIA's, MARIA's and the RIOT's registers are left at 0, a read of some changes them.)
+  [[0x40, 0x100], [0x140, 0x200], [0x1800, 0x2800], [0x4000, 0x10000]].forEach(([from, to]) => {
+    for (let address = from; address < to; address++) memory[address] = Memory.Read(address) & 0xFF;
+  });
+  post({type: 'crash', frame: state.frames, pc: Sally.GetSallyPC().getW(), s: Sally.GetSallyS(), background: Memory.Read(0x20) & 0xFF,
+    memory: memory.buffer}, [memory.buffer]);
+};
+
 const stepFrame = () => {
   startFrameReads();
   frameCount.busy = 0;
@@ -429,6 +448,7 @@ const stepFrame = () => {
   if (state.debug) state.frameTime = {busy: frameCount.busy, dma: ProSystem.GetDebugMariaCycles()};
   Sound.Store();
   postAtariVox();
+  postCrash();
 };
 
 const runTick = (timestamp) => {

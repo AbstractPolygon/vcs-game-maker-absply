@@ -782,6 +782,10 @@ export default (Blockly, B) => {
     B.addGameEvent(block.getFieldValue('EVENT'), statements(block, 'DO'));
     return '';
   };
+  // Restart console: 7800basic's reboot (the game starts again as at power on).
+  forBlock['event_restart'] = function() {
+    return 'reboot\n';
+  };
   forBlock['event_change_state'] = function(block) {
     const target = `${block.getFieldValue('STATE')}_start`;
     // (The start event of a state changing to that state would start itself again and again: it does nothing there.)

@@ -82,6 +82,15 @@ Blockly.defineBlocksWithJsonArray([
     'tooltip': 'Changes the game state.',
   },
 
+  // Restart console (asked 2026-12-21): the game starts again as if the console had just been switched on (bB's and 7800basic's reboot).
+  {
+    'type': 'event_restart',
+    'message0': 'Restart console',
+    'previousStatement': null,
+    'colour': 'rgb(39, 176, 176)',
+    'tooltip': 'Starts the game again as if the console had just been switched on: the variables are cleared and it begins with System start and the title screen. What a Save game block saved stays saved.',
+  },
+
   // Block for even/odd frames
   {
     'type': 'event_frame_even_odd',

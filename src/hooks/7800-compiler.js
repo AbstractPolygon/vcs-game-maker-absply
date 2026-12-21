@@ -61,9 +61,10 @@ const compileError = (stage, text) => {
  * @param {!Array<{source: string, bin: string, asm: string}>=} packs Graphics to keep packed (generators/b7800/background.js
  *     characterGraphics): each a separate program (set dumpgraphics) whose graphics block 7800basic writes out first, put in the work
  *     folder as bin (the block, which the program packs with inccompress) and asm (its labels, at the place it is unpacked to).
+ * @param {string=} headerName The game's name in the .a78 header (hooks/rom-7800.js headerName7800Of); '' keeps 7800header's.
  * @return {Promise<{output: Uint8Array, bin: Uint8Array, symbols: string, list: string, asm: string}>}
  */
-export const compile7800basic = async (source, files, log, packs = []) => {
+export const compile7800basic = async (source, files, log, packs = [], headerName = '') => {
   const say = (text, level = 'info') => {
     if (log) log(text, level);
   };
@@ -153,6 +154,8 @@ export const compile7800basic = async (source, files, log, packs = []) => {
     work[`${name}.bin`] += toByteString(banksetBin);
   }
 
+  // (The game's name in the header: a command of the file 7800header reads, after the ones 7800basic wrote.)
+  if (headerName) work['a78info.cfg'] = `${(work['a78info.cfg'] || '').replace(/\n?$/, '\n')}name ${headerName}\n`;
   const header = await run('7800header', ['-o', '-f', 'a78info.cfg', `${name}.bin`]);
   const a78 = header.rawFiles[`./${name}.a78`];
   if (!a78) throw compileError('Errors while adding the .a78 header.', header.stdout + header.stderr);

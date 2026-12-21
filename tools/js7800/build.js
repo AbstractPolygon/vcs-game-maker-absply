@@ -35,7 +35,7 @@ const STUBS = [
 // and the memory's data line, and the lines of a driving controller, trak-ball or mouse) and sees the writes to the RIOT's timer (where
 // 7800basic's controller reads start); the paddles of worker-entry.js see the program's
 // writes to VBLANK (its bit 7 dumps the paddles' capacitors) with their cycle, and give bit 7 of INPT0 to INPT3 (a capacitor charged) as
-// they are read; the TIA's sound registers can be read (for the tests' tiaSound call).
+// they are read; the TIA's sound registers can be read (for the tests' tiaSound call); a KIL opcode jams the CPU (see the Sally.js entry).
 const PATCHES = [
   {file: /[\\/]prosystem[\\/]Tia\.js$/, edits: [
     ['export {', 'function GetSoundRegisters() {\n  return [...tia_audc, ...tia_audf, ...tia_audv];\n}\n\nexport {\n  GetSoundRegisters,'],
@@ -71,8 +71,20 @@ const PATCHES = [
       '    pokey_clockFraction += CYCLES_PER_SCANLINE / 8;\n    var pcount = Math.floor(pokey_clockFraction);\n' +
       '    pokey_clockFraction -= pcount;\n    for (pcycles = 0; pcycles < pcount; pcycles++) {'],
   ]},
+  // A KIL opcode ($02 or $12, which 7800basic's crash screens end on) jams the CPU as on a real 6502: JS7800 ran on past it as a 1-byte
+  // no-op into whatever followed. The program counter stays on it; ProSystem's cpu_Step then runs nothing and takes no interrupt, while
+  // MARIA goes on; loading or resetting the cartridge (Sally's reset) frees it. worker-entry.js reports the crash (the 'crash' message).
+  {file: /[\\/]prosystem[\\/]Sally\.js$/, edits: [
+    ['function sally_Reset() {\n', 'var sally_jammed = false;\nfunction IsSallyJammed() {\n  return sally_jammed;\n}\n\n' +
+      'function sally_Reset() {\n  sally_jammed = false;\n'],
+    ['    case 0x02:\n//console.log(\'unmapped opcode', '    case 0x02:\n      sally_jammed = true;\n      sally_pc.setW(opcodeMem);\n' +
+      '//console.log(\'unmapped opcode'],
+    ['  GetSallyPC\n}', '  GetSallyPC,\n  IsSallyJammed\n}'],
+  ]},
   // The debug info's CPU time (worker-entry.js): each instruction's address (-1 for an interrupt's start) and the clocks it took.
   {file: /[\\/]prosystem[\\/]ProSystem\.js$/, edits: [
+    ['  var cycles;\n  if (nmi_pending) {\n', '  var cycles;\n  if (Sally.IsSallyJammed()) {\n    nmi_pending = false;\n' +
+      '    nmi_after_next_instruction = false;\n    cycles = 2;\n  } else if (nmi_pending) {\n'],
     ['function cpu_Step() {\n  var start = prosystem_cycles;\n', 'var cpu_step_hook = null;\nfunction SetCpuStepHook(hook) {\n' +
       '  cpu_step_hook = hook;\n}\n\nfunction cpu_Step() {\n  var start = prosystem_cycles;\n' +
       '  var step_pc = cpu_step_hook && !nmi_pending ? Sally.GetSallyPC().getW() : -1;\n'],
@@ -96,7 +108,7 @@ const js7800Plugin = {
       return stub ? {path: path.join(__dirname, 'stubs', stub.file)} : undefined;
     });
     // The core files that are changed (see PATCHES).
-    build.onLoad({filter: /[\\/]prosystem[\\/](Riot|Memory|Tia|ProSystem|Pokey)\.js$/}, (args) => {
+    build.onLoad({filter: /[\\/]prosystem[\\/](Riot|Memory|Tia|ProSystem|Pokey|Sally)\.js$/}, (args) => {
       const patch = PATCHES.find((entry) => entry.file.test(args.path));
       if (!patch) return undefined;
       let text = fs.readFileSync(args.path, 'utf8').replace(/\r\n/g, '\n');

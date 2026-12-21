@@ -27,6 +27,11 @@ export default (Blockly) => {
     return '';
   };
 
+  // Restart console: bB's reboot (the start of the program, as at power on).
+  Blockly.BBasic['event_restart'] = function() {
+    return ' reboot\n';
+  };
+
   Blockly.BBasic['event_change_state'] = function(block) {
     // Change game state
     const stateName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('STATE'),

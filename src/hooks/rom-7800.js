@@ -12,6 +12,7 @@ import {setDebugVariables, setDebugTitleLoop, setDebugIdle7800, symbolsOf7800, c
 import {withGopher2600} from './emulator';
 import {showError} from '../utils/build-error';
 import {getDefaultTextFont} from '../utils/text-font';
+import {describeCrash7800} from '../utils/crash-7800';
 
 import {CONSOLE_7800, DEFAULT_SPRITE_COUNT_7800, is7800} from '../utils/console';
 export {CONSOLE_7800, CONSOLE_CHOICE_ENABLED, is7800} from '../utils/console';
@@ -74,8 +75,27 @@ export const options7800Of = (config) => {
     zoneProtection: config.zoneProtection7800 === true,
     debugColor: config.debugColor7800 === true,
     bankset: config.bankset7800 === true,
+    // (The name in the .a78 header, see headerName7800Of.)
+    headerName: headerName7800Of(config),
   };
 };
+
+// The name in the .a78 header (32 characters, which emulators and flash carts list the game by): the project's title, letters, digits,
+// spaces and a few marks only, '' for none (7800header then keeps its default, My Game). The compiler gives it to 7800header itself
+// (hooks/7800-compiler.js): 7800basic 0.41's set 7800header passes on only the first word and makes the next end statement an error.
+export const headerName7800Of = (config) => String((config && config.projectTitle) || '').replace(/[^A-Za-z0-9 .,!?&()+\-/]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 32).trim();
+
+// The listing and symbols of the ROM last put in the emulator, for its crash report (describeLastCrash7800).
+let lastBuild7800 = null;
+
+/**
+ * The build log's text for a crash of the second console's ROM in the emulator (the worker's 'crash' message, see
+ * tools/js7800/worker-entry.js), in the words of the 7800basic program last built (utils/crash-7800.js); '' with no build.
+ * @param {!Object} crash The worker's message: frame, pc, s, memory.
+ * @return {string}
+ */
+export const describeLastCrash7800 = (crash) => (lastBuild7800 ? describeCrash7800(crash, lastBuild7800.list, lastBuild7800.symbols) : '');
 
 // Sends the console choice to the emulator page (public/index.html's setConsole), which runs the matching emulator worker.
 export const applyEmulatorConsole = (config) => {
@@ -161,12 +181,14 @@ export const build7800PreviewRom = async (name, generate, graphicFiles, graphicP
   }
   let result;
   try {
-    result = await compile7800basic(source, graphicFiles(), (text, level) => appendCompileLog(text, level || 'info'), graphicPacks());
+    result = await compile7800basic(source, graphicFiles(), (text, level) => appendCompileLog(text, level || 'info'), graphicPacks(),
+        headerName7800Of(config));
   } catch (e) {
     appendCompileLog('Preview build failed.', 'error');
     showError(errorStorage, `Error while compiling ${name} preview code`, source, e);
     return false;
   }
+  lastBuild7800 = {list: result.list, symbols: result.symbols};
   loadInEmulator(config, result.output, false);
   appendCompileLog('Preview build succeeded.', 'stage');
   return true;
@@ -210,7 +232,7 @@ export const build7800Rom = async (generate, graphicFiles = () => ({}), measure 
     result = await compile7800basic(source, graphicFiles(), (text, level) => {
       buildLines.push(...String(text).split('\n'));
       appendCompileLog(text, level || 'info');
-    }, graphicPacks());
+    }, graphicPacks(), options.headerName);
   } catch (e) {
     appendCompileLog('The 7800basic build failed.', 'error');
     const tooBig = tooBigMessage7800(String(e && e.message), options.romSize);
@@ -219,6 +241,7 @@ export const build7800Rom = async (generate, graphicFiles = () => ({}), measure 
     return false;
   }
   // (A game that saves gets a memory in the Player 2 port, as a SaveKey would be: the emulator's AtariVox has one.)
+  lastBuild7800 = {list: result.list, symbols: result.symbols};
   loadInEmulator(config, result.output, !!config.enableAtariVox || /^\s*(save|load)memory\b/m.test(source), controllerKinds() || {});
   setCompiledRomBytes(result);
   const space = romSpaceOf7800(buildLines, options.romSize);
