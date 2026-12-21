@@ -1,8 +1,7 @@
 diff --git a/tools/gopher2600-wasm/vendor/github.com/jetsetilly/gopher2600/hardware/peripherals/savekey/savekey.go b/tools/gopher2600-wasm/vendor/github.com/jetsetilly/gopher2600/hardware/peripherals/savekey/savekey.go
-index 9458df5..a367352 100644
 --- a/tools/gopher2600-wasm/vendor/github.com/jetsetilly/gopher2600/hardware/peripherals/savekey/savekey.go
 +++ b/tools/gopher2600-wasm/vendor/github.com/jetsetilly/gopher2600/hardware/peripherals/savekey/savekey.go
-@@ -63,6 +63,10 @@ type SaveKey struct {
+@@ -63,6 +63,10 @@
  	// Update() function, so we can reuse it in the Step() function
  	swcha uint8
  
@@ -13,7 +12,7 @@ index 9458df5..a367352 100644
  	// only two bits of the SWCHA value is of interest to the i2c protocol.
  	// from the perspective of the second player (in which port the SaveKey is
  	// usually inserted) pin 2 is the data signal (SDA) and pin 3 is the
-@@ -191,17 +195,25 @@ const (
+@@ -191,14 +195,24 @@
  // Update implements the ports.Peripheral interface.
  func (sk *SaveKey) Update(data chipbus.ChangedRegister) bool {
  	switch data.Register {
@@ -37,12 +36,9 @@ index 9458df5..a367352 100644
  		}
 +		sk.swcha |= ^sk.swacnt & (maskSaveKeySDA | maskSaveKeySCL)
  
--		// push the savekey's current swcha value to the console
--		sk.bus.WriteSWCHx(sk.port, sk.swcha)
- 
  	default:
  		return true
-@@ -259,6 +271,11 @@ func (sk *SaveKey) Step() {
+@@ -256,6 +270,11 @@
  	sk.SDA.Tick(sk.swcha&maskSaveKeySDA == maskSaveKeySDA)
  	sk.SCL.Tick(sk.swcha&maskSaveKeySCL == maskSaveKeySCL)
  
@@ -54,7 +50,7 @@ index 9458df5..a367352 100644
  	// check for stop signal before anything else
  	if sk.State != SaveKeyStopped && sk.SCL.Hi() && sk.SDA.Rising() {
  		logger.Log(sk.env, "savekey", "stopped message")
-@@ -267,6 +284,14 @@ func (sk *SaveKey) Step() {
+@@ -264,6 +283,14 @@
  		return
  	}
  
@@ -69,7 +65,7 @@ index 9458df5..a367352 100644
  	// if SCL is not changing to a hi state then we don't need to do anything
  	if !sk.SCL.Rising() {
  		return
-@@ -274,7 +299,7 @@ func (sk *SaveKey) Step() {
+@@ -271,7 +298,7 @@
  
  	// if the console is waiting for an ACK then handle that now
  	if sk.Ack {
@@ -78,7 +74,7 @@ index 9458df5..a367352 100644
  			sk.bus.WriteSWCHx(sk.port, maskSaveKeySDA)
  			sk.Ack = false
  			return
-@@ -287,14 +312,9 @@ func (sk *SaveKey) Step() {
+@@ -284,14 +311,9 @@
  	// interpret i2c state depending on which state we are currently in
  	switch sk.State {
  	case SaveKeyStopped:
@@ -94,7 +90,7 @@ index 9458df5..a367352 100644
  			switch sk.Bits {
  			case readSig:
  				logger.Log(sk.env, "savekey", "reading message")
-@@ -315,14 +335,14 @@ func (sk *SaveKey) Step() {
+@@ -313,14 +335,14 @@
  		}
  
  	case SaveKeyAddressHi:
@@ -111,7 +107,7 @@ index 9458df5..a367352 100644
  			sk.EEPROM.Address |= uint16(sk.Bits)
  			sk.State = SaveKeyData
  			sk.Ack = true
-@@ -356,7 +376,7 @@ func (sk *SaveKey) Step() {
+@@ -354,7 +376,7 @@
  			}
  
  		case Writing:

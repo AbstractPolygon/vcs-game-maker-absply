@@ -65,10 +65,10 @@ func vcsCopyOverblankToRiotRam(mem *elfMemory) {
 func vcsLibInit(mem *elfMemory) {
 	switch mem.strongarm.running.state {
 	case 0:
-		mem.gpio.data[DATA_ODR] = 0x00
+		mem.gpio.data[DATA_ODR_IDX] = 0x00
 		mem.strongarm.running.state++
 	case 1:
-		mem.gpio.data[DATA_ODR] = 0x10
+		mem.gpio.data[DATA_ODR_IDX] = 0x10
 		mem.setNextRomAddress(0x1000)
 		mem.endStrongArmFunction()
 	}
@@ -203,17 +203,18 @@ func vcsSta3(mem *elfMemory) {
 
 // uint8_t snoopDataBus(uint16_t address)
 func snoopDataBus(mem *elfMemory) {
-	addrIn := uint16(mem.gpio.data[ADDR_IDR])
-	addrIn |= uint16(mem.gpio.data[ADDR_IDR+1]) << 8
+	addrIn := uint16(mem.gpio.data[ADDR_IDR_IDX])
+	addrIn |= uint16(mem.gpio.data[ADDR_IDR_IDX+1]) << 8
 	addrIn &= memorymap.MemtopCart
 
 	if addrIn == mem.strongarm.nextRomAddress {
 		// setting return value
-		mem.arm.RegisterSet(0, uint32(mem.gpio.data[DATA_IDR]))
+		mem.arm.RegisterSet(0, uint32(mem.gpio.data[DATA_IDR_IDX]))
+		mem.stream.snoopDataBus = false
 
 		// continue with additional NOP or end strongarm immediately
-		if mem.followSnoopBusWithNOP {
-			mem.followSnoopBusWithNOP = false
+		if mem.stream.followSnoopBusWithNOP {
+			mem.stream.followSnoopBusWithNOP = false
 			mem.runStrongArmFunction(vcsNop2)
 		} else {
 			mem.endStrongArmFunction()
@@ -227,12 +228,12 @@ func snoopDataBus(mem *elfMemory) {
 // snoopDataBus is significantly different when streaming is enabled
 func snoopDataBus_streaming(mem *elfMemory, addr uint16) {
 	if addr == mem.strongarm.nextRomAddress {
-		mem.arm.RegisterSet(0, uint32(mem.gpio.data[DATA_IDR]))
+		mem.arm.RegisterSet(0, uint32(mem.gpio.data[DATA_IDR_IDX]))
 		mem.stream.snoopDataBus = false
 
 		// continue with additional NOP or end strongarm immediately
-		if mem.followSnoopBusWithNOP {
-			mem.followSnoopBusWithNOP = false
+		if mem.stream.followSnoopBusWithNOP {
+			mem.stream.followSnoopBusWithNOP = false
 			mem.runStrongArmFunction(vcsNop2)
 		}
 	}
@@ -254,10 +255,10 @@ func vcsRead4(mem *elfMemory) {
 		}
 	case 2:
 		if mem.injectRomByte(uint8(address >> 8)) {
+			mem.stream.snoopDataBus = true
 			if mem.stream.active {
 				mem.endStrongArmFunction()
 				mem.stream.startDrain()
-				mem.stream.snoopDataBus = true
 			} else {
 				mem.setStrongArmFunction(snoopDataBus)
 			}
@@ -281,11 +282,11 @@ func vcsRead6(mem *elfMemory) {
 		}
 	case 2:
 		if mem.injectRomByte(uint8(address >> 8)) {
-			mem.followSnoopBusWithNOP = true
+			mem.stream.followSnoopBusWithNOP = true
+			mem.stream.snoopDataBus = true
 			if mem.stream.active {
 				mem.endStrongArmFunction()
 				mem.stream.startDrain()
-				mem.stream.snoopDataBus = true
 			} else {
 				mem.setStrongArmFunction(snoopDataBus)
 			}
@@ -319,11 +320,15 @@ func vcsStartOverblank(mem *elfMemory) {
 func vcsEndOverblank(mem *elfMemory) {
 	switch mem.strongarm.running.state {
 	case 0:
+		if mem.yieldDataBus(uint16(0x00a9)) {
+			mem.strongarm.running.state++
+		}
+	case 1:
 		mem.setNextRomAddress(0x1fff)
 		if mem.injectRomByte(0x00) {
 			mem.strongarm.running.state++
 		}
-	case 1:
+	case 2:
 		if mem.yieldDataBus(uint16(0x00ac)) {
 			mem.setNextRomAddress(0x1000)
 			mem.endStrongArmFunction()
@@ -578,10 +583,10 @@ func vcsJsr6(mem *elfMemory) {
 		}
 	case 2:
 		if mem.injectRomByte(uint8(mem.strongarm.running.registers[0] >> 8)) {
-			mem.gpio.data[ADDR_IDR] = uint8(mem.strongarm.running.registers[0])
-			mem.gpio.data[ADDR_IDR+1] = uint8(mem.strongarm.running.registers[0] >> 8)
-			mem.gpio.data[ADDR_IDR+2] = uint8(mem.strongarm.running.registers[0] >> 16)
-			mem.gpio.data[ADDR_IDR+3] = uint8(mem.strongarm.running.registers[0] >> 24)
+			mem.gpio.data[ADDR_IDR_IDX] = uint8(mem.strongarm.running.registers[0])
+			mem.gpio.data[ADDR_IDR_IDX+1] = uint8(mem.strongarm.running.registers[0] >> 8)
+			mem.gpio.data[ADDR_IDR_IDX+2] = uint8(mem.strongarm.running.registers[0] >> 16)
+			mem.gpio.data[ADDR_IDR_IDX+3] = uint8(mem.strongarm.running.registers[0] >> 24)
 
 			mem.endStrongArmFunction()
 		}
@@ -727,8 +732,8 @@ func vcsPla4Ex(mem *elfMemory) {
 
 // void vcsWaitForAddress(uint16_t address)
 func vcsWaitForAddress(mem *elfMemory) {
-	addrIn := uint16(mem.gpio.data[ADDR_IDR])
-	addrIn |= uint16(mem.gpio.data[ADDR_IDR+1]) << 8
+	addrIn := uint16(mem.gpio.data[ADDR_IDR_IDX])
+	addrIn |= uint16(mem.gpio.data[ADDR_IDR_IDX+1]) << 8
 	addrIn &= memorymap.MemtopCart
 	address := uint16(mem.strongarm.running.registers[0])
 	if addrIn == address {

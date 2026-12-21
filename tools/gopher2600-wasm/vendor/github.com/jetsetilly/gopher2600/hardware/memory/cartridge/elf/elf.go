@@ -348,6 +348,11 @@ func (cart *Elf) resetAddress() {
 func (cart *Elf) Access(addr uint16, _ bool) (uint8, uint8, error) {
 	if cart.mem.stream.active {
 		if !cart.mem.stream.drain {
+			// in the AccessPassive() function we check the remaining number of cycles to test
+			// whether the ARM seems to be running too slowly. we don't do that here and simply
+			// reset the cycle count to zero. this effectively solves a problem caused, I think, by
+			// vcsEndOverblank(). it's not an ideal solution but it works for now
+			cart.mem.cycles = 0
 			if !cart.runARM(addr) {
 				return 0, 0, nil
 			}
@@ -355,12 +360,12 @@ func (cart *Elf) Access(addr uint16, _ bool) (uint8, uint8, error) {
 
 		if addr == cart.mem.stream.peek().addr&memorymap.CartridgeBits {
 			e := cart.mem.stream.pull()
-			cart.mem.gpio.data[DATA_ODR] = e.data
+			cart.mem.gpio.data[DATA_ODR_IDX] = e.data
 		}
 	}
 
 	cart.mem.busStuffDelay = true
-	return cart.mem.gpio.data[DATA_ODR], mapper.CartDrivenPins, nil
+	return cart.mem.gpio.data[DATA_ODR_IDX], mapper.CartDrivenPins, nil
 }
 
 // AccessVolatile implements the mapper.CartMapper interface.
@@ -404,7 +409,18 @@ func (cart *Elf) runARM(addr uint16) bool {
 	// call arm once and then check for yield conditions
 	var cycles float32
 	cart.mem.yield, cycles = cart.arm.Run()
-	cart.mem.cycles += cycles
+
+	// we only accumulate cycles if we're not waiting on the data bus for snooping
+	//
+	// the relative complexity of this solution suggests that cycle accumulation and checking needs
+	// improving in the ELF package
+	if !cart.mem.stream.snoopDataBus {
+		// we also don't want long running sections of program to not be counted. preventing
+		// sections of less than 50 seems to be enough to prevent run-a-way snoopDataBus calls
+		if cart.mem.cycles < 50 {
+			cart.mem.cycles += cycles
+		}
+	}
 
 	// keep calling runArm() for as long as program does not need to sync with the VCS
 	for cart.mem.yield.Type != coprocessor.YieldSyncWithVCS {
@@ -466,9 +482,9 @@ func (cart *Elf) AccessPassive(addr uint16, data uint8) error {
 	}
 
 	// set GPIO data and address information
-	cart.mem.gpio.data[DATA_IDR] = data
-	cart.mem.gpio.data[ADDR_IDR] = uint8(addr)
-	cart.mem.gpio.data[ADDR_IDR+1] = uint8(addr >> 8)
+	cart.mem.gpio.data[DATA_IDR_IDX] = data
+	cart.mem.gpio.data[ADDR_IDR_IDX] = uint8(addr)
+	cart.mem.gpio.data[ADDR_IDR_IDX+1] = uint8(addr >> 8)
 
 	// if byte-streaming is active then the access is relatively simple
 	if cart.mem.stream.active {
@@ -481,10 +497,7 @@ func (cart *Elf) AccessPassive(addr uint16, data uint8) error {
 	// arrived through experimentation. a more efficient way of doing this
 	// hasn't been discovered yet
 
-	runStrongarm := func() bool {
-		if cart.mem.strongarm.running.function == nil {
-			return false
-		}
+	if cart.mem.strongarm.running.function != nil {
 		cart.mem.strongarm.running.function(cart.mem)
 		if cart.mem.strongarm.running.function == nil {
 			if cart.runARM(addr) {
@@ -492,25 +505,6 @@ func (cart *Elf) AccessPassive(addr uint16, data uint8) error {
 					cart.mem.strongarm.running.function(cart.mem)
 				}
 			}
-		}
-		return true
-	}
-
-	if runStrongarm() {
-		return nil
-	}
-
-	if cart.runARM(addr) {
-		if runStrongarm() {
-			return nil
-		}
-
-		if cart.runARM(addr) {
-			if runStrongarm() {
-				return nil
-			}
-
-			_ = cart.runARM(addr)
 		}
 	}
 

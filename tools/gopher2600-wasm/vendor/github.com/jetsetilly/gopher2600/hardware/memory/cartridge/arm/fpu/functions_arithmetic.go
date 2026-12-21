@@ -261,30 +261,39 @@ func (fpu *FPU) FPMulAdd(addend uint64, op1 uint64, op2 uint64, N int, fpscrCont
 		zeroA := typA == FPType_Zero
 
 		// "Determine sign and type product will have if it does not cause an Invalid Operation"
-		signP := sign1 == sign2
+
+		// the pseudo-code expresses the signP assignment as:
+		// 	signP = if sign1 == sign2 then ‘0’ else ‘1’;
+		signP := (sign1 || sign2) && !(sign1 && sign2)
+
 		infP := inf1 || inf2
 		zeroP := zero1 || zero2
 
-		// "Non SNaN-generated Invalid Operation cases are multiplies of zero by infinity and
-		// additions of opposite-signed infinities"
 		if (inf1 && zero2) || (zero1 && inf2) || (infA && infP && signA == !signP) {
+			// "Non SNaN-generated Invalid Operation cases are multiplies of zero by infinity and
+			// additions of opposite-signed infinities"
 			result = fpu.FPDefaultNaN(N)
 			fpu.FPProcessException(FPExc_InvalidOp, fpscr)
 
-			// "Other cases involving infinities produce an infinity of the same sign"
 		} else if (infA && !signA) || (infP && !signP) {
+			// "Other cases involving infinities produce an infinity of the same sign"
 			result = fpu.FPInfinity(false, N)
 		} else if (infA && signA) || (infP && signP) {
 			result = fpu.FPInfinity(true, N)
 
+		} else if zeroA && zeroP && signA == signP {
 			// "Cases where the result is exactly zero and its sign is not determined by the
 			// rounding mode are addition of the same-signed zeros"
-		} else if zeroA && zeroP && signA == signP {
 			result = fpu.FPZero(signA, N)
 
-			// Otherwise calculate numerical result and round it
 		} else {
+			// otherwise calculate numerical result and round it
+
+			// this isn't a good solution for a fused multiply-add and will likely have accuracy
+			// issues in some cases. it's better than using the math.FMA() function however which
+			// performs its own rounding before we round again below with FPRound()
 			resultValue := valueA + (value1 * value2)
+
 			if resultValue == 0.0 {
 				resultSign := fpscr.RMode() == FPRoundNegInf
 				result = fpu.FPZero(resultSign, N)

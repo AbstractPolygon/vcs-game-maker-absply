@@ -20,8 +20,8 @@ consistency.
 
 ## Local changes to the vendored gopher2600
 
-`vendor/` is gopher2600 from its master branch (commit ec5b70d, 2026-11-28, taken 2026-11-30; before it 295b9e1,
-2026-10-24; the last release, v0.57.2, has no AtariVox speech engine), with the SpeakJet module v0.5.7, and five local patches, kept in `patches/` so they can be reapplied after a re-vendor
+`vendor/` is gopher2600 v0.58.0 (commit b2ae939, released 2026-12-20, taken the same day; before it master ec5b70d of
+2026-11-28, and 295b9e1 of 2026-10-24), with the SpeakJet module v0.5.10, and five local patches, kept in `patches/` so they can be reapplied after a re-vendor
 (`git apply -p1 tools/gopher2600-wasm/patches/*.patch` from the root of the repository; run from this directory git skips the paths without a word; `go mod vendor` brings back the unpatched files):
 
 - `0001-vcs-step-no-closure-allocation.patch`: `VCS.Step()` built a new closure for
@@ -46,6 +46,13 @@ consistency.
   error, which the scanner reports as an error, so the emulator panicked at start-up and no ROM could run (0.53.1
   to 0.53.3 shipped a build with this). `prefs` now reads and writes nothing when `GOOS` is `js`.
 - `0005-savekey-i2c-lines-as-on-hardware.patch`: the SaveKey (and the AtariVox's memory) read the I2C lines in a way real drivers do not drive them: a start was an SDA low at a clock rise, a data bit was SDA falling, a released line read low, and the acknowledge was lost by the next register write. Now a start is SDA falling while SCL is high, a bit is the level of SDA at the clock rise, a line that is not an output reads high, and what the SaveKey drives is let go when the clock falls.
+
+At the v0.58.0 update, 0002 and 0005 were made again against it: v0.58.0's player `tick()` handles a NUSIZ change racing
+the scan counter's start (it only schedules the start, which 0002's check already covers), and its SaveKey fix for TinyELF
+Basic (a byte is full at 8 bits or more, the bits are cleared after the write signal) sits beside 0005's changes. With the five
+patches, 29 ROMs (DPC+, PXE, standard and 4K) gave the same frame hash over 2500 frames on v0.58.0 as on ec5b70d, and an
+AtariVox ROM sent the chip the same bytes and saved and loaded its memory the same way (SpeakJet 0.5.10 makes slightly different
+speech samples).
 
 The television's frame limiter is switched off in `main.go` (`tv.SetFPSLimit(false)`):
 left on, it padded every frame to a full 16.7 ms wait, and the page paces the
@@ -77,8 +84,8 @@ cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" ../../public/js/wasm_exec.js
 `default.pgo` is a CPU profile Go uses automatically (`-pgo=auto` is its default) to inline and
 de-virtualize the hot per-clock code. It made a frame about 11% faster (11.9 ms to 10.6 ms in the
 browser, alternating runs of a brick-breaker ROM; 8% on a title-screen ROM). The profile covers a
-title screen, a reference ROM and a game played with scripted joystick input. It was made again for the 2026-11-30 update
-from 15 of the app's ROMs (standard, Superchip, DPC+, PXE and music projects, 2500 frames each); the frames in WASM took the
+title screen, a reference ROM and a game played with scripted joystick input. It was made again for the 2026-11-30 update, and for v0.58.0 (2026-12-20: natively PXE frames about 5-10%
+faster than with the old profile, DPC+ within the noise), from 15 of the app's ROMs (standard, Superchip, DPC+, PXE and music projects, 2500 frames each); the frames in WASM took the
 same time as with the old core and profile. Regenerate it after a gopher2600 update or a change to
 the frame loop in `main.go` by running ROMs natively under pprof, then rebuild:
 
@@ -162,7 +169,9 @@ gopher2600's `gui/sdlaudio/aux.go` is a reserved device name on Windows, so a pl
 to check out. Check out everything except `gui/` (`git sparse-checkout`, patterns `/*` and `!/gui/`),
 the core does not need it. A clone whose index already lists `gui/` refuses the checkout even then; `git -c core.protectNTFS=false
 archive <commit> | tar -x --exclude=gui -C <dir>` gives the tree without it (the 2026-11-30 update was vendored that way, from
-`C:/tmp/g2600new`). The module needs Go 1.27.4 or newer (`GOTOOLCHAIN=go1.27.4` downloads it).
+`C:/tmp/g2600new`). v0.58.0 was cloned with `git clone --depth 1 --branch v0.58.0` (its checkout fails at `aux.go` but
+leaves the other files; `git sparse-checkout` with `/*` and `!/gui/sdlaudio/aux.go` and `git checkout -f HEAD` fill them in), into
+`C:/tmp/g2600v58`. The module needs Go 1.27.4 or newer (`GOTOOLCHAIN=go1.27.4` downloads it).
 
 Requires a Go toolchain (this was built with Go 1.27) - only for whoever
 rebuilds this artifact, not for the app's normal `npm install`/`npm run build`.

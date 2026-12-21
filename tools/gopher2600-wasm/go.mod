@@ -3,8 +3,8 @@ module vcsgm/gopher2600-wasm
 go 1.27.4
 
 require (
-	github.com/jetsetilly/gopher2600 v0.57.2
-	github.com/jetsetilly/speakjet v0.5.7
+	github.com/jetsetilly/gopher2600 v0.58.0
+	github.com/jetsetilly/speakjet v0.5.10
 )
 
 require (
@@ -26,4 +26,4 @@ require (
 // update needs this path to actually exist (re-create it with:
 // git clone --depth 1 https://github.com/jetsetilly/gopher2600.git <path>
 // and point this at it first).
-replace github.com/jetsetilly/gopher2600 => C:/tmp/g2600new
+replace github.com/jetsetilly/gopher2600 => C:/tmp/g2600v58

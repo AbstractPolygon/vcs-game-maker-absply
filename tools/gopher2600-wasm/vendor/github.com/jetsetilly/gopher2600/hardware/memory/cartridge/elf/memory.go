@@ -203,10 +203,6 @@ type elfMemory struct {
 	// will react to the accessing of strongarm addresses
 	inhibitStrongarmAccess bool
 
-	// followSnoopBusWithNOP exists only to help vcsRead6(). if there is ever a need to do something
-	// other than a NOP after a snoopDataBus we can think about a more generalised mechanism
-	followSnoopBusWithNOP bool
-
 	// non-volatile memory
 	nv nonVolatileMem
 }
@@ -447,13 +443,13 @@ func (mem *elfMemory) decode(ef *elf.File) error {
 					switch sym.Name {
 					// GPIO pins
 					case "ADDR_IDR":
-						tgt = mem.gpio.lookupOrigin | ADDR_IDR
+						tgt = mem.gpio.dataOrigin | ADDR_IDR_IDX
 					case "DATA_ODR":
-						tgt = mem.gpio.lookupOrigin | DATA_ODR
+						tgt = mem.gpio.dataOrigin | DATA_ODR_IDX
 					case "DATA_MODER":
-						tgt = mem.gpio.lookupOrigin | DATA_MODER
+						tgt = mem.gpio.dataOrigin | DATA_MODER_IDX
 					case "DATA_IDR":
-						tgt = mem.gpio.lookupOrigin | DATA_IDR
+						tgt = mem.gpio.dataOrigin | DATA_IDR_IDX
 
 					default:
 						if sym.Section == elf.SHN_UNDEF {
@@ -978,17 +974,12 @@ func (mem *elfMemory) mapAddress(addr uint32, write bool) (*[]byte, uint32) {
 			mem.stream.disabled = true
 			mem.stream.active = false
 		}
-		if !write && addr == mem.gpio.dataOrigin|ADDR_IDR {
+		if !write && addr == mem.gpio.dataOrigin|ADDR_IDR_IDX {
 			mem.arm.Interrupt()
 		}
 		mem.lastMappedAddress = addr
 		mem.lastMappedExecutable = false
 		return &mem.gpio.data, mem.gpio.dataOrigin
-	}
-	if addr >= mem.gpio.lookupOrigin && addr <= mem.gpio.lookupMemtop {
-		mem.lastMappedAddress = addr
-		mem.lastMappedExecutable = false
-		return &mem.gpio.lookup, mem.gpio.lookupOrigin
 	}
 
 	// strongarm check is tested in MapAddress() so we don't really need to test
@@ -1035,11 +1026,6 @@ func (mem *elfMemory) Segments() []mapper.CartStaticSegment {
 			Memtop: mem.sramMemtop,
 		},
 		{
-			Name:   "GPIO",
-			Origin: mem.gpio.dataOrigin,
-			Memtop: mem.gpio.dataMemtop,
-		},
-		{
 			Name:   "StrongARM Program",
 			Origin: mem.strongArmOrigin,
 			Memtop: mem.strongArmMemtop,
@@ -1072,8 +1058,6 @@ func (mem *elfMemory) Reference(segment string) ([]uint8, bool) {
 	switch segment {
 	case "SRAM":
 		return *mem.sram.Data(), true
-	case "GPIO":
-		return mem.gpio.data, true
 	case "StrongARM Program":
 		return mem.strongArmProgram, true
 	default:

@@ -66,57 +66,109 @@ func (arm *ARM) decodeThumb2FPUDataProcessing(opcode uint16) decodeFunction {
 
 	switch opc1 & 0b1011 {
 	case 0b1011:
-		if opc2&0b1110 == 0b1100 {
-			if opc3&0b01 == 0b01 {
-				// "A7.7.228 VCVT, VCVTR (between floating-point and integer)" of "ARMv7-M"
-				// (to integer)
-				D := (arm.state.instruction32bitOpcodeHi & 0x40) >> 6
-				Vd := (opcode & 0xf000) >> 12
-				op := opcode&0x0080 == 0x0080
-				M := (opcode & 0x0020) >> 5
-				Vm := opcode & 0x000f
+		// the breakdown of opc1 is a little confusing. opc3 takes priority so that VMOV (immediate)
+		// can be recognised. in that case opc2 is instead interpreted as imm4H
+		//
+		// for other instructions opc3 is used to differentiate opc2 patterns. for example VNEG and
+		// VSQRT have the same opc2 but different opc3
 
-				unsigned := opc2&0x001 != 0x001
-				roundZero := op
-				d := Vd<<1 | D
+		if opc3 == 0b00 {
+			// "A7.7.239 VMOV (immediate)" of "ARMv7-M"
+			D := (arm.state.instruction32bitOpcodeHi & 0x40) >> 6
+			imm4H := arm.state.instruction32bitOpcodeHi & 0x000f
+			Vd := (opcode & 0xf000) >> 12
+			imm4L := opcode & 0x000f
 
-				var m uint16
-				var bits int
-				var regPrefix rune
+			var d uint16
+			var bits int
+			var regPrefix rune
 
-				if sz {
-					m = (M << 4) | Vm
-					bits = 64
-					regPrefix = 'D'
-				} else {
-					m = Vm<<1 | M
-					bits = 32
-					regPrefix = 'S'
+			if sz {
+				d = (D << 4) | Vd
+				bits = 64
+				regPrefix = 'D'
+			} else {
+				d = (Vd << 1) | D
+				bits = 32
+				regPrefix = 'S'
+			}
+
+			immediate := arm.state.fpu.VFPExpandImm(uint8((imm4H<<4)|imm4L), bits)
+
+			return func() *DisasmEntry {
+				if arm.decodeOnly {
+					return &DisasmEntry{
+						Is32bit:  true,
+						Operator: "VMOV",
+						Operand:  fmt.Sprintf("%c%d, #%d", regPrefix, d, immediate),
+					}
 				}
 
-				return func() *DisasmEntry {
-					if arm.decodeOnly {
-						e := &DisasmEntry{
-							Is32bit:  true,
-							Operator: "VCVT",
-							Operand:  fmt.Sprintf("%c%d, %c%d", regPrefix, d, regPrefix, m),
-						}
-						if unsigned {
-							e.Operator = fmt.Sprintf("%s.u%d.f%d", e.Operator, bits, bits)
-						} else {
-							e.Operator = fmt.Sprintf("%s.s%d.f%d", e.Operator, bits, bits)
-						}
-						return e
-					}
+				if sz {
+					panic("double precision VMOV (immediate)")
+				} else {
+					arm.state.fpu.Registers[d] = uint32(immediate)
+				}
+
+				return nil
+			}
+		} else {
+			if opc2&0b1110 == 0b1100 {
+				if opc3&0b01 == 0b01 {
+					// "A7.7.228 VCVT, VCVTR (between floating-point and integer)" of "ARMv7-M"
+					// (to integer)
+					D := (arm.state.instruction32bitOpcodeHi & 0x40) >> 6
+					Vd := (opcode & 0xf000) >> 12
+					op := opcode&0x0080 == 0x0080
+					M := (opcode & 0x0020) >> 5
+					Vm := opcode & 0x000f
+
+					unsigned := opc2&0x001 != 0x001
+					roundZero := op
+					d := Vd<<1 | D
+
+					var m uint16
+					var bits int
+					var regPrefix rune
 
 					if sz {
-						panic("double precision VCVT (to integer)")
+						m = (M << 4) | Vm
+						bits = 64
+						regPrefix = 'D'
 					} else {
-						arm.state.fpu.Registers[d] = uint32(arm.state.fpu.FPToFixed(uint64(arm.state.fpu.Registers[m]),
-							bits, 0, unsigned, roundZero, true))
+						m = Vm<<1 | M
+						bits = 32
+						regPrefix = 'S'
 					}
 
-					return nil
+					return func() *DisasmEntry {
+						if arm.decodeOnly {
+							operator := "VCVT"
+							if op {
+								operator = "VCVTR"
+							}
+							e := &DisasmEntry{
+								Is32bit:  true,
+								Operator: operator,
+								Operand:  fmt.Sprintf("%c%d, %c%d", regPrefix, d, regPrefix, m),
+							}
+							if unsigned {
+								e.Operator = fmt.Sprintf("%s.u%d.f%d", e.Operator, bits, bits)
+							} else {
+								e.Operator = fmt.Sprintf("%s.s%d.f%d", e.Operator, bits, bits)
+							}
+							return e
+						}
+
+						if sz {
+							panic("double precision VCVT (to integer)")
+						} else {
+							arm.state.fpu.Registers[d] = uint32(arm.state.fpu.FPToFixed(uint64(arm.state.fpu.Registers[m]),
+								bits, 0, unsigned, roundZero, true))
+						}
+
+						return nil
+					}
 				}
 			}
 		}
@@ -145,9 +197,9 @@ func (arm *ARM) decodeThumb2FPUDataProcessing(opcode uint16) decodeFunction {
 				var bits int
 
 				// in the reference manual "sz" is called "sx" on the page
-				// where this VCVT is described. I think this is distinguish
+				// where this VCVT is described. I think this is to distinguish
 				// it from the sx bit, which is a different type of size
-				// used to determin the number of fracBits
+				// used to determine the number of fracBits
 				if sz {
 					d = (D << 4) | Vd
 					regPrefix = 'D'
@@ -205,8 +257,12 @@ func (arm *ARM) decodeThumb2FPUDataProcessing(opcode uint16) decodeFunction {
 							if U {
 								panic("single precision VCVT (to floating point, unsigned)")
 							} else {
-								r := arm.state.fpu.FixedToFP(uint64(arm.state.fpu.Registers[d]), 32, int(fracBits), U, false, true)
-								arm.state.fpu.Registers[d] = uint32(r)
+								if sx {
+									r := arm.state.fpu.FixedToFP(uint64(arm.state.fpu.Registers[d]), 32, int(fracBits), U, true, true)
+									arm.state.fpu.Registers[d] = uint32(r)
+								} else {
+									panic("single precision VCVT (to floating point, signed)")
+								}
 							}
 						}
 					}
@@ -218,7 +274,8 @@ func (arm *ARM) decodeThumb2FPUDataProcessing(opcode uint16) decodeFunction {
 		if opc2&0b1111 == 0b1000 {
 			if opc3&0b01 == 0b01 {
 				// "A7.7.228 VCVT, VCVTR (between floating-point and integer)" of "ARMv7-M"
-				// (to floating point)
+				// (to floating point) although not that to floating point is always VCVT and
+				// never VCVTR
 				D := (arm.state.instruction32bitOpcodeHi & 0x40) >> 6
 				Vd := (opcode & 0xf000) >> 12
 				op := opcode&0x0080 == 0x0080
@@ -380,10 +437,7 @@ func (arm *ARM) decodeThumb2FPUDataProcessing(opcode uint16) decodeFunction {
 					}
 
 					if sz {
-						v := uint64(arm.state.registers[m])<<32 | uint64(arm.state.registers[m+1])
-						v = arm.state.fpu.FPNeg(v, 64)
-						arm.state.fpu.Registers[d] = uint32(v)
-						arm.state.fpu.Registers[d+1] = uint32(v >> 32)
+						panic("double precision VNEG")
 					} else {
 						arm.state.fpu.Registers[d] = uint32(arm.state.fpu.FPNeg(uint64(arm.state.fpu.Registers[m]), 32))
 					}
@@ -492,48 +546,6 @@ func (arm *ARM) decodeThumb2FPUDataProcessing(opcode uint16) decodeFunction {
 
 					return nil
 				}
-			}
-		}
-
-		if opc3&0b11 == 0b00 {
-			// "A7.7.239 VMOV (immediate)" of "ARMv7-M"
-			D := (arm.state.instruction32bitOpcodeHi & 0x40) >> 6
-			imm4H := arm.state.instruction32bitOpcodeHi & 0x000f
-			Vd := (opcode & 0xf000) >> 12
-			imm4L := opcode & 0x000f
-
-			var d uint16
-			var bits int
-			var regPrefix rune
-
-			if sz {
-				d = (D << 4) | Vd
-				bits = 64
-				regPrefix = 'D'
-			} else {
-				d = (Vd << 1) | D
-				bits = 32
-				regPrefix = 'S'
-			}
-
-			immediate := arm.state.fpu.VFPExpandImm(uint8((imm4H<<4)|imm4L), bits)
-
-			return func() *DisasmEntry {
-				if arm.decodeOnly {
-					return &DisasmEntry{
-						Is32bit:  true,
-						Operator: "VMOV",
-						Operand:  fmt.Sprintf("%c%d, #%d", regPrefix, d, immediate),
-					}
-				}
-
-				if sz {
-					panic("double precision VMOV (immediate)")
-				} else {
-					arm.state.fpu.Registers[d] = uint32(immediate)
-				}
-
-				return nil
 			}
 		}
 
@@ -804,12 +816,10 @@ func (arm *ARM) decodeThumb2FPUDataProcessing(opcode uint16) decodeFunction {
 	// the fused multiply-addition instructions are not listed in the
 	// table in section A6.4 of "ARMv7-M" but they belong here anyway
 
-	case 0b1001:
-		// "A7.7.234 VFNMA, VFNMS" of "ARMv7-M"
-		panic("VFNMA, VFNMS")
-
-	case 0b1010:
-		// "A7.7.233 VFMA, VFMS" of "ARMv7-M"
+	case 0b1010, 0b1001:
+		// "A7.7.233 VFMA, VFMS" of "ARMv7-M" for 0b1010
+		// and
+		// "A7.7.234 VFNMA, VFNMS" of "ARMv7-M" for 0b1001
 		D := (arm.state.instruction32bitOpcodeHi & 0x40) >> 6
 		Vn := arm.state.instruction32bitOpcodeHi & 0x000f
 		Vd := (opcode & 0xf000) >> 12
@@ -842,16 +852,32 @@ func (arm *ARM) decodeThumb2FPUDataProcessing(opcode uint16) decodeFunction {
 			if arm.decodeOnly {
 				operand := fmt.Sprintf("%c%d, %c%d, %c%d", regPrefix, d, regPrefix, n, regPrefix, m)
 				if op {
-					return &DisasmEntry{
-						Is32bit:  true,
-						Operator: "VFMS",
-						Operand:  operand,
+					if opc1&0b1011 == 0b1001 {
+						return &DisasmEntry{
+							Is32bit:  true,
+							Operator: "VFNMA",
+							Operand:  operand,
+						}
+					} else {
+						return &DisasmEntry{
+							Is32bit:  true,
+							Operator: "VFMS",
+							Operand:  operand,
+						}
 					}
 				} else {
-					return &DisasmEntry{
-						Is32bit:  true,
-						Operator: "VFMA",
-						Operand:  operand,
+					if opc1&0b1011 == 0b1001 {
+						return &DisasmEntry{
+							Is32bit:  true,
+							Operator: "VFNMS",
+							Operand:  operand,
+						}
+					} else {
+						return &DisasmEntry{
+							Is32bit:  true,
+							Operator: "VFMA",
+							Operand:  operand,
+						}
 					}
 				}
 			}
@@ -863,7 +889,14 @@ func (arm *ARM) decodeThumb2FPUDataProcessing(opcode uint16) decodeFunction {
 				if op {
 					v = arm.state.fpu.FPNeg(v, bits)
 				}
-				r := arm.state.fpu.FPMulAdd(uint64(arm.state.fpu.Registers[d]), // addend operand
+
+				// differentiate VFMA & VFMS from VFNMA & VFNMS
+				w := uint64(arm.state.fpu.Registers[d])
+				if opc1&0b1011 == 0b1001 {
+					w = arm.state.fpu.FPNeg(w, bits)
+				}
+
+				r := arm.state.fpu.FPMulAdd(w, // addend operand
 					v, uint64(arm.state.fpu.Registers[m]), // mutliplication operands
 					bits, true)
 				arm.state.fpu.Registers[d] = uint32(r)
@@ -1080,7 +1113,22 @@ func (arm *ARM) decodeThumb2FPURegisterLoadStore(opcode uint16) decodeFunction {
 
 			if sz {
 				// 64bit floats (T1 encoding)
-				panic("double VSTM")
+				dregs := regs >> 1
+				if dregs == 0 || dregs > 16 || dregs+d > 32 {
+					panic("invalid register count for double VSTM")
+				}
+
+				for i := range dregs {
+					s := (d + i) * 2
+					if arm.byteOrder == binary.LittleEndian {
+						arm.write32bit(addr, arm.state.fpu.Registers[s], true)
+						arm.write32bit(addr+4, arm.state.fpu.Registers[s+1], true)
+					} else {
+						arm.write32bit(addr+4, arm.state.fpu.Registers[s+1], true)
+						arm.write32bit(addr, arm.state.fpu.Registers[s], true)
+					}
+					addr += 8
+				}
 			} else {
 				// 32bit floats (T2 encoding)
 				if regs == 0 || regs+d > 32 {
@@ -1136,7 +1184,7 @@ func (arm *ARM) decodeThumb2FPURegisterLoadStore(opcode uint16) decodeFunction {
 				return &DisasmEntry{
 					Is32bit:  true,
 					Operator: "VSTR",
-					Operand:  fmt.Sprintf("%c%d, R%d, #%c%d", regPrefix, d, Rn, indexingSign, imm32),
+					Operand:  fmt.Sprintf("%c%d, [R%d, #%c%d]", regPrefix, d, Rn, indexingSign, imm32),
 				}
 			}
 
@@ -1150,11 +1198,11 @@ func (arm *ARM) decodeThumb2FPURegisterLoadStore(opcode uint16) decodeFunction {
 			if sz {
 				// 64bit floats (T1 encoding)
 				if arm.byteOrder == binary.LittleEndian {
-					arm.write32bit(addr, arm.state.fpu.Registers[d], true)
-					arm.write32bit(addr+4, arm.state.fpu.Registers[d+1], true)
+					arm.write32bit(addr, arm.state.fpu.Registers[d*2], true)
+					arm.write32bit(addr+4, arm.state.fpu.Registers[(d*2)+1], true)
 				} else {
-					arm.write32bit(addr, arm.state.fpu.Registers[d+1], true)
-					arm.write32bit(addr+4, arm.state.fpu.Registers[d], true)
+					arm.write32bit(addr, arm.state.fpu.Registers[(d*2)+1], true)
+					arm.write32bit(addr+4, arm.state.fpu.Registers[d*2], true)
 				}
 			} else {
 				// 32bit floats (T1 encoding)
@@ -1208,23 +1256,21 @@ func (arm *ARM) decodeThumb2FPURegisterLoadStore(opcode uint16) decodeFunction {
 
 			if sz {
 				// 64bit floats (T1 encoding)
-				dRegs := regs >> 1
-				if dRegs == 0 || d+dRegs > 16 {
-					panic("too many registers for VPUSH")
+				dregs := regs >> 1
+				if dregs == 0 || dregs > 16 || dregs+d > 32 {
+					panic("invalid register count for double VPUSH")
 				}
 
-				for i := uint16(0); i < regs; i += 2 {
+				for i := range dregs {
+					s := (d + i) * 2
 					if arm.byteOrder == binary.LittleEndian {
-						arm.write32bit(addr, arm.state.fpu.Registers[d+i], true)
-						addr += 4
-						arm.write32bit(addr, arm.state.fpu.Registers[d+i+1], true)
-						addr += 4
+						arm.write32bit(addr, arm.state.fpu.Registers[s], true)
+						arm.write32bit(addr+4, arm.state.fpu.Registers[s+1], true)
 					} else {
-						arm.write32bit(addr, arm.state.fpu.Registers[d+i+1], true)
-						addr += 4
-						arm.write32bit(addr, arm.state.fpu.Registers[d+i], true)
-						addr += 4
+						arm.write32bit(addr, arm.state.fpu.Registers[s+1], true)
+						arm.write32bit(addr+4, arm.state.fpu.Registers[s], true)
 					}
+					addr += 8
 				}
 			} else {
 				// 32bit floats (T2 encoding)
@@ -1263,7 +1309,6 @@ func (arm *ARM) decodeThumb2FPURegisterLoadStore(opcode uint16) decodeFunction {
 		}
 
 		return func() *DisasmEntry {
-
 			addr := arm.state.registers[Rn]
 			if Rn == rPC {
 				addr = AlignTo32bits(addr - 2)
@@ -1301,11 +1346,11 @@ func (arm *ARM) decodeThumb2FPURegisterLoadStore(opcode uint16) decodeFunction {
 				word1 := arm.read32bit(addr, true)
 				word2 := arm.read32bit(addr+4, true)
 				if arm.byteOrder == binary.LittleEndian {
-					arm.state.fpu.Registers[d] = word1
-					arm.state.fpu.Registers[d+1] = word2
+					arm.state.fpu.Registers[d*2] = word1
+					arm.state.fpu.Registers[(d*2)+1] = word2
 				} else {
-					arm.state.fpu.Registers[d+1] = word1
-					arm.state.fpu.Registers[d] = word2
+					arm.state.fpu.Registers[(d*2)+1] = word1
+					arm.state.fpu.Registers[d*2] = word2
 				}
 			} else {
 				// 32bit floats (T2 encoding)
@@ -1316,7 +1361,7 @@ func (arm *ARM) decodeThumb2FPURegisterLoadStore(opcode uint16) decodeFunction {
 		}
 	}
 
-	if maskedOp == 0b10011 || (maskedOp == 0b01011 && Rn != 0b1101) {
+	if maskedOp == 0b01001 || maskedOp == 0b10011 || (maskedOp == 0b01011 && Rn != 0b1101) {
 		// "A7.7.235 VLDM" of "ARMv7-M"
 		P := arm.state.instruction32bitOpcodeHi&0x0100 == 0x0100
 		U := arm.state.instruction32bitOpcodeHi&0x0080 == 0x0080
@@ -1372,7 +1417,28 @@ func (arm *ARM) decodeThumb2FPURegisterLoadStore(opcode uint16) decodeFunction {
 
 			if sz {
 				// 64bit floats (T1 encoding)
-				panic("double VLDM")
+				dregs := regs >> 1
+				if dregs == 0 || dregs > 16 || dregs+d > 32 {
+					panic("invalid register count for double VLDM")
+				}
+
+				for i := range dregs {
+					s := (d + i) * 2
+
+					var lo, hi uint32
+
+					if arm.byteOrder == binary.LittleEndian {
+						lo = arm.read32bit(addr, true)
+						hi = arm.read32bit(addr+4, true)
+					} else {
+						hi = arm.read32bit(addr, true)
+						lo = arm.read32bit(addr+4, true)
+					}
+					addr += 8
+
+					arm.state.fpu.Registers[s] = lo
+					arm.state.fpu.Registers[s+1] = hi
+				}
 			} else {
 				// 32bit floats (T2 encoding)
 				if regs == 0 || regs+d > 32 {
@@ -1441,23 +1507,29 @@ func (arm *ARM) decodeThumb2FPURegisterLoadStore(opcode uint16) decodeFunction {
 
 			if sz {
 				// 64bit floats (T1 encoding)
-				dRegs := regs >> 1
-				if dRegs == 0 || d+dRegs > 16 {
-					panic("too many registers for VPOP")
+				dregs := regs >> 1
+				if dregs == 0 || dregs > 16 || dregs+d > 32 {
+					panic("invalid register count for double VPOP")
 				}
 
-				for i := uint16(0); i < regs; i += 2 {
-					word1 := arm.read32bit(addr, true)
-					word2 := arm.read32bit(addr+4, true)
-					addr += 8
+				for i := range dregs {
+					s := (d + i) * 2
+
+					var lo, hi uint32
+
 					if arm.byteOrder == binary.LittleEndian {
-						arm.state.fpu.Registers[d+i] = word1
-						arm.state.fpu.Registers[d+i+1] = word2
+						lo = arm.read32bit(addr, true)
+						hi = arm.read32bit(addr+4, true)
 					} else {
-						arm.state.fpu.Registers[d+i+1] = word1
-						arm.state.fpu.Registers[d+i] = word2
+						hi = arm.read32bit(addr, true)
+						lo = arm.read32bit(addr+4, true)
 					}
+					addr += 8
+
+					arm.state.fpu.Registers[s] = lo
+					arm.state.fpu.Registers[s+1] = hi
 				}
+
 			} else {
 				// 32bit floats (T2 encoding)
 				if regs == 0 || regs+d > 32 {
