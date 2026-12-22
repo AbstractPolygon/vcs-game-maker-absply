@@ -3146,6 +3146,26 @@ export const buildBackgroundPreviewRom = (backgroundId, name) => {
   });
 };
 
+// A picture of a second console project alone in the emulator (asked 2026-12-21: a preview button on picture cards, as the other graphic
+// cards have): shown in the middle of the screen with the Show picture block, its frames playing (no background block: none is drawn; no
+// score). width is in the picture's pixels (in a 320 format two to a color clock), height in lines.
+export const buildPicturePreviewRom = (pictureId, name, width, height, format) => {
+  const config = useConfigurationStorage().value || {};
+  const clocks = /^320/.test(format || '') ? Math.ceil((width || 0) / 2) : (width || 0);
+  const number = (value) => `<shadow type="math_number"><field name="NUM">${value}</field></shadow>`;
+  const x = Math.max(0, Math.min(159, Math.floor((160 - clocks) / 2)));
+  const y = Math.max(0, Math.floor((options7800Of(config).screenHeight - (height || 0)) / 2));
+  return buildPreviewRom({
+    name: name ? `Picture ${pictureId} (${name})` : `Picture ${pictureId}`,
+    configOverride: PREVIEW_7800_CONFIG,
+    xml: preview7800Xml([
+      `<block type="picture_show"><field name="PICTURE">${pictureId}</field><value name="X">${number(x)}</value>` +
+        `<value name="Y">${number(y)}</value>`,
+      ...previewNameSteps7800(name),
+    ]),
+  });
+};
+
 // Same for one scene of the Scene tab: the project as it is, with the blocks of the scene run once at the start (the ones a "Set scene" block
 // stands for, see utils/scene.js), so the playfield and the sprites show as placed. A sprite that is not in the scene is hidden.
 export const buildScenePreviewRom = (table) => {

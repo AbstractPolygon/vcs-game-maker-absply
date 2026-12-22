@@ -4,7 +4,7 @@
       <v-btn
         icon
         small
-        class="emulator-flat-icon-btn"
+        class="flat-icon-btn"
         title="Emulator Settings"
         v-bind="attrs"
         v-on="on"
@@ -29,7 +29,7 @@
           :value="settings.palette7800"
           :items="palette7800Items"
           label="Palette"
-          hint="The colors the 7800 emulator shows. The editors keep the colors of ProSystem default."
+          hint="The colors the emulator shows."
           persistent-hint
           @change="(value) => update({palette7800: value})"
         />
@@ -96,7 +96,7 @@
           :value="settings.fullscreenResolution"
           :items="fullscreenResolutionItems"
           label="Full screen resolution"
-          hint="The tallest picture full screen draws. A lower one is lighter on the GPU and is scaled up to the display."
+          hint="Full screen resolution. Lower is lighter on the GPU."
           persistent-hint
           @change="(value) => update({fullscreenResolution: value})"
         />
@@ -115,7 +115,7 @@
           :value="settings.cpuAccuracy"
           :items="accuracyItems"
           label="CPU accuracy"
-          hint="Changing the accuracy restarts the running ROM. Cycle exact models every bus access; Instruction is about 15% faster."
+          hint="Changing it restarts the ROM. Instruction is about 15% faster."
           persistent-hint
           @change="(value) => update({cpuAccuracy: value})"
         />

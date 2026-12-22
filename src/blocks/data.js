@@ -124,9 +124,8 @@ Blockly.Blocks['data_get_element'] = {
     this.setInputsInline(true);
     this.setOutput(true, 'Number');
     this.setColour(DATA_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Reads a value from a read-only data table chosen by ID (the ID badge on its Data tab card, a plain number).' :
-      'Reads a value from a read-only data table.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Reads a value from the data table with this ID.' :
+        'Reads a value from a data table.'));
   },
 };
 
@@ -139,9 +138,8 @@ Blockly.Blocks['data_table_size'] = {
     this.setInputsInline(true);
     this.setOutput(true, 'Number');
     this.setColour(DATA_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'The number of values in the table with this ID (the ID badge on its Data tab card). A table with 256 values reports 255 when the ID is not a plain number.' :
-      'The number of values in a data table. The last index is one less.'));
+    this.setTooltip(() => (isIdMode(this) ? 'The number of values in the data table with this ID.' :
+        'The number of values in a data table.'));
   },
 };
 
@@ -166,8 +164,7 @@ Blockly.Blocks['data_get_bit'] = {
     this.setInputsInline(true);
     this.setOutput(true, 'Boolean');
     this.setColour(DATA_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Checks one bit (0-7) of a value read from a read-only data table chosen by ID (the ID badge on its Data tab card, a plain number).' :
-      'Checks one bit (0-7) of a value read from a read-only data table.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Checks a bit of a value from the data table with this ID.' :
+        'Checks a bit of a value from a data table.'));
   },
 };

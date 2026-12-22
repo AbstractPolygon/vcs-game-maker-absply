@@ -4,7 +4,7 @@
       <v-btn
         icon
         small
-        class="emulator-flat-icon-btn"
+        class="flat-icon-btn"
         title="Choose which variables the debug info shows"
         v-bind="attrs"
         v-on="on"
@@ -16,9 +16,7 @@
       <v-card-title>Debug Info</v-card-title>
       <v-card-text class="debug-settings-text">
         <p class="v-messages theme--light v-messages__message">
-          Pick the variables whose values show over the emulator screen, in a table. The list comes
-          from the last build, so click Update ROM first when it is empty. Values are read from the
-          console's RAM once a frame ({{ emulatorNote }}).
+          Pick the variables shown over the emulator screen. Empty list: click Update ROM first.
         </p>
         <v-text-field
           v-model="filter"

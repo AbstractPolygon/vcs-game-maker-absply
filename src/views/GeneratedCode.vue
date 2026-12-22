@@ -6,20 +6,18 @@
       </v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message generated-code-intro-paragraph">
-          The {{ languageName }} source this project compiles down to, from its last "Update ROM" build -
-          useful for debugging a compile error, or just seeing what your blocks actually produce.
-          Save it to a file or copy it to the clipboard below.
+          The {{ languageName }} code from the last build.
         </p>
       </v-card-text>
       <div
         class="generated-code-toolbar tight-under-intro"
-        :class="{'generated-code-toolbar-scrolled': isToolbarScrolled}"
+        :class="{'generated-code-toolbar-scrolled tab-toolbar-scrolled': isToolbarScrolled}"
       >
-        <div class="generated-code-toolbar-row">
+        <div class="generated-code-toolbar-row flat-icon-row">
           <v-btn
             icon
             small
-            class="generated-code-flat-icon-btn data-icon-btn-size"
+            class="flat-icon-btn"
             title="Save Generated Code"
             @click="handleSaveGeneratedCode"
           >
@@ -28,7 +26,7 @@
           <v-btn
             icon
             small
-            class="generated-code-flat-icon-btn data-icon-btn-size"
+            class="flat-icon-btn"
             :title="copyButtonTitle"
             @click="handleCopyGeneratedCode"
           >
@@ -71,7 +69,7 @@
         <v-btn
           icon
           small
-          class="generated-code-flat-icon-btn"
+          class="flat-icon-btn"
           title="Previous match (Shift+Enter)"
           :disabled="!matchCount"
           @click="goToMatch(currentMatchIndex - 1)"
@@ -81,7 +79,7 @@
         <v-btn
           icon
           small
-          class="generated-code-flat-icon-btn"
+          class="flat-icon-btn"
           title="Next match (Enter)"
           :disabled="!matchCount"
           @click="goToMatch(currentMatchIndex + 1)"
@@ -93,7 +91,8 @@
   </div>
 </template>
 <script>
-import {defineComponent, computed, ref, watch, nextTick, onMounted, onBeforeUnmount, getCurrentInstance} from '@vue/composition-api';
+import {defineComponent, computed, ref, watch, nextTick, onMounted} from '@vue/composition-api';
+import {useScrolledFlag} from '../hooks/pinned-toolbar';
 import {saveAs} from 'file-saver';
 import {component as VueCodeHighlight} from 'vue-code-highlight';
 import 'vue-code-highlight/themes/duotone-sea.css';
@@ -120,23 +119,11 @@ export default defineComponent({
       const lineCount = ((generatedBasic.value || '').match(/\n/g) || []).length + 1;
       return Array.from({length: lineCount}, (_, i) => i + 1).join('\n');
     });
-    // Same "growing padding + a bottom border once actually scrolled"
-    // treatment as the graphic editor toolbar: here the code area below the
-    // toolbar is what scrolls.
-    const instance = getCurrentInstance();
-    const isToolbarScrolled = ref(false);
-    let toolbarScrollContainer = null;
-    const handleToolbarScroll = (event) => {
-      isToolbarScrolled.value = event.target.scrollTop > 0;
-    };
+    // The toolbar grows and gains a line once the code below it is scrolled (hooks/pinned-toolbar.js).
+    const isToolbarScrolled = useScrolledFlag('.code-scroll-wrapper');
     onMounted(() => {
       // The code is built when this tab opens, if the project changed since it was last built (a moment later, so the tab is drawn first).
       setTimeout(ensureGeneratedCode, 0);
-      toolbarScrollContainer = instance.proxy.$el.querySelector('.code-scroll-wrapper');
-      if (toolbarScrollContainer) toolbarScrollContainer.addEventListener('scroll', handleToolbarScroll);
-    });
-    onBeforeUnmount(() => {
-      if (toolbarScrollContainer) toolbarScrollContainer.removeEventListener('scroll', handleToolbarScroll);
     });
     // Reverts on its  after a couple seconds - see handleCopyGeneratedCode.
     // Shown as this icon-only button's  title tooltip now (there's no
@@ -456,16 +443,6 @@ export default defineComponent({
   transition: padding 0.15s ease;
 }
 
-.generated-code-toolbar-scrolled {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-.desaturate-app-colors .generated-code-toolbar {
-  background-color: #e1e1e1;
-}
-
 .generated-code-toolbar-row {
   display: flex;
   align-items: center;
@@ -473,23 +450,8 @@ export default defineComponent({
   min-height: 28px;
 }
 
-.generated-code-toolbar-row >>> .data-icon-btn-size {
+.generated-code-toolbar-row >>> .flat-icon-btn {
   margin: 0;
-}
-
-/* Icon states copied from the graphic editor toolbar: faint at rest, darker
-   on hover, shrinking slightly while pressed. */
-.generated-code-toolbar-row >>> .v-btn .v-icon {
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.generated-code-toolbar-row >>> .v-btn:not(.v-btn--disabled):hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.generated-code-toolbar-row >>> .v-btn:not(.v-btn--disabled):active .v-icon {
-  transform: scale(0.82);
 }
 
 /* The actual scrolling element now (see .editor-container's  comment) -
@@ -559,33 +521,6 @@ export default defineComponent({
   color: rgba(0, 0, 0, 0.6);
   white-space: nowrap;
   padding: 0 4px;
-}
-
-/* Same flat-icon, fade-in-on-hover/blue-on-press treatment as the Music
-   tab's play/stop buttons (MusicEditor.vue's .music-flat-icon-btn) -
-   transparent background (no Vuetify default hover circle), icon fades
-   from a faint grey to near-black on hover, and flashes the app's blue
-   on an actual click/press. */
-.generated-code-flat-icon-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-.generated-code-flat-icon-btn::before {
-  display: none;
-}
-
-.generated-code-flat-icon-btn >>> .v-icon {
-  color: rgba(0, 0, 0, 0.38) !important;
-  transition: color 0.15s ease;
-}
-
-.generated-code-flat-icon-btn:hover >>> .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.generated-code-flat-icon-btn:active >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
 }
 
 .code-scroll {

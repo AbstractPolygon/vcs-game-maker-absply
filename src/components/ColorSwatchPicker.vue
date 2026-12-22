@@ -14,24 +14,21 @@
       <v-btn v-if="allowClear" small block class="palette-clear-btn" @click="$emit('input', null)">
         {{ clearLabel }}
       </v-btn>
-      <div class="palette-grid" :class="{'palette-grid-7800': use7800}">
-        <div
-          v-for="(hex, paletteIndex) in palette"
-          v-bind:key="paletteIndex"
-          class="palette-swatch"
-          :class="{selected: value === byteOf(paletteIndex)}"
-          :style="{backgroundColor: `#${hex}`}"
-          :title="use7800 ? byteText(paletteIndex) : hex"
-          @click="$emit('input', byteOf(paletteIndex))"
-        />
-      </div>
+      <color-grid
+        :colors="palette"
+        :wide="use7800"
+        :selected-of="(index) => value === byteOf(index)"
+        :title-of="(index) => (use7800 ? byteText(index) : palette[index].slice(1))"
+        @pick="(index) => $emit('input', byteOf(index))"
+      />
     </v-card>
   </v-menu>
 </template>
 <script>
 import {computed, defineComponent} from '@vue/composition-api';
-import {NTSC_COLORS, colorByteToCss} from '../utils/palette';
-import {NTSC_7800_COLORS} from '../utils/palette-7800';
+import ColorGrid from './ColorGrid.vue';
+import {NTSC_CSS_COLORS, colorByteToCss} from '../utils/palette';
+import {NTSC_7800_CSS_COLORS} from '../utils/palette-7800';
 import {color7800ToCss} from '../utils/sprite-7800';
 import {is7800} from '../utils/console';
 import {useConfigurationStorage} from '../hooks/project';
@@ -42,6 +39,7 @@ import {useConfigurationStorage} from '../hooks/project';
 // picker uses, generalized so anything needing one TIA color value (Sound
 // tab instrument colors, etc.) doesn't have to duplicate the markup/CSS.
 export default defineComponent({
+  components: {ColorGrid},
   props: {
     // The current color byte, or null/undefined for "no color set" -
     // rendered via fallbackColor instead in that case.
@@ -66,7 +64,7 @@ export default defineComponent({
       use7800.value ? color7800ToCss(props.value) : colorByteToCss(props.value)));
     const byteOf = (index) => (use7800.value ? index : index << 1);
     const byteText = (index) => '$' + byteOf(index).toString(16).toUpperCase().padStart(2, '0');
-    const palette = computed(() => (use7800.value ? NTSC_7800_COLORS : NTSC_COLORS));
+    const palette = computed(() => (use7800.value ? NTSC_7800_CSS_COLORS : NTSC_CSS_COLORS));
     return {palette, use7800, swatchColor, byteOf, byteText};
   },
 });
@@ -97,43 +95,7 @@ export default defineComponent({
   border: 1px solid rgba(0, 0, 0, 0.4);
 }
 
-.palette-card {
-  padding: 4px;
-}
-
 .palette-clear-btn {
   margin: 4px 0;
-}
-
-.palette-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 28px);
-  gap: 0;
-}
-
-/* The 7800's colors: a row a hue, its 16 brightnesses across. */
-.palette-grid-7800 {
-  grid-template-columns: repeat(16, 18px);
-}
-
-.palette-grid-7800 .palette-swatch {
-  width: 18px;
-  height: 18px;
-}
-
-/* The same swatch the color blocks' picker shows (see App.vue's .fieldGridDropDownContainer
-   rules): 28 pixel squares with no gap, the selected one marked with a black inset frame. */
-.palette-swatch {
-  width: 28px;
-  height: 28px;
-  cursor: pointer;
-}
-
-.palette-swatch:hover {
-  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.45);
-}
-
-.palette-swatch.selected {
-  box-shadow: inset 0 0 0 2px #000;
 }
 </style>

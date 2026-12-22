@@ -1,0 +1,369 @@
+/* App-wide (App.vue loads it unscoped): Soft Colors and the error console, switches, sliders and filled buttons, the font,
+   scrollbars, card outlines, popups, the tip popup and checkboxes. */
+
+/* Vuetify breaks a card title anywhere (word-break: break-all): this one breaks between words, and inside a word only when it is too long for the line. */
+.sound-kernel-notice .v-card__title {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* Dark Mode (Configuration.vue's switch, the darkMode watcher below sets $vuetify.theme.dark): Vuetify's dark theme, plus the
+   overrides below for the app's fixed colors. No filter on the app, so canvases, swatches and the emulator keep their true colors. */
+.dark-mode.v-application {
+  background-color: #000 !important;
+}
+
+.dark-mode.desaturate-app-colors.v-application {
+  background-color: #1e1e1e !important;
+}
+
+.dark-mode .emulator-drawer.theme--dark.v-navigation-drawer,
+.dark-mode .nav-drawer.theme--dark.v-navigation-drawer,
+.dark-mode .top-toolbar.theme--dark.v-app-bar.v-toolbar.v-sheet {
+  background-color: #000 !important;
+}
+
+.dark-mode.desaturate-app-colors .emulator-drawer.theme--dark.v-navigation-drawer,
+.dark-mode.desaturate-app-colors .nav-drawer.theme--dark.v-navigation-drawer,
+.dark-mode.desaturate-app-colors .top-toolbar.theme--dark.v-app-bar.v-toolbar.v-sheet {
+  background-color: #1e1e1e !important;
+}
+
+.dark-mode .emulator-drawer .v-navigation-drawer__border,
+.dark-mode .nav-drawer .v-navigation-drawer__border {
+  background-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.dark-mode.v-application .nav-drawer {
+  border-top-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.dark-mode.v-application .top-toolbar {
+  border-bottom-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+/* Blockly keeps its light-theme colors for everything but the workspace
+   background (blocks are darkened by BlocklyComponent.vue's darkenHex). */
+.dark-mode .blocklySvg {
+  background-color: #1e1e1e !important;
+}
+
+.dark-mode .blocklyDiv [id^="blocklyGridPattern"] line {
+  stroke: #595959 !important;
+}
+
+.dark-mode .blocklyFlyoutBackground {
+  fill: #1e1e1e !important;
+}
+
+.dark-mode .blocklyFlyoutLabelText {
+  fill: #fff !important;
+}
+
+/* Soft Colors (Configuration.vue's switch, desaturateAppColors): off, Vuetify's white; on, the tab colors muted (filters in app-shell.css)
+   and the white surfaces in three darker greys: cards, the app around them, the error console. !important beats Vuetify's rules. */
+/* The cards' grey. */
+.desaturate-app-colors .theme--light.v-card {
+  background-color: #e9e9e9 !important;
+}
+
+/* A list inside a popup card (the Set height popup's rows) is a v-list, not a v-card: it kept Vuetify's white. Only in popups: the
+   tabs' card lists are v-lists too, and grey there showed as a box behind the cards. */
+.desaturate-app-colors .v-menu__content .theme--light.v-list,
+.desaturate-app-colors .v-dialog__content .theme--light.v-list {
+  background-color: #e9e9e9 !important;
+}
+
+.desaturate-app-colors.v-application,
+.desaturate-app-colors .theme--light.v-app-bar.v-toolbar.v-sheet,
+.desaturate-app-colors .theme--light.v-navigation-drawer,
+.desaturate-app-colors .editor-container.theme--light.v-card {
+  background-color: #e1e1e1 !important;
+}
+
+.desaturate-app-colors .error-message.theme--light.v-footer {
+  background-color: #bdbdbd !important;
+}
+
+/* The error console's red, darker with Soft Colors (the plain Material red was the one bright color left). */
+.desaturate-app-colors .theme--light.v-footer.error-message,
+.desaturate-app-colors .compile-log-error {
+  color: #c62828 !important;
+}
+
+/* Dark Mode: the error console on black, its info text light (after the Soft Colors rule above, which is as specific). */
+.dark-mode .error-message.theme--light.v-footer {
+  background-color: #000 !important;
+}
+
+.dark-mode .compile-log-info {
+  color: rgba(255, 255, 255, 0.87) !important;
+}
+
+/* The console's top line, light on its black. */
+.dark-mode .error-message {
+  border-top-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+/* Soft Colors: a switch's thumb when off is the cards' grey, not a white dot (the blue one when on is left to the rule below). */
+.desaturate-app-colors .v-input--switch__thumb:not(.primary--text) {
+  background-color: #ebebeb !important;
+}
+
+/* Soft Colors: a switch's blue when on, muted as the other colors. */
+.desaturate-app-colors .v-input--switch__thumb.primary--text,
+.desaturate-app-colors .v-input--switch__track.primary--text {
+  filter: saturate(50%) brightness(0.85);
+}
+
+/* Soft Colors: sliders (the filled and unfilled track and the thumb, Vuetify's "primary" background classes), muted as the other
+   colors. */
+.desaturate-app-colors .v-slider__track-fill.primary,
+.desaturate-app-colors .v-slider__track-background.primary,
+.desaturate-app-colors .v-slider__thumb.primary {
+  filter: saturate(50%) brightness(0.85);
+}
+
+/* Soft Colors: every filled button (color="primary", "green"...: Vuetify's .v-btn--has-bg), muted as the tab icons. */
+.desaturate-app-colors .theme--light.v-btn.v-btn--has-bg {
+  filter: saturate(50%) brightness(0.85);
+}
+
+/* The same for the floating "+" buttons, which are .theme--dark (their "dark" prop, for the white icon). */
+.desaturate-app-colors .theme--dark.v-btn.v-btn--has-bg {
+  filter: saturate(50%) brightness(0.85);
+}
+
+/* Soft Colors: the outlined warning banners' orange (v-alert type="warning"), darker. */
+.desaturate-app-colors .warning--text {
+  filter: brightness(0.75);
+}
+
+/* Soft Colors: each tab's card list is a v-list, which stayed white behind its cards: transparent, so the tab's grey shows. By
+   class, so menus keep their background. */
+.desaturate-app-colors .titlescreen-list,
+.desaturate-app-colors .titlescreen-card-list,
+.desaturate-app-colors .text-list,
+.desaturate-app-colors .soundfx-list,
+.desaturate-app-colors .background-list,
+.desaturate-app-colors .song-list,
+.desaturate-app-colors .data-list,
+.desaturate-app-colors .scene-list,
+.desaturate-app-colors .animation-list,
+.desaturate-app-colors .animation-frame-list,
+.desaturate-app-colors .about-list {
+  background-color: transparent !important;
+}
+
+/* The app's font, one value to change (public/index.html loads it); !important beats Vuetify's .v-application rule. */
+:root {
+  --app-font-family: 'Inter', sans-serif;
+  /* The blocks' font (the rest of the app is Inter): Blockly measures blocks by its theme's fontStyle (ActionEditor.vue's
+     APP_BLOCKLY_THEME), so that and the .blocklyText rule below must name the same font. public/index.html loads it. */
+  --blockly-font-family: 'IBM Plex Mono', monospace;
+}
+
+/* A darker outline on each tab's cards (Vuetify's is faint). By class, so the frames inside them (PixelEditor's card, Music's
+   .pattern-card) keep Vuetify's. */
+.animation-card,
+.background-card,
+.data-card,
+.scene-card,
+.soundfx-card,
+.text-card,
+.song-card,
+.titlescreen-card,
+.titlescreen-screen-card,
+.example-card,
+.sound-bank-card {
+  border-color: rgba(0, 0, 0, 0.24) !important;
+}
+
+/* Popups (v-menu and v-dialog cards): the cards' darker outline, and no shadow in any mode. The shadow is on .v-dialog and
+   .v-menu__content themselves (their elevation), not on the card inside. */
+.v-dialog,
+.v-menu__content {
+  box-shadow: none !important;
+}
+
+/* Menus that hold a bare list instead of a card (e.g. the Data tab's cell
+   mode menu) get the same border. */
+.data-format-menu,
+.card-folder-menu:has(> .v-list) {
+  border: 1px solid rgba(0, 0, 0, 0.24);
+}
+
+/* A dropdown's list is narrower than its menu when the menu scrolls (the scrollbar takes the difference), and the
+   menu itself had no background, so the scrollbar read as sitting outside the dropdown. With the list's
+   color on the menu, the scrollbar sits inside it, on the right edge. */
+.v-menu__content.theme--light {
+  background-color: #fff;
+}
+
+.v-menu__content.theme--dark {
+  background-color: #1e1e1e;
+}
+
+/* The same outline the popups get (a .v-card inside the menu carries theirs), for dropdown lists. */
+.v-menu__content:has(> .v-select-list) {
+  border: 1px solid rgba(0, 0, 0, 0.24);
+}
+
+/* The tip popup's previous/next arrows look and react like the graphic editor toolbar's icon buttons: no box, 26px
+   squares 4px apart, a muted 19px icon that darkens on hover and shrinks a little while pressed. */
+.tip-arrows {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+}
+
+/* "Tip X / Y" to the left of the arrows, in small type. */
+.tip-counter {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.6);
+  margin-right: 6px;
+  white-space: nowrap;
+}
+
+.dark-mode.v-application .tip-counter {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* The two buttons in the top right corner of the console, to the left of the scroll bar. The footer has a text color (the red of
+   an error), which the icons do not use: they have the toolbar buttons' colors in every theme (Soft Colors and Dark Mode below). */
+.console-log-tools {
+  position: absolute;
+  top: 10px;
+  right: 22px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The icon in the tip popup's title is the icon of the tab the tip is about, in that tab's color. The tab classes (.actions-item
+   and so on) set the color on the element itself, so they win here; the three pages that are not a tab have none and
+   get the title's color. */
+.tip-title-icon.v-icon {
+  position: relative;
+  /* Vuetify animates every change of a v-icon's position, which made the icon slide when the arrows change the tip. */
+  transition: none;
+}
+
+.tip-title-icon.v-icon:not([class*="-item"]) {
+  color: inherit !important;
+}
+
+/* A line break in a tip's text starts a new line, for lists such as hotkeys. */
+.tip-text {
+  white-space: pre-line;
+}
+
+/* The tip popup's text: the grey of the popups' helper text at a larger size. It does not use the helper text classes
+   (.v-messages), which Expert mode hides. */
+.tip-message {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+/* The checkbox square is smaller than the Close button beside it and sits centered with it, which leaves its bottom edge
+   higher than the button's. Moving it (and its label) down 5px lines the two bottom edges up. */
+.tip-dont-show {
+  position: relative;
+  top: 0;
+  /* The checkbox square is drawn 3px inside its 24px icon box and the card's actions row is 8px less indented
+     than the text above it, so this puts the square's left edge in line with the text's. */
+  margin-left: 5px !important;
+}
+
+/* The line that goes to the front page of the documentation: the same text as the tip, smaller. */
+/* It sits right above the bottom row of the popup, so it is the same distance from the checkbox and buttons whatever the
+   tip above it is. */
+.update-notice-file {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.update-notice-notes-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.update-notice-notes-title {
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.update-notice-notes {
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 13px;
+  padding: 8px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+.update-notice-notes p {
+  margin: 0 0 6px;
+}
+
+.update-notice-notes ul,
+.update-notice-notes ol {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+
+.update-notice-notes .notes-heading {
+  font-weight: 600;
+  margin: 6px 0 4px;
+}
+
+.update-notice-notes code {
+  padding: 0 3px;
+  font-size: 12px;
+}
+
+.update-notice-hint {
+  margin-bottom: 0;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.tip-message.tip-footnote {
+  font-size: 0.8rem;
+  line-height: 1.25;
+  padding: 0 24px 6px;
+}
+
+.dark-mode.v-application .tip-message {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* Every checkbox's label sits closer to its box (Vuetify leaves 8px between the box's area and the label). */
+.v-application--is-ltr .v-input--checkbox .v-input--selection-controls__input {
+  margin-right: 2px;
+}
+
+/* Every checkbox box is the same size: a dense checkbox draws its icon at 20px (Vuetify's v-icon--dense), the others at 24px. */
+.v-input--checkbox .v-input--selection-controls__input .v-icon {
+  font-size: 24px !important;
+}
+
+/* The buttons in a popup's bottom row sit the same distance from the bottom edge as from the side edges (Vuetify's default
+   leaves half as much below them as beside them). */
+.v-dialog > .v-card > .v-card__actions {
+  padding-bottom: 16px;
+}
+
+.v-menu__content > .v-card,
+.v-dialog > .v-card {
+  border: 1px solid rgba(0, 0, 0, 0.24);
+  box-shadow: none !important;
+  /* A child flush with the edge (the Set height popup's buttons row) is clipped to the rounded corners. */
+  overflow: hidden;
+}

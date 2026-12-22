@@ -14,11 +14,11 @@
       :class="{'row-swatch-armed': paintColor != null, 'row-swatch-fill': fillMode}"
       :title="fillMode ?
         (paintColor != null ?
-          `Click to fill the rows around row ${rowIndex + 1} that have its color with the selected quick color` :
-          `Click to pick a color that fills the rows around row ${rowIndex + 1} that have its color`) :
+          `Fill the rows of this color around row ${rowIndex + 1}` :
+          `Pick a color for the rows of this color around row ${rowIndex + 1}`) :
         paintColor != null ?
-        `Click to fill row ${rowIndex + 1} with the selected quick color, or drag across rows to paint several at once` :
-        `Row ${rowIndex + 1} color — click to change, or drag across rows to copy this row's color onto them`"
+        `Click or drag to paint row ${rowIndex + 1}` :
+        `Row ${rowIndex + 1} color — click to change, drag to copy`"
       @click="(event) => handleRowClick(event, rowIndex, colorByte)"
       @mousedown.left="() => handleDragStart(rowIndex, colorByte)"
       @mouseenter="() => handleDragEnter(rowIndex)"
@@ -32,35 +32,28 @@
       :close-on-content-click="true"
     >
       <v-card class="palette-card">
-        <div v-if="quickColors.length" class="palette-grid quick-palette-grid">
-          <div
-            v-for="(quickByte, quickIndex) in quickColors"
-            :key="`quick-${quickIndex}`"
-            class="palette-swatch"
-            :class="{selected: value[menuRow] === quickByte}"
-            :style="{backgroundColor: cssColor(quickByte)}"
-            :title="bbasicLiteral(quickByte)"
-            @click="handlePick(menuRow, quickByte)"
-          />
-        </div>
+        <color-grid
+          v-if="quickColors.length"
+          class="quick-palette-grid"
+          :colors="quickColors.map(cssColor)"
+          :selected-of="(index) => value[menuRow] === quickColors[index]"
+          :title-of="(index) => bbasicLiteral(quickColors[index])"
+          @pick="(index) => handlePick(menuRow, quickColors[index])"
+        />
         <v-divider v-if="quickColors.length" class="quick-palette-divider" />
-        <div class="palette-grid">
-          <div
-            v-for="(hex, paletteIndex) in palette"
-            :key="paletteIndex"
-            class="palette-swatch"
-            :class="{selected: (value[menuRow] >> 1) === paletteIndex}"
-            :style="{backgroundColor: `#${hex}`}"
-            :title="bbasicLiteral(paletteIndex << 1)"
-            @click="handlePick(menuRow, paletteIndex << 1)"
-          />
-        </div>
+        <color-grid
+          :colors="palette"
+          :selected-of="(index) => (value[menuRow] >> 1) === index"
+          :title-of="(index) => bbasicLiteral(index << 1)"
+          @pick="(index) => handlePick(menuRow, index << 1)"
+        />
       </v-card>
     </v-menu>
   </div>
 </template>
 <script>
-import {NTSC_COLORS, PALETTE_COLUMNS, colorByteToCss, colorByteToBBasic} from '../utils/palette';
+import ColorGrid from './ColorGrid.vue';
+import {NTSC_CSS_COLORS, PALETTE_COLUMNS, colorByteToCss, colorByteToBBasic} from '../utils/palette';
 import {usePixelTool, useDrawColor, useMirrorDraw} from '../hooks/pixel-tool';
 import {DEFAULT_ROW_COLOR} from '../blocks/background';
 
@@ -69,6 +62,7 @@ const DRAG_SEND_MS = 120;
 
 export default {
   name: 'PlayfieldColorStrip',
+  components: {ColorGrid},
   props: {
     // One color byte (0..254, even) per playfield row, top to bottom.
     value: {type: Array, default: () => []},
@@ -119,7 +113,7 @@ export default {
   },
   data() {
     return {
-      palette: NTSC_COLORS,
+      palette: NTSC_CSS_COLORS,
       paletteColumns: PALETTE_COLUMNS,
       // Click-and-drag row painting: mousedown on a row remembers which
       // color to spread (the armed quick color if one's selected, else
@@ -338,33 +332,7 @@ export default {
   cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path fill='white' stroke='black' stroke-width='1' d='M19,11.5C19,11.5 17,13.67 17,15A2,2 0 0,0 19,17A2,2 0 0,0 21,15C21,13.67 19,11.5 19,11.5M5.21,10L10,5.21L14.79,10M16.56,8.94L7.62,0L6.21,1.41L8.59,3.79L3.44,8.94C2.85,9.5 2.85,10.47 3.44,11.06L8.94,16.56C9.23,16.85 9.62,17 10,17C10.38,17 10.77,16.85 11.06,16.56L16.56,11.06C17.15,10.47 17.15,9.5 16.56,8.94Z'/></svg>") 4 20, crosshair;
 }
 
-.palette-card {
-  padding: 4px;
-}
-
-.palette-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 28px);
-  gap: 0;
-}
-
 .quick-palette-divider {
   margin: 4px 0;
-}
-
-/* The same swatch the color blocks' picker shows (see App.vue's .fieldGridDropDownContainer
-   rules): 28 pixel squares with no gap, the selected one marked with a black inset frame. */
-.palette-swatch {
-  width: 28px;
-  height: 28px;
-  cursor: pointer;
-}
-
-.palette-swatch:hover {
-  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.45);
-}
-
-.palette-swatch.selected {
-  box-shadow: inset 0 0 0 2px #000;
 }
 </style>

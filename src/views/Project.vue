@@ -3,19 +3,17 @@
     <v-card-title>{{ showExamples || showSoundBanks || showVoicePresets ? 'Project' : 'Project Settings' }}</v-card-title>
     <v-card-text class="tab-intro-section">
       <p class="v-messages theme--light v-messages__message project-intro-paragraph">
-        Save your project to a .vcsgm file, or open one you saved earlier - everything on every
-        other tab lives in this one file. The fields below (Title, Developer, Version, etc.) are
-        saved with it too, and shape the suggested filename when you save.
+        Save or open a .vcsgm project file. It holds everything on every tab.
       </p>
     </v-card-text>
 
-    <div class="project-toolbar tight-under-intro" :class="{'project-toolbar-scrolled': isToolbarScrolled}">
-      <div class="project-toolbar-row">
+    <div class="project-toolbar tab-toolbar tight-under-intro" :class="{'project-toolbar-scrolled tab-toolbar-scrolled': isToolbarScrolled}">
+      <div class="project-toolbar-row flat-icon-row">
         <v-btn
           icon
           small
-          class="project-flat-icon-btn data-icon-btn-size"
-          :class="{'project-flat-icon-btn-active': !showExamples && !showSoundBanks && !showVoicePresets}"
+          class="flat-icon-btn"
+          :class="{'flat-icon-btn-active': !showExamples && !showSoundBanks && !showVoicePresets}"
           title="Project Settings"
           @click="showSoundBanks = false; showVoicePresets = false; showExamples = false"
         >
@@ -31,7 +29,7 @@
                 <v-btn
                   icon
                   small
-                  class="project-flat-icon-btn data-icon-btn-size"
+                  class="flat-icon-btn"
                   title="Create New Project"
                   v-bind="attrs"
                   v-on="on"
@@ -77,7 +75,7 @@
         <v-btn
           icon
           small
-          class="project-flat-icon-btn data-icon-btn-size"
+          class="flat-icon-btn"
           title="Open Project"
           @click="handleOpenProjectClick"
         >
@@ -86,7 +84,7 @@
         <v-btn
           icon
           small
-          class="project-flat-icon-btn data-icon-btn-size"
+          class="flat-icon-btn"
           title="Save"
           @click="handleSaveProject"
         >
@@ -95,7 +93,7 @@
         <v-btn
           icon
           small
-          class="project-flat-icon-btn data-icon-btn-size"
+          class="flat-icon-btn"
           title="Save As..."
           @click="handleSaveProjectAs"
         >
@@ -105,8 +103,8 @@
         <v-btn
           icon
           small
-          class="project-flat-icon-btn data-icon-btn-size"
-          :class="{'project-flat-icon-btn-active': showExamples && !showSoundBanks && !showVoicePresets}"
+          class="flat-icon-btn"
+          :class="{'flat-icon-btn-active': showExamples && !showSoundBanks && !showVoicePresets}"
           :title="examples.status === 'loading' ? `Example Projects (checking ${examples.source} for updates...)` : 'Example Projects'"
           @click="showSoundBanks = false; showVoicePresets = false; showExamples = true"
         >
@@ -129,8 +127,8 @@
         <v-btn
           icon
           small
-          class="project-flat-icon-btn data-icon-btn-size"
-          :class="{'project-flat-icon-btn-active': showSoundBanks && !showVoicePresets}"
+          class="flat-icon-btn"
+          :class="{'flat-icon-btn-active': showSoundBanks && !showVoicePresets}"
           :title="soundBanks.status === 'loading' ? `Sound Banks (checking ${soundBanks.source} for updates...)` : 'Sound Banks'"
           @click="showVoicePresets = false; showSoundBanks = true"
         >
@@ -145,8 +143,8 @@
         <v-btn
           icon
           small
-          class="project-flat-icon-btn data-icon-btn-size"
-          :class="{'project-flat-icon-btn-active': showVoicePresets}"
+          class="flat-icon-btn"
+          :class="{'flat-icon-btn-active': showVoicePresets}"
           :title="voicePresets.status === 'loading' ? `Voice Presets (checking ${voicePresets.source} for updates...)` : 'Voice Presets'"
           @click="showVoicePresets = true"
         >
@@ -181,7 +179,7 @@
         <v-checkbox
           v-model="projectIncludeDateInFilename"
           label="Include date/time in filename"
-          title="Adds the current date and time to the saved filename. Only optional once Project Title is filled in - with no title, the date is the only thing keeping repeated saves from overwriting each other, so it stays on regardless of this switch."
+          title="Adds the date and time to the file name. Always on without a title."
           hide-details
           class="project-auto-increment-switch"
         />
@@ -203,7 +201,7 @@
           <v-checkbox
             v-model="projectAutoIncrementVersion"
             label="Increment on Save"
-            title="Bumps the last segment of this Version field (e.g. 1.2.3 -> 1.2.4) every time you save the project."
+            title="Raises the last number of the version at each save."
             hide-details
             class="project-auto-increment-switch"
           />
@@ -247,7 +245,7 @@
         />
       </div>
       <p class="v-messages theme--light v-messages__message example-status">
-        Voices and voice banks for the AtariVox from GitHub. Click one to choose which voices to import into the open project (the Vox tab).
+        AtariVox voices from GitHub. Click one to import it.
       </p>
       <div v-if="voicePresets.status === 'loading'" class="example-progress">
         <v-progress-circular indeterminate :size="16" :width="2" />
@@ -279,12 +277,12 @@
           class="example-card sound-bank-card"
           @click="handleSelectVoicePreset(preset)"
         >
-          <div class="sound-bank-preview-btn">
+          <div class="sound-bank-preview-btn flat-icon-row">
             <v-btn
               icon
               small
-              class="data-icon-btn-size sound-bank-play-btn"
-              :title="data.previewingVoicePreset === preset.name ? 'Stop the preview' : (preset.isBank ? 'Hear every voice of this bank say the preview message, one after another' : 'Hear this voice say the preview message')"
+              class="flat-icon-btn sound-bank-play-btn"
+              :title="data.previewingVoicePreset === preset.name ? 'Stop the preview' : (preset.isBank ? 'Hear every voice of this bank' : 'Hear this voice')"
               @click.stop="handlePreviewVoicePreset(preset)"
             >
               <v-icon>{{ data.previewingVoicePreset === preset.name ? 'mdi-stop' : 'mdi-play-circle-outline' }}</v-icon>
@@ -334,8 +332,7 @@
         />
       </div>
       <p class="v-messages theme--light v-messages__message example-status">
-        Sounds and sound banks from GitHub. Click one to choose which sounds to import into the
-        open project.
+        Sounds from GitHub. Click one to import it.
       </p>
       <div v-if="soundBanks.status === 'loading'" class="example-progress">
         <v-progress-circular indeterminate :size="16" :width="2" />
@@ -367,13 +364,13 @@
           class="example-card sound-bank-card"
           @click="handleSelectSoundBank(bank)"
         >
-          <div class="sound-bank-preview-btn">
+          <div class="sound-bank-preview-btn flat-icon-row">
             <v-btn
               v-if="soundBankHasKernel(bank, 'dpcplus')"
               icon
               small
-              class="data-icon-btn-size sound-bank-play-btn"
-              :title="isPreviewingSoundBank(bank, 'dpc') ? 'Stop the preview' : (bank.isBank ? 'Preview every sound in this bank on the DPC+ chip, one after another' : 'Preview this sound on the DPC+ chip')"
+              class="flat-icon-btn sound-bank-play-btn"
+              :title="isPreviewingSoundBank(bank, 'dpc') ? 'Stop the preview' : (bank.isBank ? 'Preview the bank on the DPC+ chip' : 'Preview on the DPC+ chip')"
               @click.stop="handlePreviewSoundBank(bank, 'dpc')"
             >
               <v-icon>{{ isPreviewingSoundBank(bank, 'dpc') ? 'mdi-stop' : 'mdi-play-circle-outline' }}</v-icon>
@@ -382,8 +379,8 @@
               v-if="soundBankHasKernel(bank, 'standard')"
               icon
               small
-              class="data-icon-btn-size sound-bank-play-btn"
-              :title="isPreviewingSoundBank(bank, 'tia') ? 'Stop the preview' : (bank.isBank ? 'Preview every sound in this bank on the TIA, one after another' : 'Preview this sound on the TIA')"
+              class="flat-icon-btn sound-bank-play-btn"
+              :title="isPreviewingSoundBank(bank, 'tia') ? 'Stop the preview' : (bank.isBank ? 'Preview the bank on the TIA' : 'Preview on the TIA')"
               @click.stop="handlePreviewSoundBank(bank, 'tia')"
             >
               <v-icon>{{ isPreviewingSoundBank(bank, 'tia') ? 'mdi-stop' : 'mdi-alpha-t-circle-outline' }}</v-icon>
@@ -565,7 +562,8 @@
   </v-card>
 </template>
 <script>
-import {defineComponent, reactive, computed, onMounted, onBeforeUnmount, ref, getCurrentInstance} from '@vue/composition-api';
+import {defineComponent, reactive, computed, onMounted} from '@vue/composition-api';
+import {useScrolledFlag} from '../hooks/pinned-toolbar';
 import {saveAs} from 'file-saver';
 import YAML from 'yaml';
 
@@ -707,16 +705,8 @@ export default defineComponent({
     // The Voice Presets screen, the same.
     const showVoicePresets = useProjectShowVoicePresetsStorage();
 
-    // Same "growing padding + a bottom border once actually scrolled"
-    // treatment as the graphic editor toolbar. This component's root is the
-    // scrolling .editor-container itself.
-    const instance = getCurrentInstance();
-    const isToolbarScrolled = ref(false);
-    const handleToolbarScroll = (event) => {
-      isToolbarScrolled.value = event.target.scrollTop > 0;
-    };
-    onMounted(() => instance.proxy.$el.addEventListener('scroll', handleToolbarScroll));
-    onBeforeUnmount(() => instance.proxy.$el.removeEventListener('scroll', handleToolbarScroll));
+    // The toolbar grows and gains a line once the tab is scrolled (hooks/pinned-toolbar.js); this component is what scrolls.
+    const isToolbarScrolled = useScrolledFlag(null);
 
     const backgroundsStorage = useBackgroundsStorage();
     const playerAnimationsStorage = usePlayerAnimationsStorage();
@@ -1863,18 +1853,6 @@ export default defineComponent({
   width: 100%;
 }
 
-/* Same toolbar treatment as the graphic editor toolbar (and the Data tab's):
-   pinned to the top of the scrolling area, with a bottom border and extra
-   padding once something has scrolled under it. */
-.project-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background-color: #fff;
-  padding: 4px 16px;
-  transition: padding 0.15s ease;
-}
-
 .project-divider {
   margin: 8px -16px;
   max-width: none;
@@ -1882,16 +1860,6 @@ export default defineComponent({
 
 .project-toolbar-scrolled .project-divider {
   display: none;
-}
-
-.project-toolbar-scrolled {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-.desaturate-app-colors .project-toolbar {
-  background-color: #e1e1e1;
 }
 
 /* Plain, small flex gap between the icons - v-dialog injects its wrapper div
@@ -1904,31 +1872,12 @@ export default defineComponent({
   min-height: 26px;
 }
 
-.project-toolbar-row >>> .data-icon-btn-size {
+.project-toolbar-row >>> .flat-icon-btn {
   margin: 0;
 }
 
-/* Icon states copied from the graphic editor toolbar: faint at rest, darker
-   on hover, shrinking slightly while pressed, and dimmer still when disabled. */
-.project-toolbar-row >>> .v-btn .v-icon {
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.project-toolbar-row >>> .v-btn--disabled .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
-}
-
-.project-toolbar-row >>> .v-btn:not(.v-btn--disabled):hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.project-toolbar-row >>> .v-btn:not(.v-btn--disabled):active .v-icon {
-  transform: scale(0.82);
-}
-
 /* The Example Projects button while its section is showing. */
-.project-toolbar-row >>> .project-flat-icon-btn-active .v-icon {
+.project-toolbar-row >>> .flat-icon-btn-active .v-icon {
   color: var(--v-primary-base, #1976d2) !important;
 }
 
@@ -2056,19 +2005,6 @@ export default defineComponent({
   flex: 0 0 auto;
   white-space: nowrap;
 }
-
-/* Flat, transparent buttons; the icon colors and press effect come from the
-   toolbar row's rules below, the same as the graphic editor toolbar's. */
-.project-flat-icon-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
-}
-
-.project-flat-icon-btn::before {
-  display: none;
-}
-
 
 /* Example cards: the same outlined card look as the cards on the other tabs,
    in a grid like the Data tab's. */
@@ -2281,36 +2217,14 @@ export default defineComponent({
   gap: 0;
 }
 
-/* The look of the toolbar's icon buttons (see .project-toolbar-row): flat, faint at rest, darker on hover, shrinking while pressed. */
-.sound-bank-preview-btn >>> .v-btn {
-  margin: 0;
+/* (Bigger than the flat icon buttons, App.vue: a play button in a list.) */
+.sound-bank-preview-btn >>> .v-btn.v-btn--icon {
   width: 30px !important;
   height: 30px !important;
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
 }
 
-.sound-bank-preview-btn >>> .v-btn::before {
-  display: none;
-}
-
-.sound-bank-preview-btn >>> .v-btn .v-icon {
+.sound-bank-preview-btn >>> .v-btn.v-btn--icon .v-icon {
   font-size: 24px !important;
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.sound-bank-preview-btn >>> .v-btn--disabled .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
-}
-
-.sound-bank-preview-btn >>> .v-btn:not(.v-btn--disabled):hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.sound-bank-preview-btn >>> .v-btn:not(.v-btn--disabled):active .v-icon {
-  transform: scale(0.82);
 }
 
 .sound-bank-names {

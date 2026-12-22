@@ -4,7 +4,7 @@
       <v-btn
         icon
         small
-        class="emulator-flat-icon-btn"
+        class="flat-icon-btn"
         title="Configure keyboard and gamepad input mapping"
         v-bind="attrs"
         v-on="on"
@@ -16,9 +16,7 @@
       <v-card-title>Input Mapping</v-card-title>
       <v-card-text class="key-mapping-text">
         <p class="v-messages theme--light v-messages__message">
-          Click a keyboard control, then press a new key. Click a gamepad control, then press a
-          button or push a stick. Escape cancels. A key already used elsewhere is cleared from its
-          old spot when reassigned. Two input devices of the same type can't share one key.
+          Click a control, then press a key or button. Escape cancels.
         </p>
         <div class="key-mapping-columns">
           <div v-for="(portName, portIndex) in portLabels" :key="portIndex" class="key-mapping-port">
@@ -350,8 +348,8 @@ export default {
 /* The flat-icon look (transparent background, icon fading from faint grey to
    near-black on hover and flashing blue on press) is shared with the
    screenshot button beside this one, so it lives in App.vue's unscoped
-   .emulator-flat-icon-btn rules. Only this button's placement is here. */
-.emulator-flat-icon-btn {
+   .flat-icon-btn rules. Only this button's placement is here. */
+.flat-icon-btn {
   /* Pushes this button to the far right of .emulator-toolbar-row, flush
      with the emulator window's right edge (#gopher2600-target-container
      shares that same row's width - see App.vue's template). Auto

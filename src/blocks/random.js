@@ -107,7 +107,7 @@ Blockly.defineBlocksWithJsonArray([
     'icon': DICE_ICON,
     'colour': 'purple',
     'extensions': ['random_seed_second_sync'],
-    'tooltip': `Reseeds the random number generator so "Random" blocks do not repeat the same sequence every start. Clamped to 0-255. Seed it with a value that differs between playthroughs. The second number is for DPC+ only (0-255): it fills the other two bytes of the 32-bit generator, so DPC+ has 65536 starts; 0 and other kernels ignore it.`,
+    'tooltip': 'Reseeds the random numbers. Use a value that differs between plays.',
   },
 ]);
 
@@ -124,6 +124,6 @@ Blockly.defineBlocksWithJsonArray([
     'output': 'Number',
     'icon': DICE_ICON,
     'colour': 'purple',
-    'tooltip': `A random number from the first number to the second, both included (up to 255; swapped if the first is bigger). Slow: use a quicker "Random" block when a power of two range is enough.`,
+    'tooltip': 'A random number between two numbers. Slower than "Random".',
   },
 ]);

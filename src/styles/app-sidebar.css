@@ -1,0 +1,198 @@
+/* App-wide (App.vue loads it unscoped, after app-dark-mode.css): the toolbar labels, the left sidebar and its sizes. */
+
+/* A short name under each icon of the top toolbar, in a smaller font than the sidebar's and the color of its icon.
+   The name is placed under the icon without taking any width, so the buttons keep the spacing they have without
+   names (neighbors' names are narrower than the gap). Hiding the toolbar labels (an Expert mode option, the root's hide-toolbar-labels class) takes the
+   names away and the buttons go back to icon height. */
+.v-application .top-toolbar.v-app-bar .v-btn {
+  height: 52px !important;
+  /* As wide as the space between two icons, so the highlight of the current tab covers even the widest name and the
+     icons are evenly 54px apart. */
+  min-width: 54px !important;
+  margin: 0 !important;
+}
+.top-toolbar .v-btn .v-btn__content {
+  padding-bottom: 16px;
+}
+.top-toolbar .top-toolbar-label {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: inherit;
+}
+.hide-toolbar-labels .top-toolbar .top-toolbar-label {
+  display: none;
+}
+.v-application.hide-toolbar-labels .top-toolbar.v-app-bar .v-btn {
+  height: 36px !important;
+  min-width: 36px !important;
+  margin: 0 4px !important;
+}
+.hide-toolbar-labels .top-toolbar .v-btn .v-btn__content {
+  padding-bottom: 0;
+}
+/* The left sidebar's drag handle: the same strip and grip as the emulator's, on the sidebar's right edge. */
+/* (Above the Blockly toolbox beside it, which Blockly puts at z-index 70; below its dropdowns, 99999, and the menus and dialogs.) */
+.sidebar-resize-handle {
+  position: fixed;
+  top: 72px;
+  width: 10px;
+  cursor: ew-resize;
+  z-index: 71;
+}
+.sidebar-resize-handle:hover {
+  background-color: rgba(0, 0, 0, 0.15);
+}
+.sidebar-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 3px;
+  height: 40px;
+  border-radius: 2px;
+  background-color: #bdbdbd;
+}
+.sidebar-resize-handle:hover::after {
+  background-color: #757575;
+}
+.nav-drawer .nav-drawer-inner {
+  overflow-x: hidden;
+}
+.nav-drawer .v-list-item {
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* Narrowed: each name goes under its icon, small like the top toolbar's. The icons stay exactly where they are in the
+   wide sidebar (8px color bar, 16px, icon), and each name is centered under its icon. */
+.nav-drawer.sidebar-stacked .v-list-item {
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 4px 0;
+  /* The same row height as the full width sidebar. */
+  min-height: 56px;
+}
+.nav-drawer.sidebar-stacked .v-list-item::after {
+  /* Vuetify's min-height spacer would become a second row in a column. */
+  display: none;
+}
+.nav-drawer.sidebar-stacked .v-list-item .v-list-item__icon {
+  margin: 0 0 0 16px !important;
+  align-self: flex-start;
+}
+.nav-drawer.sidebar-stacked .v-list-item .v-list-item__content {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  width: 24px;
+  margin-left: 16px;
+  padding: 0;
+  overflow: visible;
+}
+.nav-drawer.sidebar-stacked .v-list-item .v-list-item__title {
+  /* Centered on the 24px box under the icon, however wide the name is. */
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  flex: none;
+  overflow: visible;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 400;
+}
+/* The current tab has no color bar (the inactive ones have an 8px one), so it gets the same width as padding: the icons
+   are in the same place on every row, in the wide, narrow and icon-only sidebars. */
+.nav-drawer .v-list-item.v-list-item--active {
+  padding-left: 24px;
+}
+.nav-drawer.sidebar-stacked .v-list-item.v-list-item--active {
+  padding-left: 8px;
+}
+/* The narrow and icon-only sidebars scroll without a scrollbar, so their width is the same on every row. */
+.nav-drawer.sidebar-stacked .nav-drawer-inner,
+.hide-toolbar-labels .nav-drawer .nav-drawer-inner {
+  scrollbar-width: none;
+}
+.nav-drawer.sidebar-stacked .nav-drawer-inner::-webkit-scrollbar,
+.hide-toolbar-labels .nav-drawer .nav-drawer-inner::-webkit-scrollbar {
+  display: none;
+}
+/* Hiding the toolbar labels: no names in the sidebar at all, just the icons, in the same place as in the wide sidebar. */
+.hide-toolbar-labels .nav-drawer .v-list-item .v-list-item__content {
+  display: none;
+}
+.hide-toolbar-labels .nav-drawer .v-list-item {
+  justify-content: flex-start;
+  padding: 0 0 0 16px;
+  /* Icons only: close together, 44px apart like the icons of the top toolbar with its labels hidden. */
+  min-height: 44px;
+}
+.hide-toolbar-labels .nav-drawer .v-list-item.v-list-item--active {
+  padding-left: 16px;
+}
+/* Expert mode: no color bars beside the sidebar's options, so no room is kept for them either: the icons are 16px from the edge
+   on every row (the same as with the names hidden), in the wide sidebar and the narrow one. */
+.hide-description-text .nav-drawer .v-list-item:not(.v-list-item--active) {
+  border-left: 0 !important;
+}
+.hide-description-text .nav-drawer .v-list-item.v-list-item--active {
+  padding-left: 16px;
+}
+.hide-description-text .nav-drawer.sidebar-stacked .v-list-item.v-list-item--active {
+  padding-left: 0;
+}
+/* No color bars beside the icons when the labels are hidden, so the icons are centered in the bar. */
+.hide-toolbar-labels .nav-drawer .v-list-item:not(.v-list-item--active) {
+  border-left: 0 !important;
+}
+.hide-toolbar-labels .nav-drawer .v-list-item .v-list-item__icon {
+  margin: 0 !important;
+  align-self: center;
+}
+/* High Contrast: the icons (and their names) of the left and top toolbars are black, or white in Dark Mode, instead
+   of a color for each tab. */
+.v-application.colorblind-mode .top-toolbar .v-btn,
+.v-application.colorblind-mode .top-toolbar .v-btn .v-icon,
+.v-application.colorblind-mode .top-toolbar .v-btn .top-toolbar-label,
+.v-application.colorblind-mode .nav-drawer .v-list-item,
+.v-application.colorblind-mode .nav-drawer .v-list-item > .v-list-item__icon > .v-icon,
+.v-application.colorblind-mode .nav-drawer .v-list-item > .v-list-item__content {
+  color: #000 !important;
+  filter: none !important;
+}
+.v-application.colorblind-mode.dark-mode .top-toolbar .v-btn,
+.v-application.colorblind-mode.dark-mode .top-toolbar .v-btn .v-icon,
+.v-application.colorblind-mode.dark-mode .top-toolbar .v-btn .top-toolbar-label,
+.v-application.colorblind-mode.dark-mode .nav-drawer .v-list-item,
+.v-application.colorblind-mode.dark-mode .nav-drawer .v-list-item > .v-list-item__icon > .v-icon,
+.v-application.colorblind-mode.dark-mode .nav-drawer .v-list-item > .v-list-item__content {
+  color: #fff !important;
+}
+/* With Subdued Palette on as well, the white is the same softer grey the About tab has there. */
+.v-application.colorblind-mode.dark-mode.desaturate-app-colors .top-toolbar .v-btn,
+.v-application.colorblind-mode.dark-mode.desaturate-app-colors .top-toolbar .v-btn .v-icon,
+.v-application.colorblind-mode.dark-mode.desaturate-app-colors .top-toolbar .v-btn .top-toolbar-label,
+.v-application.colorblind-mode.dark-mode.desaturate-app-colors .nav-drawer .v-list-item,
+.v-application.colorblind-mode.dark-mode.desaturate-app-colors .nav-drawer .v-list-item > .v-list-item__icon > .v-icon,
+.v-application.colorblind-mode.dark-mode.desaturate-app-colors .nav-drawer .v-list-item > .v-list-item__content {
+  color: #b0b0b0 !important;
+}
+/* Without the top toolbar (Options: Hide top toolbar) the sidebar and the emulator pane start at the top of the
+   window, so what is placed below the toolbar moves up with them. */
+.v-application.no-top-toolbar .sidebar-resize-handle,
+.v-application.no-top-toolbar .emulator-resize-handle {
+  top: 0;
+}
+.v-application.no-top-toolbar .emulator-hide-button,
+.v-application.no-top-toolbar .emulator-show-button {
+  top: 8px;
+}

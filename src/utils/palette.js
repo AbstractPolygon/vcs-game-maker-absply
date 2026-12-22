@@ -61,6 +61,9 @@ export const NTSC_COLORS = [
   '482c00', '694d14', '866a26', 'a28638', 'bb9f47', 'd2b656', 'e8cc63', 'fce070',
 ];
 
+// The same as "#rrggbb", as the color grids (components/ColorGrid.vue) take them.
+export const NTSC_CSS_COLORS = NTSC_COLORS.map((hex) => `#${hex}`);
+
 // sRGB hex -> CIE L*a*b*, so "closest color" tracks perceived difference.
 const toLab = (hex) => {
   const [r, g, b] = [0, 2, 4].map((i) => {

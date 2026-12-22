@@ -12,7 +12,7 @@ Blockly.Blocks['variables_push'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setStyle('variable_blocks');
-    this.setTooltip('DPC+ only: pushes the variable\'s value on the 256-byte stack so the variable can be reused. Pull in the opposite order.');
+    this.setTooltip('DPC+ only: pushes a variable on the stack.');
   },
 };
 
@@ -39,7 +39,7 @@ Blockly.Blocks['variables_keep_safe'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setStyle('variable_blocks');
-    this.setTooltip('DPC+ only: pushes the variable, runs the blocks inside, then pulls it back, so they can reuse the variable. Nest several to keep several variables. Leaving early (Return, a jump to a label) skips the pull and breaks the stack. Other kernels just run the blocks.');
+    this.setTooltip('DPC+ only: keeps the variable while the blocks inside reuse it.');
   },
 };
 
@@ -51,6 +51,6 @@ Blockly.Blocks['variables_stack_position'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setStyle('variable_blocks');
-    this.setTooltip('DPC+ only: moves the stack pointer to one of 256 places (0 is the top, 255 the bottom) so values can be saved and restored in any order. Must be a number, not a variable. Each push moves one place toward the top, each pull one toward the bottom.');
+    this.setTooltip('DPC+ only: moves the stack pointer (0 to 255).');
   },
 };

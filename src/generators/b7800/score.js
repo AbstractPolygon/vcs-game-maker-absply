@@ -577,14 +577,18 @@ export default (Blockly, B) => {
     // The bars: each bar's units into its characters (bar 1 from bit 7, its unit on the left, bar 2 from bit 0), then plotted.
     const bars = this.scoreBarsUsed ? this.scoreBarLayout() : null;
     const barBase = digitBase + this.scoreFonts().length * fontStride;
-    const barLines = bars ? [1, 2].flatMap((n) => {
+    const barCharLines = (n) => {
       const bar = this.devVar(`_scorebar${n}`);
       const barChars = this.devVar(`_scorebarchars${n}`, bars.width);
       return [`lda ${bar}`, 'sta temp6', 'ldx #0', `@_scorebarloop${n}`, 'lda #0',
         ...Array.from({length: bars.unitsPerChar}, () => [n === 1 ? 'asl temp6' : 'lsr temp6', 'rol']).flat(), 'tay', 'lda _scorebarglyph,y',
-        ...Array.from({length: bars.charsPerUnit}, () => [`sta ${barChars},x`, 'inx']).flat(), `cpx #${bars.width}`, `bne _scorebarloop${n}`,
-        ...plotArgs(`lda #<${barChars}`, `lda #>${barChars}`, `lda #${paletteWidth(bars.width)}`, `lda #${BAR_X[n - 1]}`), 'jsr plotcharacters'];
-    }) : [];
+        ...Array.from({length: bars.charsPerUnit}, () => [`sta ${barChars},x`, 'inx']).flat(), `cpx #${bars.width}`, `bne _scorebarloop${n}`];
+    };
+    const barPlotLines = (n) => {
+      const barChars = this.devVar(`_scorebarchars${n}`, bars.width);
+      return [...plotArgs(`lda #<${barChars}`, `lda #>${barChars}`, `lda #${paletteWidth(bars.width)}`, `lda #${BAR_X[n - 1]}`), 'jsr plotcharacters'];
+    };
+    const barLines = bars ? [1, 2].flatMap((n) => [...barCharLines(n), ...barPlotLines(n)]) : [];
     // The digits: one plot, or with two scores two (the left digits, a gap, the right ones); with several layouts, the one showing's
     // (_scorelay) from tables.
     const keys = this.scoreLayoutKeys();
@@ -619,15 +623,23 @@ export default (Blockly, B) => {
         ...tableOf('_scorerw', (key) => (split(key) === width ? 0 : paletteWidth(width - split(key)))), ...tableOf('_scoreroff', split),
         ...tableOf('_scorerx', rightX)] : []),
     ];
-    const subroutines = [...(data.shown ? ['@_scoreplot', 'asm',
-      // (The font: the first's 0, or the second's.)
-      ...(switched ? [`lda #${digitBase}`, `ldx ${fontVar}`, 'beq _scoreplot0', `lda #${digitBase + fontStride}`, '@_scoreplot0',
-        `sta ${base}`] : []),
+    // (The font: the first's 0, or the second's.)
+    const fontLines = switched ? [`lda #${digitBase}`, `ldx ${fontVar}`, 'beq _scoreplot0', `lda #${digitBase + fontStride}`, '@_scoreplot0',
+      `sta ${base}`] : [];
+    const digitLines = ['ldx #0', 'ldy #0', '@_scoreplot1', 'lda score0,y', 'and #$F0', ...Array(4 - shifts).fill('lsr'), ...store,
+      'lda score0,y', 'and #$0F', ...Array(shifts).fill('asl'), ...store, 'iny', 'cpy #3', 'bne _scoreplot1'];
+    // Double buffered (the Options tab's Double buffering, see b7800.js frameLines): _scoreplot only plots, into the display lists being
+    // drawn, and _scorewrite, run right after the flip (in the time between frames, as the characters in RAM are read by both buffers'
+    // lists), does the color work and writes the characters; while the lists are not double buffered (the title screen's pages) it waits
+    // for that time first.
+    const dbl = this.options.doubleBuffer;
+    const subroutines = [...(data.shown && !dbl ? ['@_scoreplot', 'asm', ...fontLines,
       // (Written in the time between frames, so the screen never shows the digits half written.)
-      '@_scorewait', 'lda visibleover', 'bne _scorewait', ...this.scoreColorWork(), ...fillLines, 'ldx #0', 'ldy #0',
-      '@_scoreplot1', 'lda score0,y', 'and #$F0', ...Array(4 - shifts).fill('lsr'), ...store,
-      'lda score0,y', 'and #$0F', ...Array(shifts).fill('asl'), ...store, 'iny', 'cpy #3', 'bne _scoreplot1',
+      '@_scorewait', 'lda visibleover', 'bne _scorewait', ...this.scoreColorWork(), ...fillLines, ...digitLines,
       ...barLines, ...plotLines, ...scoreTables, 'end'] : []),
+    ...(data.shown && dbl ? ['@_scoreplot', 'asm', ...fillLines, ...(bars ? [1, 2].flatMap(barPlotLines) : []), ...plotLines, ...scoreTables, 'end',
+      '@_scorewrite', 'asm', 'lda doublebufferstate', 'bne _scorewrite1', '@_scorewait', 'lda visibleover', 'bne _scorewait', '@_scorewrite1',
+      ...fontLines, ...this.scoreColorWork(), ...digitLines, ...(bars ? [1, 2].flatMap(barCharLines) : []), 'rts', 'end'] : []),
     ...(this.scoreBcdUsed ? ['asm',
       // temp1 as decimal digits: temp2 the hundreds (by 200 and 100), temp3 the tens (by 80, 40, 20 and 10, each a bit) and the ones.
       '@_scorebcd', 'lda temp1', 'ldx #0', 'cmp #200', 'bcc _scorebcd1', 'sbc #200', 'ldx #2', 'bne _scorebcd2', '@_scorebcd1', 'cmp #100',

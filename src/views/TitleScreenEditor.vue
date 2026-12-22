@@ -8,20 +8,13 @@
       <v-card-text class="tab-intro-section">
         <!-- (The second console: the pictures in place of the image strips, asked 2026-12-20.) -->
         <p v-if="console7800" class="v-messages theme--light v-messages__message titlescreen-intro-paragraph">
-          Compose a title screen from cards stacked top to bottom: pictures (drawn on the Pictures tab, at an X and Y or in the page's
-          order), player sprites, text, the score, game select and space. A picture shows in the title palettes below, or in colors
-          set on its card. Show it with a "Draw title screen" block (Actions tab), called in a loop for as long as you want it up.
+          Build a title screen from cards stacked top to bottom. Show it with a "Draw title screen" block, called in a loop.
         </p>
         <p v-if="!console7800" class="v-messages theme--light v-messages__message titlescreen-intro-paragraph">
-          Compose a title screen from stacked image strips (top to bottom). 48x1 images are
-          single-color, half-height pixels (the sharpest option); 48x2/96x2 support a color per
-          row at normal proportions. Show it with a "Draw title screen" block (Actions tab),
-          called in a loop for as long as you want it up.
+          Build a title screen from cards stacked top to bottom. Show it with a "Draw title screen" block, called in a loop.
         </p>
         <p v-if="!console7800" class="v-messages theme--light v-messages__message titlescreen-intro-paragraph">
-          All pages share one bank of ROM: keep the total stacked height under about 85 rows of
-          48x2/96x2 images, or 170 rows of 48x1 images, across every page combined - each card
-          adds a little overhead too, so stay comfortably under that.
+          All pages share one ROM bank: about 85 rows of 48x2/96x2 or 170 of 48x1 in total.
         </p>
 
         <!-- A 7800 project: the four palettes the title's graphics take their 12 colors from while it shows (generators/b7800/titlescreen.js). -->
@@ -30,7 +23,7 @@
             v-model="titlePalettes7800"
             :items="TITLE_PALETTE_ITEMS_7800"
             label="Title palettes"
-            hint="The four palettes the title screen's colors go in while it shows; the game's colors in them come back after it. Sprites, text or score drawn in the other four keep their colors."
+            hint="The four palettes the title screen uses while it shows."
             persistent-hint
             class="title-palettes-7800-field"
           />
@@ -40,7 +33,7 @@
             v-model="pixelDrawOwn7800"
             :items="PIXEL_DRAW_ITEMS_7800"
             label="Draw pixels in"
-            hint="Their row's color, or the color picked in the Draw row of the Palettes above (the Eyedropper picks a pixel's). A graphic takes 12 colors of four palettes; a page 24 when its graphics take both groups."
+            hint="The row's color, or the color picked in the Draw row above."
             persistent-hint
             class="title-palettes-7800-field"
           />
@@ -50,6 +43,7 @@
             <editor-zoom v-model="zoom" :levels="titlescreenZoomLevels" />
           </template>
           <template v-slot:before-tools>
+            <transparency-checker-toggle />
             <pixel-grid-toggle v-model="showPixelGrid" />
           </template>
           <template v-slot:after-tools>
@@ -230,34 +224,20 @@
             v-bind:key="screen.id"
           >
             <v-list-item-content>
-              <v-card
-                outlined
-                :ripple="false"
+              <entry-card
                 class="titlescreen-screen-card"
                 :class="[screenDragCardClass(screenIndex), {'titlescreen-screen-card-selected': selectedScreenIds.includes(screen.id)}]"
                 v-on="screenDragTargetListeners(screenIndex)"
-                @click.stop="selectScreen(screen.id, $event)"
+                noun="title screen"
+                part="titlescreen"
+                :collapsed="isScreenCollapsed(screen)"
+                :handle-attrs="screenDragAttrs(screenIndex)"
+                :handle-listeners="screenDragHandleListeners(screenIndex)"
+                @select="selectScreen(screen.id, $event)"
+                @toggle="() => toggleScreenCollapsed(screen)"
               >
-                <div
-                  class="titlescreen-drag-handle"
-                  title="Drag to reorder"
-                  v-bind="screenDragAttrs(screenIndex)"
-                  v-on="screenDragHandleListeners(screenIndex)"
-                />
                 <v-list-item-title class="titlescreen-header-title">
-                  <v-btn
-                    :title="isScreenCollapsed(screen) ? 'Expand this title screen' : 'Collapse this title screen'"
-                    icon
-                    small
-                    absolute
-                    top
-                    left
-                    class="titlescreen-collapse-btn"
-                    @click="() => toggleScreenCollapsed(screen)"
-                  >
-                    <v-icon>{{ isScreenCollapsed(screen) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                  </v-btn>
-                  <div class="titlescreen-id-badge">ID:{{ screen.id }}</div>
+                  <div class="titlescreen-id-badge card-id-badge">ID:{{ screen.id }}</div>
 
                   <div class="titlescreen-screen-title-row">
                     <v-text-field
@@ -277,13 +257,12 @@
                     <span class="titlescreen-bg-color-label">Background color</span>
                   </div>
 
-                  <div class="titlescreen-corner-toolbar">
+                  <div class="titlescreen-corner-toolbar card-corner-toolbar flat-icon-row">
                     <confirm-delete-menu
                       v-if="state.screens.length > 1"
                       :title="screenSelection.deleteQuestion(screen.id, 'title screen', 1)"
                       :selected="screenSelection.isDeleteTarget(screen.id, selectedScreenId)"
                       :activator-title="screenSelection.deleteQuestion(screen.id, 'title screen', 1).replace('?', '')"
-                      icon-btn-class="titlescreen-icon-btn-size"
                       @confirm="handleDeleteScreen(screen)"
                     />
                     <v-btn
@@ -291,7 +270,7 @@
                         'Duplicate this title screen (not enough copies of its card kinds are left)'"
                       icon
                       small
-                      class="import-icon-btn titlescreen-icon-btn-size"
+                      class="import-icon-btn flat-icon-btn"
                       :disabled="!canDuplicateScreen(screen)"
                       @click.stop="() => handleDuplicateScreen(screen)"
                     >
@@ -305,7 +284,7 @@
                       small
                       :disabled="buildInProgress && testingScreenId !== screen.id"
                       :loading="testingScreenId === screen.id"
-                      class="titlescreen-play-btn titlescreen-icon-btn-size"
+                      class="titlescreen-play-btn flat-icon-btn"
                       @click.stop="() => handleTestTitleScreen(screen)"
                     >
                       <v-icon>mdi-play</v-icon>
@@ -321,43 +300,28 @@
                       v-bind:key="card.id"
                     >
                       <v-list-item-content>
-                        <v-card
-                          outlined
-                          :ripple="false"
+                        <entry-card
                           class="titlescreen-card"
                           :class="[cardDragCardClass(screen, index), {'titlescreen-card-selected': isCardSelected(screen, card), 'titlescreen-card-hidden': card.hidden}]"
                           v-on="cardDragTargetListeners(screen, index)"
-                          @click.stop="selectCard(card.id, screen.id, $event)"
+                          noun="card"
+                          part="titlescreen"
+                          :collapsed="isCollapsed(cardCollapseKey(screen, card))"
+                          :handle-attrs="cardDragAttrs(screen, index)"
+                          :handle-listeners="cardDragHandleListeners(screen, index)"
+                          @select="selectCard(card.id, screen.id, $event)"
+                          @toggle="() => toggleCollapsed(cardCollapseKey(screen, card))"
                         >
-                          <div
-                            class="titlescreen-drag-handle"
-                            title="Drag to reorder"
-                            v-bind="cardDragAttrs(screen, index)"
-                            v-on="cardDragHandleListeners(screen, index)"
-                          />
                           <v-list-item-title class="titlescreen-header-title">
-                            <v-btn
-                              :title="isCollapsed(cardCollapseKey(screen, card)) ? 'Expand this card' : 'Collapse this card'"
-                              icon
-                              small
-                              absolute
-                              top
-                              left
-                              class="titlescreen-collapse-btn"
-                              @click="() => toggleCollapsed(cardCollapseKey(screen, card))"
-                            >
-                              <v-icon>{{ isCollapsed(cardCollapseKey(screen, card)) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                            </v-btn>
-                            <div class="titlescreen-id-badge">ID:{{ card.id }} &middot; {{ cardTypeLabel(card) }}<graphic-bytes
+                            <div class="titlescreen-id-badge card-id-badge">ID:{{ card.id }} &middot; {{ cardTypeLabel(card) }}<graphic-bytes
                               :measured="measuredGraphicBytes.title[`${screen.id}:${card.id}`]" :graphic="card" :estimate="titleCardBytesEstimate(screen, card)" /></div>
 
-                            <div class="titlescreen-corner-toolbar">
+                            <div class="titlescreen-corner-toolbar card-corner-toolbar flat-icon-row">
                               <confirm-delete-menu
                                 :title="cardDeleteQuestion(screen, card)"
                                 :selected="card.id === selectedCardId && isCardSelected(screen, card)"
                                 :select-priority="1"
                                 :activator-title="cardDeleteQuestion(screen, card).replace('?', '')"
-                                icon-btn-class="titlescreen-icon-btn-size"
                                 @confirm="handleDeleteCard(screen, card)"
                               />
                               <v-btn
@@ -365,7 +329,7 @@
                                   'Hide this card when the ROM is built (it stays here)'"
                                 icon
                                 small
-                                class="import-icon-btn titlescreen-icon-btn-size"
+                                class="import-icon-btn flat-icon-btn"
                                 @click.stop="() => handleToggleCardHidden(card)"
                               >
                                 <v-icon>{{ card.hidden ? 'mdi-eye-off' : 'mdi-eye' }}</v-icon>
@@ -373,11 +337,11 @@
                               <v-btn
                                 v-if="card.type === '48x2'"
                                 :title="ballModeOn(screen, card) ? 'Ball mode: painting the ball behind the picture. Click to draw the picture again' :
-                                  'Ball mode: paint the cells where the ball shows behind the picture (one place and width in a frame, on or off for each row)'"
+                                  'Ball mode: paint where the ball shows behind the picture'"
                                 icon
                                 small
                                 :color="ballModeOn(screen, card) ? 'primary' : undefined"
-                                class="import-icon-btn titlescreen-icon-btn-size"
+                                class="import-icon-btn flat-icon-btn"
                                 @click.stop="() => toggleBallMode(screen, card)"
                               >
                                 <v-icon>{{ ballModeOn(screen, card) ? 'mdi-circle' : 'mdi-circle-outline' }}</v-icon>
@@ -394,7 +358,7 @@
                                     title="Import card frames from image files"
                                     icon
                                     small
-                                    class="import-icon-btn titlescreen-icon-btn-size"
+                                    class="import-icon-btn flat-icon-btn"
                                     v-bind="attrs"
                                     @click="importMenuOpenCardRef = `${screen.id}:${card.id}`"
                                   >
@@ -431,7 +395,7 @@
                                   'Duplicate this card (no copies of this kind of card are left)'"
                                 icon
                                 small
-                                class="import-icon-btn titlescreen-icon-btn-size"
+                                class="import-icon-btn flat-icon-btn"
                                 :disabled="!canAddCardType(card.type, screen)"
                                 @click.stop="() => handleDuplicateCard(screen, card)"
                               >
@@ -455,11 +419,7 @@
 
                             <template v-else-if="card.type === 'score'">
                               <p class="v-messages theme--light v-messages__message titlescreen-player-hint">
-                                Shows the game's score (6 digits), using the same font currently selected
-                                on the Score tab and colored via the Score category's "Score set color to"
-                                block (Actions tab) - nothing to configure here. The Options tab's "Show
-                                remaining CPU cycles as the score" has no effect here - it only overlays the
-                                standard game kernel's score drawing, which a title screen never calls.
+                                Shows the score in the Score tab's font.
                               </p>
                             </template>
 
@@ -467,7 +427,7 @@
                               <div class="titlescreen-player-row">
                                 <v-select
                                   label="Font"
-                                  title="The font of the number: the Titlescreen Kernel's (5 rows, with its GAME), or a font of the Score tab (8 rows, with an 8 row GAME)."
+                                  title="The kernel's font or a Score tab font."
                                   :items="gameSelectFontOptions()"
                                   :value="card.font || 'kernel'"
                                   hide-details
@@ -476,7 +436,7 @@
                                 />
                                 <v-text-field
                                   label="Number of games"
-                                  title="The most the game number goes to: &quot;Change game number by&quot; goes back to 1 past it (and from 1 to it, taking away). 1 to 99."
+                                  title="The highest game number, 1 to 99."
                                   :value="card.games === undefined ? DEFAULT_GAMESELECT_GAMES : card.games"
                                   type="number"
                                   min="1"
@@ -495,26 +455,21 @@
                                 <span class="titlescreen-player-color-label">Color</span>
                               </div>
                               <p class="v-messages theme--light v-messages__message titlescreen-player-hint">
-                                Shows "GAME" and the game number (1 at the start), for picking a game with the Select switch. Change it with
-                                the blocks of Title, Game select: "Set game number to", "Change game number by" (for example under an if with
-                                "Switch Select was just switched on") and "Game number", which the game can read too. The color can be set or
-                                faded with the title screen graphic color blocks.
+                                Shows "GAME" and the game number. Change it with the Game select blocks.
                               </p>
                             </template>
 
                             <template v-else-if="card.type === 'text'">
                               <v-select
                                 label="Text"
-                                title="The entry of the Text tab this card shows, in the text rows of the Text Minikernel (the same rows, colors and font as the text in the game)."
+                                title="The Text tab entry this card shows."
                                 :items="textCardOptions()"
                                 v-model="card.textId"
                                 hide-details
                                 @change="handleChildChange"
                               />
                               <p class="v-messages theme--light v-messages__message titlescreen-player-hint">
-                                Draws the text kernel here, between the cards around it, with the text color and background of the
-                                Text tab. It takes about 19 scanlines of the page (about 32 with a second row), which the graphics
-                                of the page have to leave room for. A page with a text card has no text under its graphics.
+                                Shows text in the Text tab's colors. Takes about 19 lines (32 with two rows).
                               </p>
                             </template>
 
@@ -522,7 +477,7 @@
                               <div class="titlescreen-player-row">
                                 <v-text-field
                                   label="Window height"
-                                  title="How tall the whole player minikernel's draw region is, in scanlines - independent of either player's sprite height."
+                                  title="Height of the players' area in lines."
                                   v-model.number="card.windowHeight"
                                   type="number"
                                   min="1"
@@ -534,7 +489,7 @@
                                      generators/bbasic/titlescreen.js: the setting is kept but not used.) -->
                                 <v-select
                                   label="Scanlines per pixel row"
-                                  :title="playerCardOneLine(card) ? 'An animation of this card is set to 1 line (Sprites tab): the card draws 1 line a row, and a 2 line animation on it has each row drawn twice, as in the game.' : '1 = half-height pixels (sharper), 2 = roughly square pixels.'"
+                                  :title="playerCardOneLine(card) ? 'An animation here is set to 1 line on the Sprites tab.' : '1 = half-height pixels (sharper), 2 = roughly square pixels.'"
                                   :items="[{text: '1 (sharper)', value: 1}, {text: '2 (square pixels)', value: 2}]"
                                   :value="playerCardOneLine(card) ? 1 : card.kernelLines"
                                   :disabled="playerCardOneLine(card)"
@@ -555,7 +510,7 @@
                                 />
                                 <v-text-field
                                   label="Start X"
-                                  title="Where Player 0 starts on the screen (X), 0 to 255. Empty: not set (the blocks of Title screen start decide). Set after the blocks of Title screen start; a &quot;Player 0 set X&quot; block in Title screen update can move it from then on."
+                                  title="Player 0's starting X. Empty: set by blocks."
                                   v-model.number="card.player0X"
                                   type="number"
                                   min="0"
@@ -568,7 +523,7 @@
                                 />
                                 <v-text-field
                                   label="Start Y"
-                                  title="Where Player 0 starts in this card, counted down from the top of the card's window: 0 is its top line, and the window height is its bottom. Empty: not set (the blocks of Title screen start decide). Set after the blocks of Title screen start; a &quot;Player 0 set Y&quot; block in Title screen update can move it from then on (it counts the same way)."
+                                  title="Player 0's starting Y from the top of the window. Empty: set by blocks."
                                   v-model.number="card.player0Y"
                                   type="number"
                                   min="0"
@@ -581,7 +536,7 @@
                                 />
                                 <v-select
                                   label="Size"
-                                  title="How Player 0 is drawn on the title screen: one copy, two or three copies of the sprite side by side (close, medium or wide apart; the copies are the same picture and color), or stretched to double or quad size. Set after the blocks of Title screen start."
+                                  title="Copies or stretch for Player 0."
                                   :items="TITLE_PLAYER_SIZE_OPTIONS"
                                   :value="titlePlayerSizeCode(card, 0)"
                                   hide-details
@@ -616,7 +571,7 @@
                                 />
                                 <v-text-field
                                   label="Start X"
-                                  title="Where Player 1 starts on the screen (X), 0 to 255. Empty: not set (the blocks of Title screen start decide). Set after the blocks of Title screen start; a &quot;Player 1 set X&quot; block in Title screen update can move it from then on."
+                                  title="Player 1's starting X. Empty: set by blocks."
                                   v-model.number="card.player1X"
                                   type="number"
                                   min="0"
@@ -629,7 +584,7 @@
                                 />
                                 <v-text-field
                                   label="Start Y"
-                                  title="Where Player 1 starts in this card, counted down from the top of the card's window: 0 is its top line, and the window height is its bottom. Empty: not set (the blocks of Title screen start decide). Set after the blocks of Title screen start; a &quot;Player 1 set Y&quot; block in Title screen update can move it from then on (it counts the same way)."
+                                  title="Player 1's starting Y from the top of the window. Empty: set by blocks."
                                   v-model.number="card.player1Y"
                                   type="number"
                                   min="0"
@@ -642,7 +597,7 @@
                                 />
                                 <v-select
                                   label="Size"
-                                  title="How Player 1 is drawn on the title screen: one copy, two or three copies of the sprite side by side (close, medium or wide apart; the copies are the same picture and color), or stretched to double or quad size. Set after the blocks of Title screen start."
+                                  title="Copies or stretch for Player 1."
                                   :items="TITLE_PLAYER_SIZE_OPTIONS"
                                   :value="titlePlayerSizeCode(card, 1)"
                                   hide-details
@@ -667,12 +622,7 @@
                                 <span class="titlescreen-player-color-label">Fallback color</span>
                               </div>
                               <p class="v-messages theme--light v-messages__message titlescreen-player-hint">
-                                "Fallback color" is used when the animation has no per-row sprite colors (Options tab). "Start X" and "Start Y" set
-                                where each player begins after the Title screen start blocks have run; leave them empty to leave that to the blocks.
-                                "Start Y" counts down from the top of the window, and a value at or above "Window height" puts the player below it,
-                                where nothing is drawn. Move a player later with the "Player 0/1 set X/Y" blocks in Title screen update, and pick a
-                                frame with "Set title screen player sprite frame to" (Actions tab). "Mirrored" draws the player facing the other way
-                                on this page.
+                                Fallback color is used without per-row sprite colors. Empty Start X and Y leave the position to blocks.
                               </p>
                             </template>
 
@@ -716,7 +666,7 @@
                               <div class="titlescreen-player-row">
                                 <v-select
                                   label="Place"
-                                  title="At X and Y: the picture is drawn there, and the cards after it go on from where they were. In the page's order: it goes under the card before it (at its X), and the cards after it go under it."
+                                  title="At its X and Y, or in the order of the cards."
                                   :items="PICTURE_PLACE_ITEMS"
                                   :value="!!card.flow"
                                   hide-details
@@ -726,7 +676,7 @@
                                 <v-text-field
                                   label="Window height (0 = no scrolling)"
                                   class="titlescreen-picture-number-field"
-                                  title="How many lines of the picture show at once: 0 (or the picture's height or more) shows all of it. Set smaller, the picture scrolls in it: the Set title screen scroll position block moves it, and the window height block changes this while the title screen runs."
+                                  title="Lines shown at once. Smaller than the picture, it can scroll."
                                   :value="card.scrollWindow || 0"
                                   type="number"
                                   min="0"
@@ -736,7 +686,7 @@
                                 />
                                 <v-text-field
                                   label="Scroll start"
-                                  title="The line of the picture at the top of the window when the title screen begins: 0 to the picture's height less the window."
+                                  title="The first line shown in the window."
                                   :value="card.scrollStart || 0"
                                   :disabled="!pictureCardScrolls(card)"
                                   type="number"
@@ -749,7 +699,7 @@
                                 />
                                 <v-select
                                   label="Scroll blocks count"
-                                  title="What a row is to the scroll and window blocks that name this picture: a line, or two lines (as on an old 48x2 or 96x2 graphic, whose rows were two lines tall). The Window height and Scroll start here are in lines either way."
+                                  title="Whether the scroll blocks count lines or two-line rows."
                                   :items="PICTURE_ROW_LINES_ITEMS"
                                   :value="Number(card.scrollRowLines) === 2 ? 2 : 1"
                                   hide-details
@@ -760,7 +710,7 @@
                               <div class="titlescreen-player-row">
                                 <v-select
                                   label="Picture background"
-                                  title="A color behind the picture, on its lines: none (the page's color), behind the picture only, or across the screen (16 pixels in from each side, as the 48-wide graphics' box). The Set title screen picture background blocks change it while the title screen runs."
+                                  title="A color behind the picture or across the screen."
                                   :items="PICTURE_BOX_ITEMS"
                                   :value="card.boxMode || 'off'"
                                   hide-details
@@ -786,8 +736,8 @@
                                   clear-label="Use the title's palette color"
                                   square
                                   :title="`Palette ${pictureCardGroup(card) + Math.floor(n / 3)} color ${n % 3 + 1} of the picture on this card: ` +
-                                    (pictureCardColorAt(card, n) === null ? 'the title\'s palette color. Click to give this card a different color.' :
-                                      'this card\'s color (the page draws it in a free color register). Click to change it, or use the title\'s palette color.')"
+                                    (pictureCardColorAt(card, n) === null ? 'the title\'s color. Click to change it.' :
+                                      'this card\'s color. Click to change it.')"
                                   @input="(byte) => handlePictureCardColor(card, n, byte)"
                                 />
                               </div>
@@ -808,7 +758,7 @@
                                 <v-text-field
                                   class="titlescreen-player-window-field"
                                   label="Window height (0 = no scrolling)"
-                                  title="How many rows show at once - leave at 0 (or at/above one frame's full height) to show the whole current frame with no scrolling. Once set smaller, the window shows in the picture: select the Move tool and drag it up or down to set where the scroll starts, and use the Set title screen scroll position block (Actions tab) to scroll within whichever frame is currently showing. The Set title screen graphic window height block (Title blocks) changes the number of rows while the title screen runs; this is the number it starts with."
+                                  title="Rows shown at once. Smaller than the graphic, it can scroll; drag the window with the Move tool."
                                   v-model.number="card.scrollWindow"
                                   type="number"
                                   min="0"
@@ -820,15 +770,14 @@
                                 />
                               </div>
                               <p v-if="card.frames.length > 1" class="v-messages theme--light v-messages__message titlescreen-player-hint">
-                                Plays back automatically (each frame's Duration is in real frame ticks,
-                                same as a Player sprite animation) - no trigger block needed.
+                                Plays automatically.
                               </p>
                               <v-select
                                 v-if="console7800"
                                 :value="card.paletteGroup7800 === 0 || card.paletteGroup7800 === 4 ? card.paletteGroup7800 : null"
                                 :items="CARD_PALETTE_ITEMS_7800"
                                 label="Palettes"
-                                title="The four palettes this graphic's colors go in: its 12 colors. Two graphics of a page in different groups give it 24."
+                                title="The four palettes this graphic uses."
                                 hide-details
                                 class="title-palettes-7800-field titlescreen-card-palettes-7800"
                                 @change="(value) => handleSetCardPaletteGroup(card, value)"
@@ -837,7 +786,7 @@
                                 v-if="card.type === '48x2'"
                                 v-model="card.twoTone"
                                 label="Two colors, left and right (DPC+)"
-                                title="Each row has a left color and a right color: the left 24 pixels in the row color on the left, the right 24 in the one on the right. Drawn the way the AtariAge logo is, on the DPC+ kernel; the other kernels draw the graphic as usual. Its first frame only: no animation, scrolling, window height, ball or box."
+                                title="A left and a right color on each row (DPC+, first frame only)."
                                 hide-details
                                 class="titlescreen-play-once-switch"
                                 @change="() => handleTwoToneToggle(card)"
@@ -846,7 +795,7 @@
                                 v-if="card.frames.length > 1"
                                 v-model="card.playOnce"
                                 label="Play animation once"
-                                title="Off: the animation loops. On: it plays through once and stays on its last frame (Set title screen graphic frame blocks can still change it)."
+                                title="Plays once and stops on the last frame. Off: loops."
                                 hide-details
                                 class="titlescreen-play-once-switch"
                                 @change="handleChildChange"
@@ -902,6 +851,8 @@
                                       :ownDrawValue="console7800 && pixelDrawOwn7800 && !ballModeOn(screen, card) ? titleDrawValue + 1 : null"
                                       @pick-value="handlePickTitleValue"
                                       :showClearButton="true"
+                                      :offChecker="showChecker"
+                                      :offCheckerOver="true"
                                       :showGrid="showPixelGrid"
                                       :windowRows="windowPreviewShown(screen, card) ? (Number(card.scrollWindow) || 0) : 0"
                                       :windowStart="titleScrollStartOf(card)"
@@ -959,7 +910,7 @@
                                             type="button"
                                             class="titlescreen-frame-box-cell"
                                             :style="{backgroundColor: cell.color}"
-                                            :title="`${cell.on ? 'Drawn in the picture background color' : 'Drawn in the page color'} - click to switch (the Pencil turns it on, the Eraser off; drag across the blocks with them)`"
+                                            :title="`${cell.on ? 'Drawn in the picture background color' : 'Drawn in the page color'} - click to switch`"
                                             @mousedown="(event) => handleFrameBoxCellDown(event, screen, card, frame, cell)"
                                             @mouseenter="(event) => handleFrameBoxCellEnter(event, screen, card, frame, cell)"
                                             @click="(event) => handleFrameBoxCellClick(event, screen, card, frame, cell)"
@@ -974,7 +925,7 @@
                                           icon
                                           small
                                           title="Copy this frame's image (and row colors and ball, if any)"
-                                          class="titlescreen-icon-btn-size"
+                                          class="flat-icon-btn"
                                           @click="() => handleCopyFrame(frame)"
                                         >
                                           <v-icon>mdi-content-copy</v-icon>
@@ -984,7 +935,7 @@
                                           small
                                           :disabled="!copiedFrameData"
                                           title="Paste copied image (and row colors and ball, if any) onto this frame"
-                                          class="titlescreen-icon-btn-size"
+                                          class="flat-icon-btn"
                                           @click="() => handlePasteFrame(card, frame)"
                                         >
                                           <v-icon>mdi-content-paste</v-icon>
@@ -992,14 +943,13 @@
                                       </template>
                                       <template v-slot:badge>
                                         <div class="frame-number-badge">ID:{{ frameIndex + 1 }}</div>
-                                        <div class="frame-corner-toolbar">
+                                        <div class="frame-corner-toolbar card-corner-toolbar flat-icon-row">
                                           <confirm-delete-menu
                                             v-if="card.frames.length > 1"
                                             :title="() => deleteFrameQuestion(frameOwner(screen, card), card.frames, frame)"
                                             :selected="frameHighlightState(screen, card, frame) === 'blue'"
                                             :select-priority="2"
                                             :activator-title="() => deleteFrameQuestion(frameOwner(screen, card), card.frames, frame).replace('?', '') + ' (Ctrl+click or Shift+click frames outside their pixels to select several)'"
-                                            icon-btn-class="titlescreen-icon-btn-size"
                                             @confirm="handleDeleteFrame(screen, card, frame)"
                                           />
                                           <v-btn
@@ -1007,7 +957,7 @@
                                             icon
                                             small
                                             title="Copy this frame's row colors only"
-                                            class="titlescreen-icon-btn-size copy-paste-color-btn"
+                                            class="flat-icon-btn copy-paste-color-btn"
                                             @click="() => handleCopyRowColors(frame)"
                                           >
                                             <v-icon>mdi-content-copy</v-icon>
@@ -1019,7 +969,7 @@
                                             small
                                             :disabled="!copiedFrameRowColors"
                                             title="Paste copied row colors only onto this frame"
-                                            class="titlescreen-icon-btn-size copy-paste-color-btn"
+                                            class="flat-icon-btn copy-paste-color-btn"
                                             @click="() => handlePasteRowColors(frame)"
                                           >
                                             <v-icon>mdi-content-paste</v-icon>
@@ -1044,13 +994,10 @@
                                 </div>
                               </div>
 
-
                               <div v-if="showPictureBackgroundControls && cardWidth(card) === 48" class="titlescreen-box">
                                 <div class="titlescreen-box-heading">Picture background</div>
                                 <p class="v-messages theme--light v-messages__message titlescreen-player-hint">
-                                  Colors the area behind the picture, separately for each frame: the swatch under the
-                                  color bar sets its color, and the blocks under the graphic switch the color on (dark)
-                                  or off behind the picture. The right half of the screen mirrors the left.
+                                  Colors the area behind the picture. Click the blocks to switch it on or off.
                                 </p>
                                 <div class="titlescreen-box-row">
                                   <v-btn small text title="Switch on exactly the blocks behind the picture, in every frame" @click="() => handleFitBox(screen, card)">
@@ -1063,7 +1010,7 @@
                               </div>
                             </template>
                           </div>
-                        </v-card>
+                        </entry-card>
                       </v-list-item-content>
                     </v-list-item>
                   </v-list>
@@ -1101,7 +1048,7 @@
                     </v-card>
                   </v-menu>
                 </div>
-              </v-card>
+              </entry-card>
             </v-list-item-content>
           </v-list-item>
         </v-list>
@@ -1123,8 +1070,8 @@
   </div>
 </template>
 <script>
+import EntryCard from '../components/EntryCard.vue';
 import {recordReorder} from '../hooks/reorder-history';
-import Vue from 'vue';
 import {computed, defineComponent, getCurrentInstance, ref} from '@vue/composition-api';
 import {chunk, max} from 'lodash';
 
@@ -1148,11 +1095,13 @@ import EditorZoom from '../components/EditorZoom.vue';
 import GraphicEditorToolbar from '../components/GraphicEditorToolbar.vue';
 import PixelEditor from '../components/PixelEditor.vue';
 import PixelGridToggle from '../components/PixelGridToggle.vue';
+import TransparencyCheckerToggle from '../components/TransparencyCheckerToggle.vue';
+import {useTransparencyChecker} from '../hooks/transparency-checker';
 import PlayfieldColorStrip from '../components/PlayfieldColorStrip.vue';
 import QuickColorPalette from '../components/QuickColorPalette.vue';
 import Palettes7800 from '../components/Palettes7800.vue';
-import {FORMATS_7800, backgroundPalettes7800Of, indexColors7800Of, palettesShownOf, paletteOf, shownColor} from '../utils/sprite-7800';
-import {pictureFrames7800, processPicturesStorageDefaults} from '../utils/pictures-7800';
+import {backgroundPalettes7800Of, indexColors7800Of, palettesShownOf} from '../utils/sprite-7800';
+import {PICTURE_BOX_ITEMS, PICTURE_PLACE_ITEMS, PICTURE_ROW_LINES_ITEMS, useTitlePictureCards} from '../hooks/title-picture-cards';
 import {useCollapsedIds} from '../hooks/collapse';
 import {recordCardDeletion} from '../hooks/card-delete-undo';
 import {useDragReorder} from '../hooks/drag-reorder';
@@ -1160,7 +1109,7 @@ import {insertCardAfter, REMOVED, remapCardReferences, removeCards} from '../uti
 import {useCardSelection} from '../hooks/card-selection';
 import {useFrameSelection} from '../hooks/frame-selection';
 import {recordFieldsChange, recordRowColorsChange} from '../utils/row-color-history';
-import {useTitleScreenStorage, useErrorStorage, usePixelGridOverlayStorage, usePicturesStorage,
+import {useTitleScreenStorage, useErrorStorage, usePixelGridOverlayStorage,
   usePlayerAnimationsStorage, useColorPaletteStorage, useTitleCardColumnsStorage, useConfigurationStorage} from '../hooks/project';
 import {isSingleHeight} from '../utils/sprite-lines';
 import {DEFAULTS_7800, is7800} from '../hooks/rom-7800';
@@ -1185,7 +1134,7 @@ import {SCORE_FONT_NAMES} from '../generators/score-fonts';
 import {DEFAULT_ROW_COLOR, clearRowColors} from '../blocks/background';
 import {TITLE_SCREEN_KERNEL_TYPES, MAX_KERNEL_COPIES_PER_TYPE, MAX_PLAYER_CARDS, MAX_SCORE_CARDS, MAX_GAMESELECT_CARDS, GAMESELECT_MOST,
   DEFAULT_GAMESELECT_GAMES,
-  titlePictureCardColor, titleCardTypeInfo, isSingleColorDoubleLine, titleFrameBallLines, titleDrawnBallPixels, titleBallEraseTrim, TITLE_BALL_WIDTHS, blankTitleScreenPixels, migrateCardFrames, processTitleScreenStorageDefaults, cardFrameHeight, titleScrollStartOf,
+  titleCardTypeInfo, isSingleColorDoubleLine, titleFrameBallLines, titleDrawnBallPixels, titleBallEraseTrim, TITLE_BALL_WIDTHS, blankTitleScreenPixels, migrateCardFrames, processTitleScreenStorageDefaults, cardFrameHeight, titleScrollStartOf,
   titleFrameBox} from '../blocks/titlescreen';
 import {processPlayerAnimationsStorageDefaults} from '../generators/bbasic/sprites';
 import {usePixelTool, useDrawColor} from '../hooks/pixel-tool';
@@ -1205,8 +1154,8 @@ const copiedFrameRowColors = ref(null);
 
 export default defineComponent({
   name: 'TitleScreenEditor',
-  components: {ColorSwatchPicker, ConfirmDeleteMenu, EditorZoom, FrameSelectMark, GraphicBytes, GraphicEditorToolbar, PixelEditor,
-    Palettes7800, PixelGridToggle, PlayfieldColorStrip, QuickColorPalette},
+  components: {EntryCard, ColorSwatchPicker, ConfirmDeleteMenu, EditorZoom, FrameSelectMark, GraphicBytes, GraphicEditorToolbar, PixelEditor,
+    Palettes7800, PixelGridToggle, TransparencyCheckerToggle, PlayfieldColorStrip, QuickColorPalette},
   setup() {
     const instance = getCurrentInstance();
     const titleScreenStorage = useTitleScreenStorage();
@@ -1289,6 +1238,7 @@ export default defineComponent({
     });
     const zoom = useEditorZoom('titlescreen', undefined, TITLESCREEN_ZOOM_LEVELS);
     const showPixelGrid = usePixelGridOverlayStorage();
+    const {showChecker} = useTransparencyChecker();
     // The pages in several columns (the window wide enough for more than one) or in one.
     const cardColumns = useTitleCardColumnsStorage();
 
@@ -1481,112 +1431,12 @@ export default defineComponent({
         .reduce((total, screen) => total + screen.cards.filter((card) => card.type === type).length, 0);
     const maxCopiesForType = (type) => type === 'player' ? MAX_PLAYER_CARDS :
       type === 'score' ? MAX_SCORE_CARDS : type === 'gameselect' ? MAX_GAMESELECT_CARDS : MAX_KERNEL_COPIES_PER_TYPE;
-    // A Picture card (second console): the pictures of the Pictures tab, its preview (the screen's width in the page's color, the picture's
-    // first frame at its x in the title's palettes: the colors the title shows it in) and the note under it.
-    const picturesStorage = usePicturesStorage();
-    const pictureList = () => processPicturesStorageDefaults(picturesStorage).pictures;
-    const pictureCardOptions = () => {
-      const pictures = pictureList();
-      return pictures.length ? pictures.map((picture) => ({text: `${picture.name || `Picture ${picture.id}`} (ID:${picture.id})`, value: picture.id})) :
-        [{text: 'No pictures on the Pictures tab', value: ''}];
-    };
-    const pictureOfCard = (card) => pictureList().find((picture) => String(picture.id) === String(card.pictureId)) || null;
-    const handlePictureCardChange = (card, field, value) => {
-      recordFieldsChange([{owner: card, fields: [field]}], () => Vue.set(card, field, value), {afterChange: handleChildChange});
-      handleChildChange();
-    };
-    const previewCache = new WeakMap();
-    const pictureCardPreview = (screen, card) => {
-      const picture = pictureOfCard(card);
-      if (!picture) return null;
-      const format = FORMATS_7800[picture.format7800] ? picture.format7800 : '160A';
-      if (FORMATS_7800[format].screen !== '160A') return null;
-      const pixels = pictureFrames7800(picture)[0].pixels;
-      const palette = paletteOf(picture, format);
-      const x0 = Math.max(0, Math.min(159, Math.round(Number(card.x)) || 0));
-      const palettes = titlePalettesShown.value;
-      const boxMode = card.boxMode || 'off';
-      const boxColor = card.background === undefined || card.background === null ? pageColorOf(screen) : card.background;
-      const key = JSON.stringify([format, palette, x0, pageColorOf(screen), palettes, boxMode, boxColor, card.colors7800 || null]);
-      const cached = previewCache.get(pixels);
-      let url = cached && cached.key === key ? cached.url : null;
-      if (!url) {
-        const canvas = document.createElement('canvas');
-        canvas.width = 160;
-        canvas.height = Math.max(1, pixels.length);
-        const context = canvas.getContext('2d');
-        context.fillStyle = colorByteToCss(pageColorOf(screen));
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        if (boxMode !== 'off') {
-          const width = Math.max(1, ...pixels.map((row) => (row || []).length));
-          context.fillStyle = colorByteToCss(boxColor);
-          // (Across the screen: columns 16 to 143, as the build draws it.)
-          if (boxMode === 'full') context.fillRect(16, 0, 128, canvas.height);
-          else context.fillRect(x0, 0, Math.min(width, 160 - x0), canvas.height);
-        }
-        pixels.forEach((row, y) => (row || []).forEach((_, x) => {
-          const shown = shownColor(format, palette, row, x);
-          if (!shown || !shown.color || x0 + x > 159) return;
-          const set = titlePictureCardColor(card, (shown.palette - (palette & 4)) * 3 + shown.color - 1);
-          context.fillStyle = colorByteToCss(set !== null ? set : palettes[shown.palette][shown.color - 1]);
-          context.fillRect(x0 + x, y, 1, 1);
-        }));
-        url = canvas.toDataURL();
-        previewCache.set(pixels, {key, url});
-      }
-      return {url, style: {width: `${Math.round(160 * TITLESCREEN_PIXEL_SCALE * zoom.value)}px`, maxWidth: '100%',
-        aspectRatio: `${160 * CLOCK_ASPECT} / ${Math.max(1, pixels.length)}`}};
-    };
-    const pictureCardHint = (card) => {
-      const picture = pictureOfCard(card);
-      if (!picture) return 'Pick a picture of the Pictures tab (draw one there first).';
-      if (FORMATS_7800[picture.format7800] && FORMATS_7800[picture.format7800].screen !== '160A') {
-        return `"${picture.name}" is in ${picture.format7800}: the title is drawn in 160 pixels, so the build leaves it out.`;
-      }
-      return (card.flow ? 'Drawn on the Pictures tab and shown here in the page\'s order, at its X' :
-        'Drawn on the Pictures tab and shown here at its X and Y (not in the order of the cards: the cards after it go on from where they were)') +
-        ', in the title\'s palettes; its frames play as there, in a loop or once. The Set title screen graphic color and Fade blocks work on all ' +
-        'its colors. Edit it on the Pictures tab.';
-    };
-    const pictureCardRows = (card) => {
-      const picture = pictureOfCard(card);
-      return picture ? pictureFrames7800(picture)[0].pixels.length : 0;
-    };
-    const pictureCardScrolls = (card) => {
-      const windowRows = Number(card.scrollWindow) || 0;
-      return windowRows > 0 && windowRows < pictureCardRows(card);
-    };
-    // The palette colors (0 to 11 of its group) the picture of a card shows, and their colors on the card.
-    const pictureCardGroup = (card) => {
-      const picture = pictureOfCard(card);
-      return picture ? paletteOf(picture, FORMATS_7800[picture.format7800] ? picture.format7800 : '160A') & 4 : 0;
-    };
-    const pictureCardSlots = (card) => {
-      const picture = pictureOfCard(card);
-      if (!picture) return [];
-      const format = FORMATS_7800[picture.format7800] ? picture.format7800 : '160A';
-      if (FORMATS_7800[format].screen !== '160A') return [];
-      const palette = paletteOf(picture, format);
-      const used = new Set();
-      pictureFrames7800(picture).forEach((frame) => (frame.pixels || []).forEach((row) => (row || []).forEach((_, x) => {
-        const shown = shownColor(format, palette, row, x);
-        if (shown && shown.color) used.add((shown.palette - (palette & 4)) * 3 + shown.color - 1);
-      })));
-      return [...used].sort((a, b) => a - b);
-    };
-    const pictureCardColorAt = (card, n) => titlePictureCardColor(card, n);
-    const pictureCardTitleColorCss = (card, n) => {
-      const group = pictureCardGroup(card);
-      return colorByteToCss(titlePalettesShown.value[group + Math.floor(n / 3)][n % 3]);
-    };
-    const handlePictureCardColor = (card, n, byte) => {
-      const next = Array.from({length: 12}, (_, i) => titlePictureCardColor(card, i));
-      next[n] = byte === null || byte === undefined ? null : byte;
-      handlePictureCardChange(card, 'colors7800', next.some((color) => color !== null) ? next : null);
-    };
-    const PICTURE_ROW_LINES_ITEMS = [{text: 'Lines', value: 1}, {text: 'Rows of 2 lines', value: 2}];
-    const PICTURE_PLACE_ITEMS = [{text: 'At X and Y', value: false}, {text: 'In the page\'s order', value: true}];
-    const PICTURE_BOX_ITEMS = [{text: 'None', value: 'off'}, {text: 'Behind the picture', value: 'fit'}, {text: 'Across the screen', value: 'full'}];
+    // The Picture cards (second console): hooks/title-picture-cards.js. (pageColorOf and TITLESCREEN_PIXEL_SCALE are made further down.)
+    const {pictureList, pictureCardOptions, handlePictureCardChange, pictureCardPreview, pictureCardHint, pictureCardRows, pictureCardScrolls,
+      pictureCardGroup, pictureCardSlots, pictureCardColorAt, pictureCardTitleColorCss, handlePictureCardColor} = useTitlePictureCards({
+      handleChildChange, titlePalettesShown, pageColorOf: (screen) => pageColorOf(screen),
+      previewWidth: () => Math.round(160 * TITLESCREEN_PIXEL_SCALE * zoom.value),
+    });
     const textCardOptions = () => {
       const entries = listTextStrings();
       return entries.length ? entries.map((entry) => ({text: entry.name || String(entry.text || '').split(String.fromCharCode(10))[0] || `Text ${entry.id}`, value: entry.id})) :
@@ -2965,7 +2815,7 @@ export default defineComponent({
       copiedFrameRowColors, handleCopyRowColors, handlePasteRowColors,
       isCollapsed, toggleCollapsed, cardCollapseKey,
       cardDragAttrs, cardDragCardClass, cardDragHandleListeners, cardDragTargetListeners,
-      showPixelGrid, zoom, titlescreenZoomLevels: TITLESCREEN_ZOOM_LEVELS,
+      showPixelGrid, showChecker, zoom, titlescreenZoomLevels: TITLESCREEN_ZOOM_LEVELS,
       selectedCardId, selectedCardScreenId, selectCard, selectedCardIds, isCardSelected, cardDeleteQuestion,
       selectedScreenId, selectScreen, selectedScreenIds, screenSelection,
       deselectCard,
@@ -2977,665 +2827,4 @@ export default defineComponent({
   },
 });
 </script>
-<style scoped>
-.titlescreen-intro-paragraph {
-  margin-bottom: 16px;
-}
-
-/* The Title palettes setting of a 7800 project, as the Text tab's Text palette row. */
-.title-palettes-7800-row {
-  padding-top: 4px;
-  margin-bottom: 16px;
-}
-
-.title-palettes-7800-field {
-  max-width: 260px;
-}
-
-/* The "Set height" button passed into GraphicEditorToolbar.vue's
-   "after-tools" slot - see PlayerEditor.vue's identical rule for why this
-   stays here rather than moving into that shared component. */
-/* !important on width/min-width - see PlayerEditor.vue's identical rule for
-   why (Vuetify's ".v-btn.v-size--small" default otherwise wins). */
-.unified-toolbar-height-btn {
-  width: auto !important;
-  min-width: 0 !important;
-  margin-left: -6px !important;
-  padding: 0 2px;
-  font-size: 0.75rem;
-  color: rgba(0, 0, 0, 0.55);
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-/* Same rest/hover/press treatment as every icon in GraphicEditorToolbar.vue
-   itself (its .get-tools >>> .v-btn rules) - this button previously
-   fell back to Vuetify's default "text" button hover (a grey background
-   overlay, not the flat color-only fade the rest of the toolbar uses),
-   reading as a different, out-of-place control sitting right next to them. */
-.unified-toolbar-height-btn::before {
-  display: none;
-}
-
-.unified-toolbar-height-btn:not(.v-btn--disabled):hover {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.unified-toolbar-height-btn:not(.v-btn--disabled):active {
-  transform: scale(0.92);
-}
-
-.unified-toolbar-height-btn >>> .v-icon {
-  font-size: 16px;
-  transition: color 0.15s ease;
-  margin-top: -1px;
-}
-
-.unified-toolbar-scale-checkbox {
-  margin-top: -30px;
-  padding-left: 16px;
-}
-
-/* Several columns of pages when the window is wide enough: each page at least 480px wide. */
-.titlescreen-list-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
-  gap: 8px;
-  align-items: start;
-}
-
-.titlescreen-list {
-  /* Tighter than the 16px this used to be - see PlayerEditor.vue's
-     identical .animation-list rule for why: the toolbar row directly above
-     already has its top/bottom padding, so the old value on top of
-     that read as too much combined space before the first screen card. */
-  margin-top: 4px;
-}
-
-/* hooks/drag-reorder.js's  CSS_CLASS_DRAGGING/CSS_CLASS_DRAG_OVER -
-   applying those classes alone does nothing without the actual visual
-   rule for them, which this tab never had (confirmed as a real bug: the
-   classes WERE being toggled correctly, just invisible). Same top-border
-   convention MusicEditor.vue's identical rule uses (a single vertical
-   list, not a multi-column grid needing Text/Background's left/right
-   variant). Shared by both the screen list and the nested card list. */
-.drag-reorder-dragging {
-  opacity: 0.4;
-}
-
-.drag-reorder-over {
-  border-top: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-/* v-list-item's  default 0 16px padding stacks on top of v-card-text's,
-   pushing every card in further on the right than the left - same fix as
-   BackgroundEditor.vue's identical rule (see its comment). */
-.entry-list-item {
-  padding: 0;
-}
-
-/* Same fix as DataEditor.vue's  identical rule: without this,
-   .v-list-item__content's default overflow: hidden clips a selected card's
-   2px outline on its left/right edges (min-width: 0 has to come with
-   it - overflow: visible alone silently undoes this flex item's default
-   0 min-width, letting it refuse to shrink below its widest content). */
-.entry-list-item >>> .v-list-item__content {
-  padding: 0;
-  overflow: visible;
-  min-width: 0;
-}
-
-/* width: 100% - same fix as BackgroundEditor.vue's/PlayerEditor.vue's
-   identical .background-card/.animation-card rule: without it, this card
-   (nested inside v-list-item-content, not the list item itself) shrinks to
-   its content's natural width instead of filling its row, so a
-   collapsed card (just the title row) rendered visibly narrower than an
-   expanded one (whose pixel editor forces a wider width). */
-/* margin-bottom: 8px matches BackgroundEditor.vue's .background-list
-   grid gap (its between-card spacing) - not that same 12px this card
-   uses for its internal padding, which is a separate value there too. */
-.titlescreen-screen-card,
-.titlescreen-card {
-  position: relative;
-  width: 100%;
-  padding: 12px;
-  margin-bottom: 8px;
-}
-
-/* Only .titlescreen-card needs this: when collapsed, its  body (which
-   normally supplies margin-top: 34px to clear the absolutely positioned
-   collapse button/ID badge/corner toolbar - see .titlescreen-card-body's
-   comment above) isn't rendered at all, so without this the card's box
-   shrank shorter than that positioned content needed, and the toolbar/
-   badge visually spilled out past its bottom edge. .titlescreen-screen-card
-   never has this problem (its title row stays visible even collapsed),
-   so it doesn't get this rule - it was making that card too tall. */
-.titlescreen-card {
-  min-height: 44px;
-}
-
-/* A card hidden by its eye button is left out of the build: the body is dimmed, the buttons at the top keep their look. */
-.titlescreen-card-hidden .titlescreen-card-body {
-  opacity: 0.45;
-}
-
-/* A top strip, not a left one - matches BackgroundEditor.vue's
-   .background-drag-handle exactly (see its comment): covers the same
-   header band the collapse/ID/delete controls occupy, sitting behind them
-   in paint order (they're later in the DOM, so they stay clickable) but in
-   front of everything else, so dragging elsewhere in the card still
-   selects text/drags the pixel editor instead of starting a reorder. */
-/* v-list-item-title is a plain, non-positioned block - unlike its
-   absolutely-positioned collapse-btn/badge/corner-toolbar children (which
-   already paint above .titlescreen-drag-handle by themselves, position:
-   absolute vs. static), its EMPTY space still captures pointer events
-   across its whole box (a transparent element still blocks clicks to
-   whatever's behind it, regardless of background) - confirmed as a real
-   bug: dragging never started anywhere except exactly on top of a button.
-   pointer-events: none here lets a click/drag in that empty space fall
-   through to the drag handle underneath; re-enabling it on every direct
-   child keeps those controls (and the title row's input/swatch)
-   clickable as normal. */
-.titlescreen-header-title {
-  pointer-events: none;
-}
-
-.titlescreen-header-title > * {
-  pointer-events: auto;
-}
-
-.titlescreen-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
-}
-
-/* Matches every other tab's  collapse button placement exactly (see
-   BackgroundEditor.vue's .background-collapse-btn/PlayerEditor.vue's
-   .animation-collapse-btn) - absolutely positioned in the card's
-   top-left corner, not flowed in normal layout. */
-.titlescreen-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
-}
-
-/* Same placement as PlayerEditor.vue's .animation-name-field - a
-   graphic card has no name field (nothing follows here), but a
-   Title Screen page does, plus its background color swatch alongside
-   it on the same row. margin-top clears the absolutely positioned collapse
-   button/ID badge above (see .titlescreen-id-badge/.titlescreen-collapse-
-   btn) - the corner toolbar's absolute top-right position never
-   collides with it horizontally, same as every other tab's identical
-   layout. */
-/* margin-bottom: -12px - same fix, same measured ~12px excess, as
-   PlayerEditor.vue's .animation-name-field/BackgroundEditor.vue's
-   .background-name-field (see their comments) - this row's Page name
-   field isn't hide-details either, so Vuetify reserves a hint/error strip
-   below it, taller than DataEditor.vue's equivalent card ends up by the
-   same amount. */
-.titlescreen-screen-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 20px;
-  margin-bottom: -15px;
-}
-
-.titlescreen-screen-name-field {
-  max-width: 220px;
-}
-
-/* PixelEditor.vue's outlined v-card is now the visible "frame" around
-   each individual animation frame - same as PlayerEditor.vue's
-   Sprites-tab frames (which never stripped this border to begin with; see
-   that file for the closest reference). Previously stripped here (matching
-   Background's single-graphic cards, which have no per-frame concept at
-   all), but that's exactly why the border/outline highlight/delete button
-   all read as detached from the actual graphic once a card could hold more
-   than one frame - confirmed as a real reported bug ("the frame is wrong",
-   "delete button also in the wrong place") once compared side by side with
-   the Sprites tab. */
-
-/* Marks which frame the shared toolbar above (Eraser/Pencil/Undo/Redo/
-   Export/Import/Set height) currently acts on - same border-color + outline
-   treatment as every other tab's "-selected" card highlight (App.vue's
-   shared .titlescreen-card-selected/etc. rule), and the same blue/grey
-   split as PlayerEditor.vue's identical rules (see frameHighlightState's
-   comment). */
-/* (data-frame-selected: one of several frames selected, set by FrameSelectMark.js.) */
-.pixel-editor-container-active >>> .v-card,
-.pixel-editor-container[data-frame-selected] >>> .v-card {
-  border-color: var(--v-primary-base, #1976d2) !important;
-  outline: 2px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.pixel-editor-container-active-grey >>> .v-card {
-  border-color: rgba(0, 0, 0, 0.24) !important;
-  outline: 2px solid rgba(0, 0, 0, 0.24) !important;
-}
-
-/* Same styling as PlayerEditor.vue's identical .frame-number-badge -
-   was missing here entirely (this class name is shared with that file, but
-   had no matching rule in THIS file), so it fell back to plain
-   unstyled text instead of reading as a small "ID: N" label. */
-.frame-number-badge {
-  text-align: left;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.75;
-  margin-top: -8px;
-  /* Extra clearance PlayerEditor.vue's identical badge doesn't need -
-     a Sprites frame is tall enough that its canvas naturally starts below
-     .frame-corner-toolbar's absolutely-positioned Delete button (top: 8,
-     ~24px tall). A Title card's canvas can be far shorter (e.g. a
-     single-line 48x1 image), so without this the toolbar visibly overlapped
-     the top of the graphic instead of clearing it - confirmed directly via
-     measurement (the toolbar's bottom edge landed ~8.66px BELOW the
-     canvas's top). */
-  margin-bottom: 12px;
-}
-
-/* Same reasoning/placement as PlayerEditor.vue's identical
-   .frame-corner-toolbar - also missing here entirely, so Delete (and Copy/
-   Paste, before those moved to the toolbar-end slot) rendered inline after
-   the ID badge instead of floating in the frame's top-right corner. */
-.frame-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
-}
-
-/* Same placement/style as every other tab's "ID: N" badge (see
-   BackgroundEditor.vue's .background-id-badge). */
-/* The whole title screen's bytes, beside the tab's heading. */
-.title-total-bytes {
-  margin-left: 0.75em;
-  font-size: 0.6em;
-  font-weight: normal;
-  opacity: 0.8;
-}
-
-.titlescreen-id-badge {
-  position: absolute;
-  top: 8px;
-  left: 32px;
-  font-size: 0.75em;
-  font-family: monospace;
-  opacity: 0.6;
-}
-
-/* Matches the Text tab's .text-bkcolor-label size (TextEditor.vue) -
-   this page's background color now uses the same ColorSwatchPicker dot the
-   Text/Score tabs use for their single background color, instead of
-   PlayfieldColorStrip's multi-row strip (which is meant for per-ROW
-   colors, not a single project/page-wide one - a real reported style
-   mismatch). */
-.titlescreen-bg-color-label {
-  font-size: 1rem;
-}
-
-/* The wrapper itself is positioned (not the button inside via Vuetify's
-   "absolute" prop) - same as BackgroundEditor.vue's
-   .background-corner-toolbar/PlayerEditor.vue's .animation-corner-
-   toolbar. Positioning the button directly instead (an earlier version of
-   this) put it outside the v-menu activator's wrapper element instead
-   of the card - confirmed as a real bug (the button rendered detached from
-   the card entirely) - this wrapper avoids that since IT establishes the
-   position, not something nested inside the menu's markup. */
-.titlescreen-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
-}
-
-/* No drop shadow on floating (absolute-positioned) buttons - collapse,
-   delete, add - matching BackgroundEditor.vue's identical rule. */
-.v-btn--absolute {
-  box-shadow: none !important;
-}
-
-/* .titlescreen-icon-btn-size's size/disabled-opacity/icon-font-size
-   rules, and .delete-icon-btn.titlescreen-icon-btn-size's mdi-delete
-   size bump - see App.vue's shared, unscoped copy (moved there once
-   confirmed byte-identical to PlayerEditor.vue's .player-icon-btn-size -
-   scoped CSS can't share a rule across components even under the same
-   class name, so each tab using it still has to apply it here). */
-
-/* .titlescreen-play-btn's background/shadow/before/rest-hover-color
-   rules - see App.vue's shared, unscoped .music-flat-icon-btn copy (moved
-   there once confirmed byte-identical to MusicEditor.vue's, see that
-   file's comment). The "currently active" persistent tint below stays
-   here rather than also moving - its trigger condition (:loading) is
-   genuinely different from Music's (an explicit "currently playing" class),
-   even though the resulting color declaration is the same. */
-.titlescreen-play-btn:active >>> .v-icon,
-.titlescreen-play-btn.v-btn--loading >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
-}
-
-/* Rest/hover/no-filled-circle treatment lives in App.vue's global
-   .import-icon-btn rule (shared with PlayerEditor.vue's identical button) -
-   only the icon-size bump is per-tab, since titlescreen-icon-btn-size is
-   this component's sizing class. Same 21px bump as .delete-icon-btn
-   above, so both corner buttons read as the exact same size at a glance. */
-.import-icon-btn.titlescreen-icon-btn-size >>> .v-icon {
-  font-size: 21px !important;
-}
-
-/* Same fixed-width, flex-column popover as PlayerEditor.vue's
-   .import-animation-menu (see its comment there for the full reasoning) -
-   the "Choose images..."/"Choose .json + image..." button and "Replace..."
-   switch read as a small, deliberate control instead of stretching to
-   v-menu's default sizing, and flex-column + gap (not a block button's
-   width/margin alone) is what guarantees the button lines up flush with
-   this element's left/right padding. */
-.import-frames-menu {
-  width: 300px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.import-frames-menu >>> .v-input--selection-controls {
-  margin-top: 0;
-}
-
-/* Wider than .import-frames-menu's shared 220px - "Choose .json +
-   image..." is longer than "Choose images..." and was getting clipped/
-   wrapped at that width. */
-.import-aseprite-menu {
-  width: 300px;
-}
-
-/* Comes right after .titlescreen-screen-title-row, which already clears
-   the absolutely positioned collapse button/ID badge above it (see its
-   comment) - only needs a little breathing room, not a second
-   clearance margin. */
-.titlescreen-screen-body {
-  margin-top: 8px;
-}
-
-/* Unlike a Title Screen page, a graphic card has no name field (or any
-   other normal-flow content) between its header and body to clear the
-   absolutely positioned collapse button/ID badge/corner toolbar above -
-   this margin does that job directly instead (34px clears the corner
-   toolbar's delete button, the taller of the two). */
-/* overflow-x: auto - unlike BackgroundEditor.vue/PlayerEditor.vue (whose
-   CSS grid track width is set to match editorWidth exactly - see their
-   comments), this card stays a fixed width: 100% regardless of a
-   graphic's type/zoom. A 96-wide card (double a 48-wide one) at zoom
-   above ~50% can make .pixel-editor-container's fixed pixel width
-   (set inline via editorWidth) exceed THIS element's box - since this
-   is the narrower, width-constrained ancestor (not .pixel-editor-container
-   itself, whose box is always exactly as wide as its content and so
-   never clips anything by itself), this is the right place for the
-   scrollbar to actually appear. Without it, that overflow spilled out past
-   the card's (and its screen card's, and eventually the whole page's)
-   right edge instead of staying contained, a real reported bug. overflow-y
-   is explicitly hidden rather than left as the default visible: CSS forces
-   one axis's "visible" to compute as "auto" whenever the other axis isn't
-   also visible, so leaving this "visible" produced an unwanted vertical
-   scrollbar too (confirmed as a real bug) - hidden avoids that forced
-   conversion, and is safe since nothing in here is ever taller than its
-   content. */
-/* padding: 2px - this clipping box's edges land exactly flush against
-   the first/last frame's box on every side (nothing reserves space
-   around them), so a selected frame's 2px outline (see
-   .pixel-editor-container-active's comment) bled past this element's
-   overflow-hidden boundary and was clipped away - visible only on the
-   FIRST frame of each wrapped row (nothing to its left) and the top/bottom
-   rows (nothing above/below), never on a frame with a sibling on that
-   side to bleed into instead. Confirmed as a real reported bug ("selection
-   border... looks like it's being cut off on the left... the first card in
-   every row"). 2px matches the outline width exactly. */
-.titlescreen-card-body {
-  margin-top: 26px;
-  padding: 2px;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-/* With the description text hidden (Expert mode) the first field sits straight under the ID badge: no need for the
-   room the hint paragraph leaves there. */
-.hide-description-text .titlescreen-card-body {
-  margin-top: 16px;
-}
-
-.titlescreen-card-list {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-.titlescreen-player-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.titlescreen-player-select,
-.titlescreen-player-window-field {
-  max-width: 260px;
-}
-/* Start X and Start Y: only as wide as three digits need. */
-.titlescreen-player-start-field {
-  flex: 0 0 72px;
-  max-width: 72px;
-}
-/* A picture card's Window height and Scroll start: wide enough for their labels. */
-.titlescreen-picture-number-field {
-  flex: 0 0 200px;
-  max-width: 200px;
-}
-.titlescreen-player-width-field {
-  flex: 0 0 104px;
-  max-width: 104px;
-}
-.titlescreen-gameselect-font-field {
-  flex: 0 0 220px;
-  max-width: 220px;
-}
-.titlescreen-gameselect-games-field {
-  flex: 0 0 120px;
-  max-width: 120px;
-}
-.titlescreen-player-mirror {
-  flex: 0 0 auto;
-  margin-top: 0;
-  padding-top: 0;
-}
-
-.titlescreen-player-color {
-  display: inline-flex;
-  vertical-align: middle;
-  height: 22px !important;
-}
-
-.titlescreen-player-color-label {
-  font-size: 14px;
-}
-
-.titlescreen-player-hint {
-  margin-bottom: 8px;
-}
-
-/* A Picture card's preview: the screen's width, the picture at its x (image-rendering keeps its pixels square-edged). */
-.titlescreen-picture-preview {
-  display: block;
-  height: auto;
-  margin-bottom: 8px;
-  image-rendering: pixelated;
-}
-
-.titlescreen-box {
-  margin-top: 28px;
-}
-
-.titlescreen-box-heading {
-  font-size: 14px;
-  margin-bottom: 14px;
-}
-
-.titlescreen-box-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 0;
-}
-
-/* Under a frame's canvas, in the same style as the row color bar beside it: a swatch under the bar and one
-   block per 4 pixels of the picture, lined up with the canvas. */
-.titlescreen-frame-box-color {
-  height: 22px;
-  margin-top: 4px;
-}
-
-.titlescreen-frame-box-cells {
-  display: flex;
-  height: 22px;
-  margin-top: 4px;
-  border: 1px solid rgba(0, 0, 0, 0.4);
-}
-
-/* Where the frame's ball is (Ball mode of a 48x2 graphic). */
-.titlescreen-ball-caption {
-  margin-top: 4px;
-  font-size: 12px;
-  opacity: 0.8;
-}
-
-.titlescreen-frame-box-cell {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  border-right: 1px solid rgba(0, 0, 0, 0.25);
-  cursor: pointer;
-}
-
-.titlescreen-frame-box-cell:last-child {
-  border-right: none;
-}
-
-.titlescreen-frame-box-cell:hover {
-  outline: 2px solid #1976d2;
-  outline-offset: -2px;
-}
-
-.add-titlescreen-card-buttom {
-  margin-top: 8px;
-}
-
-/* Same layout as PlayerEditor.vue's animation frame list - each frame
-   sits inline-block, side by side, rather than stacking as block-level divs
-   would by default, so the "add frame" button below lands to the RIGHT of
-   the last frame instead of wrapping underneath it. */
-/* Matches PlayerEditor.vue's per-frame spacing exactly (there, this same
-   16px gap comes from v-list-item's default right padding, since each
-   Sprites frame is a real v-list-item - this one's a plain div, so the same
-   value is set directly as margin instead). */
-.pixel-editor-parent-container {
-  display: inline-block;
-  vertical-align: middle;
-  margin-right: 16px;
-}
-
-/* Same small "C" badge as PlayerEditor.vue's colors-only copy/paste buttons. */
-.copy-paste-color-btn {
-  position: relative;
-}
-
-.copy-paste-color-badge {
-  position: absolute;
-  bottom: 3px;
-  right: -2px;
-  font-size: 8px;
-  font-weight: bold;
-  line-height: 1;
-  padding: 0 1px;
-  border-radius: 2px;
-  background: white;
-  color: rgba(0, 0, 0, 0.7);
-  pointer-events: none;
-}
-
-/* Frames sit side by side, so the drop mark is a bar on the near side of the frame dragged over. */
-.pixel-editor-parent-container.drag-reorder-over {
-  border-top: none !important;
-  border-left: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.pixel-editor-parent-container.drag-reorder-over.drag-reorder-over-after {
-  border-left: none !important;
-  border-right: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-/* Same reasoning/placement as PlayerEditor.vue's .add-frame-list-item -
-   sits inline after the last frame, vertically centered against the frame
-   cards' height via vertical-align (rather than the list item's default
-   flex centering, which only centers within its row). */
-.titlescreen-add-frame-list-item {
-  display: inline-block;
-  vertical-align: middle;
-  width: auto;
-  margin-top: 16px;
-  margin-left: 12px;
-}
-
-/* Same circular sizing as PlayerEditor.vue's .add-frame-buttom - a
-   distinct class (not shared with this file's "Add a card" FAB button
-   below, .add-frame-buttom) since that one also carries an absolute-
-   positioned "bottom: 8px" rule meant for its corner placement, not
-   relevant here. */
-.titlescreen-add-frame-buttom {
-  width: 36px;
-  height: 36px;
-}
-
-/* Same class name/positioning as BackgroundEditor.vue's  identical
-   "Add background" button - a floating primary-colored FAB in the bottom-
-   right corner, absolutely positioned relative to the outer wrapping div
-   (a sibling of .editor-container, not inside its v-card-text). */
-.add-frame-buttom {
-  bottom: 8px;
-}
-
-/* Matches BackgroundEditor.vue's  identical .editor-container rule -
-   without this, the card just flows in normal page scroll (this tab never
-   had its override, unlike Background's), and .add-frame-buttom above
-   (a sibling outside this card, not inside its scroll region) ends up
-   anchored to some ancestor that scrolls the page along with it instead of
-   staying pinned in place - a real reported bug ("the add button should not
-   scroll"). Making THIS card itself the scrolling region (position:
-   absolute + overflow: auto, pinned to the full height slot)
-   is what lets the button sit outside it and stay fixed regardless of how
-   far the card's content scrolls. */
-.editor-container {
-  position: absolute;
-  overflow: auto;
-  top: 0;
-  bottom: 0;
-  width: 100%;
-}
-
-.titlescreen-add-limit-note {
-  font-size: 11px;
-  color: rgba(0, 0, 0, 0.5);
-}
-
-
-.titlescreen-play-once-switch {
-  margin-top: 0;
-  padding-top: 0;
-  margin-bottom: 12px;
-}
-</style>
+<style scoped src="../styles/titlescreen-editor.css"></style>

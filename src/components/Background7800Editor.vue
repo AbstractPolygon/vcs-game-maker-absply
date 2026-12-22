@@ -2,16 +2,31 @@
   <!-- The Playfield tab of an Atari 7800 project: a tile set and backgrounds painted with its tiles (see utils/tiles-7800.js). Laid out as the
        2600 tab (views/BackgroundEditor.vue): the toolbar, the Tiles section (collapsible, with its zoom, pinned under the toolbar), then the
        background cards. A click outside the cards deselects them. -->
-  <div class="background-7800" @click="handleDeselectCards">
+  <div class="background-7800" :style="{'--sticky-toolbar-offset': `${folderToolbarHeight}px`}" @click="handleDeselectCards">
     <p class="v-messages theme--light v-messages__message background-intro-paragraph">
-      Atari 7800: a background is a map of tiles. Draw the tiles in the Tiles section, click one, then paint the backgrounds below with it
-      (a right click, or Alt+click, picks the tile under the pointer, and a right drag a block of tiles to place all at once; the Eraser
-      removes tiles). Set one as the active background with a "Playfield" block (Actions tab).
-      A background wider or taller than the screen can be scrolled; the yellow frame is what the screen shows at the start.
+      Backgrounds are maps of tiles. Pick a tile and paint with it. Show one with a "Playfield" block.
     </p>
+
+    <!-- The folders of the background cards, as the 2600 tab's (the same folders: they are kept with the backgrounds), pinned above the
+         toolbar (which sticks just under them). -->
+    <div ref="folderToolbar" class="playfield-folder-toolbar tab-folder-toolbar tight-under-intro" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
+      <card-folder-bar
+        :folders="foldersOf()"
+        :current="openFolderId()"
+        root-label="Playfields"
+        noun="playfield"
+        :accept="draggingCardIndex !== null"
+        @update:current="openFolder"
+        @change="refreshFolders"
+        @add-folder="handleAddFolder"
+        @delete-folder="handleDeleteFolder"
+        @drop-cards="handleDropCards"
+      />
+    </div>
 
     <graphic-editor-toolbar
       ref="graphicToolbar"
+      class="tiles-toolbar"
       :active-editor="activeEditor"
       :card-columns.sync="cardColumns"
       card-columns-what="backgrounds"
@@ -23,6 +38,7 @@
         <editor-zoom v-model="zoom" />
       </template>
       <template v-slot:before-tools>
+        <transparency-checker-toggle />
         <pixel-grid-toggle v-model="showPixelGrid" />
       </template>
       <template v-slot:below-tools>
@@ -39,33 +55,23 @@
           :draw-value.sync="drawValue"
           :background="selectedBackground"
           :save-background="save"
-          show-screen-color
+          :show-screen-color="!selectedBackground"
           @select="handleSelectPalette"
           @select-band="handleSelectBandPalette"
         />
       </template>
     </graphic-editor-toolbar>
 
-    <div class="tiles-section" :style="{'--tiles-sticky-top': `${graphicToolbarHeight}px`}">
-      <!-- The line between the toolbar (its Palettes) and the section, its first pixel: pinned, the toolbar's line is drawn over it. -->
+    <div class="tiles-section tiles-section-lined" :style="{'--tiles-sticky-top': `${folderToolbarHeight + graphicToolbarHeight}px`}">
+      <!-- The line between the toolbar (its Palettes) and the section: its first pixel, on the toolbar's last (styles/playfield-cards.css). -->
       <v-divider class="tiles-divider tiles-divider-top" />
-      <div class="option-section-header" @click="toggleTilesInPlace">
-        <v-btn
-          icon
-          small
-          :title="isTilesCollapsed(tilesEntry) ? 'Expand this section' : 'Collapse this section'"
-        >
-          <v-icon>{{ isTilesCollapsed(tilesEntry) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-        </v-btn>
-        <span class="text-subtitle-1">Tiles</span>
-      </div>
+      <section-header label="Tiles" :collapsed="isTilesCollapsed(tilesEntry)" @toggle="toggleTilesInPlace" />
       <div v-if="!isTilesCollapsed(tilesEntry)" class="option-section-content">
         <p class="v-messages theme--light v-messages__message">
-          A tile is {{ bytes === 1 ? '1 byte' : '2 bytes' }} wide and as tall as a zone, in one of the palettes above (the Sprites tab's). The tile selected is the one the backgrounds are
-          painted with; the Empty tile, or the toolbar's Eraser, erases. Sprites stop at the tiles marked Solid.
+          The selected tile is the one you paint with. Sprites stop at Solid tiles.
           <!-- (MARIA's time for a line runs out after 64 characters of a byte: see the Double-wide tiles hint on the Options tab.) -->
           <template v-if="screenColumns > 64">
-            A row has {{ screenColumns }} tiles across in this format, but the 7800 has time to draw only 64 tiles on a line: a full row shows 64.
+            Only 64 of the {{ screenColumns }} tiles of a row show.
           </template>
         </p>
         <div class="tiles-controls">
@@ -103,7 +109,7 @@
             :value="currentTileSetId"
             :items="tileSetItems"
             label="Tile set"
-            title="The tile set shown: a background uses the tile sets its card picks and those of the tiles painted on it"
+            title="The tile set shown"
             dense
             hide-details
             @change="handleTileSetMenu"
@@ -113,7 +119,6 @@
             v-if="tileSets.length > 1"
             :title="() => tileSetDeleteQuestion"
             :activator-title="() => 'Delete this tile set and its tiles (the backgrounds lose them)'"
-            icon-btn-class="player-icon-btn-size"
             @confirm="handleDeleteTileSet"
           />
           <v-btn small text class="plain-btn" :disabled="tiles.length >= maxTiles" title="Add a tile to this tile set" @click.stop="handleAddTile">
@@ -123,9 +128,10 @@
         <!-- Cards as the 2600's tiles: click to select (Shift for a range, Ctrl to add one), drag the top strip to move them, the corner
              buttons delete (with the confirmation) and copy them. With the Move tool chosen and no pixels selected a tile is dragged by its
              picture too, as in the tile sheet (zoomed out below 100%), which has no strip; any other tool draws. -->
-        <div class="tiles-row" :class="{'tiles-sheet': tilesSheet}">
+        <div ref="tilesRow" class="tiles-row" :class="{'tiles-sheet': tilesSheet}">
           <div
             class="tile-card"
+            data-tile-id="0"
             :class="{'tile-card-selected': isTileSelected(0)}"
             :style="tileCardStyle"
             title="The Empty tile: paints no tile (erases)"
@@ -136,7 +142,7 @@
                 <div v-if="!tilesSheet" class="tile-id-badge">Empty</div>
                 <div class="editor-with-sidebar">
                   <div class="tile-7800-empty-picture">
-                    <div class="tile-7800-empty-box" :style="{paddingBottom: `${100 / tileAspect}%`}" />
+                    <div class="tile-7800-empty-box" :style="{paddingBottom: `${100 / tileAspect}%`, background: tileOffColor || undefined}" />
                   </div>
                 </div>
                 <div v-if="!tilesSheet" class="tile-7800-note">Paints no tile: erases.</div>
@@ -147,6 +153,7 @@
             v-for="(tile, index) in tiles"
             :key="tile.id"
             class="tile-card"
+            :data-tile-id="tile.id"
             :class="[tileDragCardClass(index), {'tile-card-selected': isTileSelected(tile.id)}]"
             :style="tileCardStyle"
             :title="tilesSheet ? `Tile ${index + 1}` : undefined"
@@ -166,6 +173,7 @@
               :cellColors="cellColors(tile)"
               :cellColorsCover="true"
               :offChecker="true"
+              :offColor="tileOffColor"
               :normalizePixels="normalizer"
               :allowChangingHeight="false"
               :showClearButton="!tilesSheet"
@@ -179,19 +187,18 @@
               <template v-slot:badge>
                 <template v-if="!tilesSheet">
                   <div
-                    class="background-drag-handle"
+                    class="background-drag-handle card-drag-handle"
                     title="Drag to reorder"
                     v-bind="tileDragAttrs(index)"
                     v-on="tileDragHandleListeners(index)"
                   />
-                  <div class="tile-id-badge" :title="tileSets.length > 1 ? 'The number of this tile in its tile set (the blocks number a background\'s tiles through its tile sets, in their order)' : 'The number of this tile'">ID:{{ index + 1 }}</div>
-                  <div class="tile-corner-toolbar">
+                  <div class="tile-id-badge" :title="tileSets.length > 1 ? 'The number of this tile in its set' : 'The number of this tile'">ID:{{ index + 1 }}</div>
+                  <div class="tile-corner-toolbar card-corner-toolbar flat-icon-row">
                     <confirm-delete-menu
                       v-if="allTiles.length > 1"
                       :title="() => tileDeleteQuestion(tile)"
                       :selected="tile.id === selectedTileId && selectedTileIds.includes(tile.id)"
                       :activator-title="() => tileDeleteQuestion(tile).replace('?', ' (the backgrounds lose it too)')"
-                      icon-btn-class="player-icon-btn-size"
                       @confirm="handleDeleteTile(tile)"
                     />
                     <v-btn
@@ -199,7 +206,7 @@
                       small
                       :disabled="tiles.length >= maxTiles"
                       title="Duplicate this tile"
-                      class="player-icon-btn-size"
+                      class="flat-icon-btn"
                       @click.stop="handleDuplicateTile(tile)"
                     >
                       <v-icon>mdi-content-duplicate</v-icon>
@@ -208,7 +215,7 @@
                 </template>
               </template>
               <template v-slot:toolbar-end>
-                <v-btn icon small title="Copy this tile's image" class="player-icon-btn-size" @click="handleCopyTile(tile)">
+                <v-btn icon small title="Copy this tile's image" class="flat-icon-btn" @click="handleCopyTile(tile)">
                   <v-icon>mdi-content-copy</v-icon>
                 </v-btn>
                 <v-btn
@@ -216,7 +223,7 @@
                   small
                   :disabled="!copiedTilePixels"
                   title="Paste the copied image onto this tile"
-                  class="player-icon-btn-size"
+                  class="flat-icon-btn"
                   @click="handlePasteTile(tile)"
                 >
                   <v-icon>mdi-content-paste</v-icon>
@@ -252,52 +259,37 @@
     <!-- The backgrounds: cards as the 2600's (select, collapse, ID, delete with the confirmation, duplicate, drag the top strip to move,
          in columns or one), numbered by their place for the Playfield blocks (utils/card-refs.js). -->
     <div class="background-list" :style="{gridTemplateColumns: cardColumns ? `repeat(auto-fill, ${mapCardWidth}px)` : '100%'}">
-      <v-card
-        v-for="(background, index) in backgrounds"
+      <entry-card
+        v-for="{card: background, index} in visibleEntries()"
         :key="background.id"
-        outlined
-        :ripple="false"
         class="background-card"
         :class="[dragCardClass(index), {'background-card-selected': selectedMapIds.includes(background.id),
                                         'background-card-open': !isMapCollapsed(background)}]"
         v-on="dragTargetListeners(index)"
-        @click.stop="selectMap(background.id, $event)"
+        noun="background"
+        part="background"
+        :collapsed="isMapCollapsed(background)"
+        :handle-attrs="dragAttrs(index)"
+        :handle-listeners="cardHandleListeners(index)"
+        @select="selectMap(background.id, $event)"
+        @toggle="toggleMapCollapsed(background)"
       >
-        <div
-          class="background-drag-handle"
-          title="Drag to reorder"
-          v-bind="dragAttrs(index)"
-          v-on="dragHandleListeners(index)"
-        />
-        <v-btn
-          :title="isMapCollapsed(background) ? 'Expand this background' : 'Collapse this background'"
-          icon
-          small
-          absolute
-          top
-          left
-          class="background-collapse-btn"
-          @click="toggleMapCollapsed(background)"
-        >
-          <v-icon>{{ isMapCollapsed(background) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-        </v-btn>
-        <div class="background-id-badge"><span title="The number of this background for the Playfield blocks">ID:{{ background.id }}</span><graphic-bytes
+        <div class="background-id-badge card-id-badge"><span title="The number of this background for the Playfield blocks">ID:{{ background.id }}</span><graphic-bytes
           :measured="measuredGraphicBytes.backgrounds[background.id]" :graphic="background" :estimate="estimateBackgroundBytes7800(background)"
           :estimate-title="BACKGROUND_BYTES_ESTIMATE_TITLE_7800" /></div>
-        <div class="background-corner-toolbar">
+        <div class="background-corner-toolbar card-corner-toolbar flat-icon-row">
           <confirm-delete-menu
             v-if="backgrounds.length > 1"
             :title="() => mapDeleteQuestion(background.id, 'background', 1)"
             :selected="background.id === selectedMapId && selectedMapIds.includes(background.id)"
             :activator-title="() => mapDeleteQuestion(background.id, 'background', 1).replace('?', '')"
-            icon-btn-class="player-icon-btn-size"
             @confirm="handleDeleteMap(background)"
           />
           <v-btn
             icon
             small
             title="Duplicate this background"
-            class="player-icon-btn-size"
+            class="flat-icon-btn"
             @click.stop="handleDuplicateMap(background)"
           >
             <v-icon>mdi-content-duplicate</v-icon>
@@ -306,7 +298,7 @@
             icon
             small
             title="Clear this background (every cell to the Empty tile)"
-            class="player-icon-btn-size"
+            class="flat-icon-btn"
             @click.stop="handleClearMap(background)"
           >
             <v-icon>mdi-broom</v-icon>
@@ -316,8 +308,8 @@
             v-if="paletteColorsSet(background)"
             icon
             small
-            :title="`Use the project's palette colors: background ${background.id} sets ${paletteColorsSet(background)} (the dots on the palette cards with it selected); this clears them`"
-            class="player-icon-btn-size"
+            :title="`Use the project's palette colors (${paletteColorsSet(background)} set here)`"
+            class="flat-icon-btn"
             @click.stop="handleUseProjectColors(background)"
           >
             <v-icon>mdi-palette-outline</v-icon>
@@ -334,7 +326,7 @@
                 icon
                 small
                 title="Import a Tiled map (.tmx) with its tileset images"
-                class="player-icon-btn-size"
+                class="flat-icon-btn"
                 v-bind="attrs"
                 @click.stop="importMenuOpenId = background.id"
               >
@@ -368,7 +360,7 @@
             small
             :disabled="buildInProgress && testingId !== background.id"
             :loading="testingId === background.id"
-            class="player-icon-btn-size"
+            class="flat-icon-btn"
             @click.stop="handleTestBackground(background)"
           >
             <v-icon>mdi-play</v-icon>
@@ -410,8 +402,20 @@
             @change="(value) => handleResize(background, background.map7800.width, value)"
             @blur="handleSizeBlur"
           />
+          <!-- The screen color of this background (asked 2026-12-21): put in when a Playfield block chooses it; none, the project's. -->
+          <div class="map-7800-screen" @click.stop>
+            <span class="map-7800-screen-label">Screen</span>
+            <color-swatch-picker
+              :value="screenByteOf(background)"
+              atari7800
+              square
+              clear-label="Use the project's"
+              :title="backgroundScreenColor7800Of(background) === null ? 'Screen color: the project\'s' : 'Screen color of this background'"
+              @input="(byte) => handleSetScreenColor(background, byte)"
+            />
+          </div>
         </div>
-        <!-- The status bands this background shows: the project's (Options tab), or the zones it sets, with their palettes in the toolbar while
+        <!-- The bands this background shows: the project's (Options tab), or the zones it sets, with their palettes in the toolbar while
              the card is selected. -->
         <div v-if="!isMapCollapsed(background)" class="background-name-row map-7800-bands">
           <v-select
@@ -420,7 +424,7 @@
             class="background-name-field map-7800-band"
             :value="bandValue(background, band)"
             :items="bandItems[band]"
-            :label="band === 'top' ? 'Top status band' : 'Bottom status band'"
+            :label="band === 'top' ? 'Top band' : 'Bottom band'"
             dense
             hide-details
             @change="(value) => handleSetBand(background, band, value)"
@@ -434,7 +438,7 @@
             :value="backgroundSetIds(background)"
             :items="backgroundSetItems(background)"
             label="Tile sets"
-            title="The tile sets this background uses, put in one graphics block by the build; the sets of the tiles painted on it stay"
+            title="The tile sets this background uses"
             multiple
             dense
             hide-details
@@ -461,13 +465,18 @@
             @stroke-end="strokeKey = null"
           />
         </div>
-      </v-card>
+      </entry-card>
     </div>
   </div>
 </template>
 
 <script>
+import EntryCard from './EntryCard.vue';
+import CardFolderBar from './CardFolderBar.vue';
+import {useCardFolders} from '../hooks/card-folders';
+import {usePinnedFolders} from '../hooks/pinned-toolbar';
 import Vue from 'vue';
+import SectionHeader from './SectionHeader.vue';
 import {computed, defineComponent, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch} from '@vue/composition-api';
 import ConfirmDeleteMenu from './ConfirmDeleteMenu.vue';
 import GraphicEditorToolbar from './GraphicEditorToolbar.vue';
@@ -475,7 +484,10 @@ import EditorZoom from './EditorZoom.vue';
 import PixelEditor from './PixelEditor.vue';
 import Palettes7800 from './Palettes7800.vue';
 import PixelGridToggle from './PixelGridToggle.vue';
+import TransparencyCheckerToggle from './TransparencyCheckerToggle.vue';
+import {useTransparencyChecker} from '../hooks/transparency-checker';
 import TileMapCanvas from './TileMapCanvas.vue';
+import ColorSwatchPicker from './ColorSwatchPicker.vue';
 import {useBackgroundCardColumnsStorage, useBackgroundsStorage, useConfigurationStorage, useErrorStorage, usePixelGridOverlayStorage,
   useWorkspaceStorage} from '../hooks/project';
 import {beginCardDelete, recordCardDelete} from '../hooks/delete-history';
@@ -498,7 +510,7 @@ import {processBackgroundStorageDefaults} from '../blocks/background';
 import {recordFieldsChange} from '../utils/row-color-history';
 import {CLOCK_ASPECT} from '../utils/pixel-aspect';
 import {DEFAULT_PALETTES_7800, FORMATS_7800, FORMAT_DESCRIPTIONS_7800, backgroundPaletteColor7800, backgroundPalettes7800Of, cellColors7800Of, clampValue, formatsOfScreen, indexColors7800Of,
-  palettes7800Of, palettesShownOf, palettesUsableOf, shownColor, shownCss, shownScreenColor7800Of, color7800ToCss} from '../utils/sprite-7800';
+  palettes7800Of, palettesShownOf, palettesUsableOf, shownColor, shownCss, shownScreenColor7800Of, backgroundScreenColor7800Of, color7800ToCss} from '../utils/sprite-7800';
 import {MAX_MAP_HEIGHT_7800, MAX_MAP_WIDTH_7800, MAX_TILES_7800, emptyMap, ensureTiles7800, fitTilePixels,
   mapRowsOf, newMapSize7800, resizeMap, scoreShown7800, screenTileRows, screenTilesAcrossOf, solidBlockTile, tileClocksOf, tileFormatOf, tileWidthOf,
   TILE_BAND_PALETTE_FIELDS_7800, backgroundMapTileSets7800, backgroundTileSets7800, defaultTileSetName7800, tileBandPalette7800,
@@ -509,7 +521,7 @@ const TILE_ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 
 export default defineComponent({
   name: 'Background7800Editor',
-  components: {ConfirmDeleteMenu, GraphicBytes, GraphicEditorToolbar, EditorZoom, Palettes7800, PixelEditor, PixelGridToggle, TileMapCanvas},
+  components: {EntryCard, CardFolderBar, SectionHeader, ColorSwatchPicker, ConfirmDeleteMenu, GraphicBytes, GraphicEditorToolbar, EditorZoom, Palettes7800, PixelEditor, PixelGridToggle, TileMapCanvas, TransparencyCheckerToggle},
   setup() {
     const instance = getCurrentInstance();
     const backgroundsStorage = useBackgroundsStorage();
@@ -518,7 +530,8 @@ export default defineComponent({
     // The screen's background color, behind the maps' tiles (the Screen color of the palettes).
     const workspaceStorage = useWorkspaceStorage();
     // (A background's map shows its screen color: its card's, else the project's.)
-    const screenCssOf = (background) => color7800ToCss(shownScreenColor7800Of(config.value, background, workspaceStorage.value));
+    const screenByteOf = (background) => shownScreenColor7800Of(config.value, background, workspaceStorage.value);
+    const screenCssOf = (background) => color7800ToCss(screenByteOf(background));
     const options = computed(() => options7800Of(config.value));
     const zoneHeight = computed(() => options.value.zoneHeight);
     const scoreShown = computed(() => scoreShown7800(config.value));
@@ -744,7 +757,7 @@ export default defineComponent({
     const selectedMapId = ref(null);
     const {selectedCardIds: selectedMapIds, selectCard: selectMap, deselectCard: deselectMap, idsToDelete: mapIdsToDelete,
       deleteQuestion: mapDeleteQuestion, getSelectedIndices: getSelectedMapIndices, remapIds: remapSelectedMapIds} =
-      useCardSelection(() => backgrounds.value.map((background) => background.id), selectedMapId);
+      useCardSelection(() => visibleEntries().map(({card}) => card.id), selectedMapId);
     // (The toolbar's palettes show the band palettes of the background selected last.)
     const selectedBackground = computed(() => (selectedMapIds.value.includes(selectedMapId.value) ?
       backgrounds.value.find((background) => background.id === selectedMapId.value) || null : null));
@@ -758,6 +771,8 @@ export default defineComponent({
     const tilesBackground = computed(() => selectedBackground.value ||
       backgrounds.value.find((background) => background.id === lastBackgroundId.value) || backgrounds.value[0] || null);
     const shownPalettes = computed(() => backgroundPalettes7800Of(config.value, tilesBackground.value));
+    // What the see-through pixels of the tiles show with the checkerboard off: the screen color of the background the tiles are drawn for.
+    const {offColor: tileOffColor} = useTransparencyChecker(() => tilesBackground.value);
     const {isCollapsed: isMapCollapsed, toggleCollapsed: toggleMapCollapsed, remapIds: remapCollapsedMapIds} =
       useCollapsedIds('background-7800');
     const renumbered = (idMap) => {
@@ -778,10 +793,42 @@ export default defineComponent({
       deselectTile();
     };
 
+    // The folders of the background cards (hooks/card-folders.js, components/CardFolderBar.vue), the 2600 tab's: `folders` of the
+    // storage, a background's folder its `folder`; a background keeps its number and its place in the one list.
+    const foldersOf = () => {
+      if (!Array.isArray(data.value.folders)) data.value.folders = [];
+      return data.value.folders;
+    };
+    const {openFolderId, visibleEntries, openFolder, newCardFolder, handleAddFolder, handleDeleteFolder, draggingCardIndex, wrapHandleListeners,
+      handleDropCards} = useCardFolders({
+      getCards: () => data.value.backgrounds,
+      getFolders: foldersOf,
+      setFolders: (folders) => {
+        data.value.folders = folders;
+      },
+      refresh: save,
+      getSelectedIndices: getSelectedMapIndices,
+      deselectCard: deselectMap,
+      tab: 'playfield',
+    });
+    const cardHandleListeners = wrapHandleListeners(dragHandleListeners);
+    const refreshFolders = save;
+    // The folders pinned at the top of the tab; the toolbar sticks under them (hooks/pinned-toolbar.js).
+    const {folderToolbar, folderToolbarHeight, folderToolbarPinned} = usePinnedFolders();
+
     // Every change can be undone (the toolbar's Undo): the fields it touches are copied before and after (see recordFieldsChange).
     const change = (targets, makeChange, key) => {
       recordFieldsChange(targets, makeChange, {key, afterChange: save});
       save();
+    };
+    // A background's screen color; none (Use the project's) takes it away. One Undo step.
+    const handleSetScreenColor = (background, byte) => {
+      const next = byte == null ? null : byte;
+      if (backgroundScreenColor7800Of(background) === next) return;
+      change([{owner: background, fields: ['screenColor7800']}], () => {
+        if (next === null) Vue.delete(background, 'screenColor7800');
+        else Vue.set(background, 'screenColor7800', next);
+      }, `screenColor7800-${background.id}`);
     };
     const allMaps = () => backgrounds.value.map((background) => ({owner: background, fields: ['map7800']}));
 
@@ -889,7 +936,7 @@ export default defineComponent({
       return selected;
     });
     const paletteBandCardTitle = (label, palette) => (paletteCardsUsable.value.includes(palette) ?
-      `${label}, palette ${palette}: click to use it for the selected tiles in this band (the band's colors of the palette)` :
+      `${label}, palette ${palette}: click to use it for the selected tiles here` :
       `${label}, palette ${palette}: a ${format.value} tile takes its colors from palette ${paletteCardsUsable.value.join(', ').replace(/, (\d)$/, ' or $1')} only`);
     const handleSelectBandPalette = (band, palette) => {
       const targets = paletteTiles();
@@ -992,13 +1039,27 @@ export default defineComponent({
         list.forEach((cell) => Vue.set(cells[cell.y], cell.x, cell.id));
       });
     };
-    // A right click picks the tile of the cell to draw with, a right drag the block of cells it covered; the Eraser gives way to the
-    // Pencil, so the next click paints with it.
+    // The Tiles section open, its row of tiles scrolls to show a tile (only the row: the map stays where it is on the page). After the
+    // next render, as a tile picked from another tile set shows that set.
+    const scrollToTileCard = (id) => Vue.nextTick(() => {
+      const row = instance.proxy.$refs.tilesRow;
+      if (isTilesCollapsed({id: 'tiles'}) || !row) return;
+      const card = row.querySelector(`[data-tile-id="${id}"]`);
+      if (!card) return;
+      const rowBox = row.getBoundingClientRect();
+      const cardBox = card.getBoundingClientRect();
+      // (The 3 pixels keep its outline, 2 pixels outside it, in sight.)
+      if (cardBox.top - 3 < rowBox.top) row.scrollTop -= rowBox.top - cardBox.top + 3;
+      else if (cardBox.bottom + 3 > rowBox.bottom) row.scrollTop += Math.min(cardBox.bottom + 3 - rowBox.bottom, cardBox.top - 3 - rowBox.top);
+    });
+    // A right click picks the tile of the cell to draw with (the Tiles row scrolls to it), a right drag the block of cells it covered;
+    // the Eraser gives way to the Pencil, so the next click paints with it.
     const handlePick = (background, {x, y, width, height}) => {
       const cells = background.map7800.cells;
       if (pixelTool.value === 'eraser') pixelTool.value = 'pencil';
       if (width === 1 && height === 1) {
         handleSelectTile(cells[y][x] || 0);
+        scrollToTileCard(cells[y][x] || 0);
         return;
       }
       deselectTile();
@@ -1039,7 +1100,8 @@ export default defineComponent({
       const id = Math.max(0, ...backgrounds.value.map((background) => background.id)) + 1;
       const template = processBackgroundStorageDefaults({value: null}).backgrounds[0];
       const size = newMapSize7800(screenColumns.value);
-      data.value.backgrounds.push({...template, id, name: 'Background', map7800: emptyMap(size.width, size.height, (tiles.value[0] || {}).id || 0)});
+      data.value.backgrounds.push({...template, ...newCardFolder(), id, name: 'Background',
+        map7800: emptyMap(size.width, size.height, (tiles.value[0] || {}).id || 0)});
     });
     // Deletes the background, or all the selected ones when it is one of them (at least one is kept); the ones after are numbered again
     // (removeCards keeps the Undo step).
@@ -1118,7 +1180,8 @@ export default defineComponent({
       const element = toolbar && toolbar.$el;
       if (!element || typeof ResizeObserver === 'undefined') return;
       graphicToolbarObserver = new ResizeObserver(() => {
-        graphicToolbarHeight.value = Math.max(0, Math.floor(element.getBoundingClientRect().height) - 1);
+        // (Not rounded: the Tiles section under it starts on its last pixel, and pins at the same point of the scroll.)
+        graphicToolbarHeight.value = Math.max(0, element.getBoundingClientRect().height - 1);
       });
       graphicToolbarObserver.observe(element, {box: 'border-box'});
     });
@@ -1134,11 +1197,13 @@ export default defineComponent({
       backgrounds, format, formatItems, tileWidth, zoneHeight, paletteItems, tilePalette, zoom,
       paletteBandCardsSelected, paletteBandCardTitle, handleSelectBandPalette, tileAspect, tileBoxWidth, tileBoxHeight,
       mapCardWidth, cardColumns, tileZoom, tilesSheet, tileCardStyle, TILE_ZOOM_LEVELS, isTilesCollapsed, toggleTilesInPlace, tilesEntry: {id: 'tiles'},
-      showPixelGrid, drawValue, indexColors, drawColor, cellColors, normalizer, activeTileId, activeEditor, activeTile, handleActivate,
-      tilePictures, mapTilePictures, mapRowColors, screenCssOf, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
+      showPixelGrid, tileOffColor, drawValue, indexColors, drawColor, cellColors, normalizer, activeTileId, activeEditor, activeTile, handleActivate,
+      tilePictures, mapTilePictures, mapRowColors, screenCssOf, screenByteOf, handleSetScreenColor, backgroundScreenColor7800Of, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
       tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners, tileCardDragAttrs, tileCardListeners,
       selectedMapId, selectedMapIds, selectedBackground, BANDS_7800, bandItems, bandValue, handleSetBand, selectBandCard, selectMap, mapDeleteQuestion, isMapCollapsed, toggleMapCollapsed,
       dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, handleDeselectCards, graphicToolbarHeight,
+      foldersOf, openFolderId, visibleEntries, openFolder, handleAddFolder, handleDeleteFolder, draggingCardIndex, handleDropCards,
+      cardHandleListeners, refreshFolders, folderToolbar, folderToolbarHeight, folderToolbarPinned,
       strokeKey, save, handleSetFormat, handleAddTile, handleDuplicateTile, handleDeleteTile, handleSetTileField, copiedTilePixels,
       handleCopyTile, handlePasteTile, handlePaint, handleSetCells, handlePick, TILE_MAP_TOOLS, pixelTool, handleResize, sizeFieldsKey, handleSizeFocus, handleSizeInput, handleSizeBlur, handleSetBackgroundName, handleAddMap, handleDeleteMap, handleClearMap, paletteColorsSet, handleUseProjectColors,
       handleDuplicateMap, importMenuOpenId, replaceMapOnImport, handleImportTmx,
@@ -1150,22 +1215,10 @@ export default defineComponent({
 });
 </script>
 
+<style scoped src="../styles/playfield-cards.css"></style>
 <style scoped>
-/* Laid out as the 2600 tab's (views/BackgroundEditor.vue: its rules of the same names; App.vue has the selected card's outline and the
-   dark and subdued colors of the Tiles section). */
-
-/* The Tiles section: pinned under the toolbar when the tab scrolls, across the tab's 16px of padding on both sides, its tiles scrolling
-   inside it past a third of the window, so the tiles stay in view while the backgrounds are painted. */
-.tiles-section {
-  margin-top: 8px;
-  margin-left: -16px;
-  margin-right: -16px;
-  padding: 0 16px;
-  position: sticky;
-  top: var(--tiles-sticky-top, 0px);
-  z-index: 1;
-  background-color: #fff;
-}
+/* Laid out as the 2600 tab's: the rules both have are styles/playfield-cards.css (above); App.vue has the selected card's outline and
+   the dark colors of the Tiles section. */
 
 /* The Import .tmx menu of a background card, as the Sprites tab's frame import menu. */
 .import-tmx-menu {
@@ -1179,32 +1232,9 @@ export default defineComponent({
   margin-top: 0;
 }
 
-.desaturate-app-colors .tiles-section {
-  background-color: #e1e1e1;
-}
-
-.option-section-header {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  user-select: none;
-}
-
 /* (Its chevron and title under the Palettes header's, pinned above it in the toolbar: the space round the button put them 10 pixels further right.) */
 .tiles-section > .option-section-header {
   margin-left: -8px;
-}
-
-.option-section-content {
-  padding-left: 4px;
-}
-
-.tiles-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  margin: 8px 0 12px;
 }
 
 .tiles-7800-set {
@@ -1228,29 +1258,10 @@ export default defineComponent({
   padding: 3px;
 }
 
-.tiles-divider {
-  margin: 8px -16px;
-  max-width: none;
-}
-
-/* The line above the section: at its top edge (the section's margin is the room above it). */
-.tiles-divider-top {
-  margin-top: 0;
-}
-
 /* A tile is the pixel editor's card (its width set from the Tiles zoom). */
 .tile-card {
   position: relative;
   cursor: pointer;
-}
-
-.tile-card-selected {
-  z-index: 1;
-}
-
-.tile-card-selected >>> .v-card {
-  border-color: var(--v-primary-base, #1976d2) !important;
-  outline: 2px solid var(--v-primary-base, #1976d2) !important;
 }
 
 .tile-id-badge {
@@ -1262,23 +1273,6 @@ export default defineComponent({
   margin-top: -8px;
   min-height: 18px;
   pointer-events: none;
-}
-
-.tile-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-}
-
-/* The picture under the corner buttons, as wide as the zoom makes it (--tile-canvas-width), in the middle of the card. */
-.tile-card >>> .editor-with-sidebar {
-  margin-top: 6px;
-  justify-content: center;
-}
-
-.tile-card >>> .proportion-wrapper {
-  flex: 0 0 var(--tile-canvas-width);
 }
 
 /* The palette and Solid under the picture take the card's width. */
@@ -1309,33 +1303,6 @@ export default defineComponent({
   opacity: 0.6;
 }
 
-/* The tile sheet (the Tiles zoom below 100%): the pictures side by side, with no card, padding, ID or buttons. */
-.tiles-row.tiles-sheet {
-  gap: 0;
-}
-
-.tiles-sheet .tile-card >>> .v-card {
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-
-.tiles-sheet .tile-card >>> .v-card__text {
-  padding: 0;
-}
-
-.tiles-sheet .tile-card >>> .editor-with-sidebar {
-  margin-top: 0;
-}
-
-/* The background cards: in columns as wide as the screen's part of a map (or one), 8px apart. */
-.background-list {
-  display: grid;
-  gap: 8px;
-  align-items: start;
-  margin-top: 4px;
-}
-
 .background-card {
   position: relative;
   width: 100%;
@@ -1345,51 +1312,6 @@ export default defineComponent({
 
 .background-card-open {
   padding-bottom: 16px;
-}
-
-/* The top strip is the drag handle, behind the buttons and the ID. */
-.background-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
-}
-
-.drag-reorder-dragging {
-  opacity: 0.4;
-}
-
-.drag-reorder-side-before {
-  border-left: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.drag-reorder-side-after {
-  border-right: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.background-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
-}
-
-.background-id-badge {
-  position: absolute;
-  top: 8px;
-  left: 32px;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.6;
-}
-
-.background-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
 }
 
 /* The name and the size on one line, clear of the buttons in the corner above. */
@@ -1413,7 +1335,19 @@ export default defineComponent({
   flex: 0 0 100px;
 }
 
-/* A card's status band selects, side by side under its name. */
+/* A card's Screen color swatch, at the end of its name row. */
+.map-7800-screen {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-end;
+}
+
+.map-7800-screen-label {
+  font-size: 12px;
+}
+
+/* A card's band selects, side by side under its name. */
 .map-7800-bands {
   margin-top: 12px;
 }

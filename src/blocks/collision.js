@@ -59,7 +59,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'output': 'Boolean',
     'colour': 'purple',
-    'tooltip': `"Any sprite" stands for the players, the missiles and the ball, "Player sprites" for the players only. With "use box" ticked, a player and the Playfield are tested with the whole sprite of the player (full width and height, whatever pixels are lit) instead of the hardware flag; the answer is as of the end of the last frame. "8x8", "8x4" and "8x2" test only the lowest 8, 4 or 2 lines of the player (all of its width), for its feet.`,
+    'tooltip': 'True when the two objects touch. "Use box" tests the sprite\'s whole box.',
   },
 ]);
 
@@ -84,7 +84,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': 'purple',
-    'tooltip': 'Runs the blocks inside once, in the frame in which the two objects start to collide (sprites, or a sprite and the Playfield), not while the collision goes on; it runs again when they collide again after they have been apart. "Any sprite" stands for the players, the missiles and the ball, "Player sprites" for the players only. The collision is told as the Collided block tells it (the same "use box" setting), as of the end of the last frame. Put it in code that runs every frame, such as Gameplay update or loose in the workspace.',
+    'tooltip': 'Runs the blocks inside once when two objects start to touch.',
   },
 ]);
 
@@ -115,7 +115,7 @@ const buildCollisionCheckBlock = () => ({
   'previousStatement': null,
   'nextStatement': null,
   'colour': 'purple',
-  'tooltip': 'Tests the whole sprite of the player (full width and height, whatever pixels are lit) against the Playfield after the blocks that move it have run. If the box would be in a lit pixel, takes back as much of the move as needed: the part along a clear axis is kept, so the player slides along a wall. Place it before the block(s) that move the player each frame; it only backs up and restores position. "8x8", "8x4" and "8x2" test only the lowest 8, 4 or 2 lines of the player (all of its width), so it can walk past things higher up. With several of these blocks for one player, the whole sprite is used unless every one says 8x8, 8x4 or 8x2 (the most lines is used). The frames setting has no effect (older projects).',
+  'tooltip': 'Keeps the player out of the playfield, sliding along walls. Put it before the moves.',
 });
 
 // A jump for a player, with gravity and landing on the pixels of the playfield (see generators/bbasic/collision.js). It goes inside an if
@@ -138,7 +138,7 @@ const buildPlatformerBlock = () => ({
   'previousStatement': null,
   'nextStatement': null,
   'colour': 'purple',
-  'tooltip': 'Put this in an if block (with e.g. "joystick 0 fire") in the update event: each press of the button jumps, when standing on something, or in the air if multi-jump is on and it has jumped fewer times than the number set here (at most 4). Once a project has this block the player is moved up and down like in a platformer every frame, by gravity too. Jump speed (pixels a frame, 1 to 16); gravity (eighths of a pixel a frame, 1 to 16) slows the rise then pulls down, up to the max fall speed (pixels a frame, 1 to 16); the player stops on top of a lit playfield pixel (and hits its head on one above). The numbers can be any Math or variable block. Walking off an edge makes it fall and counts as a jump used. Left and right are moved by other blocks; with "stop at walls left and right" ticked, a move that would put the player (whole box) in a lit playfield pixel is taken back. (Not needed with an "Undo last move" block for the same player.)',
+  'tooltip': 'Jumps the player when standing, platformer style. Put it in an "if" with a button.',
 });
 
 // True while a player moved by the Jump block is jumping (going up), falling, standing on the ground, or moving (its x or y changed in the last frame); and
@@ -154,7 +154,7 @@ const buildPlatformerStateBlock = () => ({
   ],
   'output': 'Boolean',
   'colour': 'purple',
-  'tooltip': 'True while the player moved by the "Platform" block is jumping (going up), falling (going down), standing on the ground (on a playfield pixel), landed (true for the one frame it came down, not while it stays) or moving (its x or y differed a frame ago). Use it in an if block.',
+  'tooltip': 'True while the platform player is jumping, falling, standing, landed or moving.',
 });
 
 // The number of jumps a player moved by the Jump block has made since it last stood on the ground (a number for the comparison blocks).
@@ -166,7 +166,7 @@ const buildPlatformerJumpsBlock = () => ({
   ],
   'output': 'Number',
   'colour': 'purple',
-  'tooltip': 'Jumps made since the player last stood on the ground: 0 on the ground, 1 after the first jump, 2 after a second in the air (multi-jump on), up to 4. Walking off an edge counts as a jump used.',
+  'tooltip': 'Jumps made since the player last stood on the ground.',
 });
 
 Blockly.defineBlocksWithJsonArray([
@@ -205,6 +205,6 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'output': 'Boolean',
     'colour': 'purple',
-    'tooltip': 'True for the one frame in which the two sprites begin to overlap (starts) or stop overlapping (stops). Overlap is the boxes of the two sprites touching, as of the end of the last frame. Each block takes two bits of memory, shared with other blocks of its kind.',
+    'tooltip': 'True for one frame when two sprites start or stop overlapping.',
   },
 ]);

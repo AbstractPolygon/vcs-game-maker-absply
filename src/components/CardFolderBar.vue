@@ -106,7 +106,7 @@
         </v-menu>
       </div>
     </div>
-    <v-btn icon small title="New folder here" class="card-folder-new-btn" @click="handleAddFolder">
+    <v-btn icon small title="New folder here" class="card-folder-new-btn flat-icon-btn" @click="handleAddFolder">
       <v-icon>mdi-folder-plus-outline</v-icon>
     </v-btn>
   </div>
@@ -244,35 +244,8 @@ export default {
   max-width: none;
 }
 
-/* The new folder button looks like the buttons of the graphic editor toolbar (see its .get-tools rules): the same size, rest color, hover and press. */
-.card-folder-new-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
-  min-width: 0;
-  height: 26px;
-  width: 26px;
-  margin: 0;
-}
-
-.card-folder-new-btn::before {
-  display: none;
-}
-
 .card-folder-new-btn >>> .v-icon {
-  font-size: 19px;
-  /* The glyph's drawing sits in the upper part of its square (its plus sign hangs at the bottom), so it read as high in the row. */
   margin-top: 2px;
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.card-folder-new-btn:not(.v-btn--disabled):hover >>> .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.card-folder-new-btn:not(.v-btn--disabled):active >>> .v-icon {
-  transform: scale(0.82);
 }
 
 .card-folder-crumb {

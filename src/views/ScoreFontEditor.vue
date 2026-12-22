@@ -3,9 +3,7 @@
     <v-card-title>Score</v-card-title>
     <v-card-text class="tab-intro-section">
       <p class="v-messages theme--light v-messages__message scorefont-intro-paragraph">
-        The score display shown at the bottom of the screen - set its value with "Score set to"
-        or "Score change by" (Actions tab), and its color with the Score category's color
-        blocks. Pick a built-in digit font below, or draw a custom one.
+        The score shown at the bottom of the screen. Pick a font or draw one.
       </p>
 
       <!-- A 7800 project: the palette and the color of it the score's digits are drawn in (generators/b7800/score.js). -->
@@ -14,7 +12,7 @@
           v-model="scorePalette7800"
           :items="PALETTE_ITEMS_7800"
           label="Score palette"
-          hint="The palette the score's digits are drawn in. In 160B, 320B and 320C the palettes go by groups of four."
+          hint="The palette of the score's digits."
           persistent-hint
           class="score-font-select"
         />
@@ -22,7 +20,7 @@
           v-model="scoreColor7800"
           :items="PALETTE_COLOR_ITEMS_7800"
           label="Score color"
-          hint="The color of that palette the digits are drawn in (color 3 of palette 7, white, at first; the Score color blocks change it)."
+          hint="The palette color of the digits."
           persistent-hint
           class="score-font-select"
         />
@@ -46,7 +44,7 @@
           :items="scoreLayoutOptions"
           :disabled="scoreLayoutUnavailable"
           label="Score layout"
-          :title="scoreLayoutUnavailable ? 'Two scores are on the standard and DPC+ kernels, not PXE.' : 'One score, or two scores side by side (batari\'s score minikernels). The score is still one number: add to the left score with Score change by 1000, 100 or 10 and to the right with 1, or use the Score left and Score right blocks. Not with the Text Minikernel.'"
+          :title="scoreLayoutUnavailable ? 'Two scores are on the standard and DPC+ kernels, not PXE.' : 'One score, or two side by side. Not with the Text Minikernel.'"
           hide-details
           class="score-padding-field"
         />
@@ -55,7 +53,7 @@
           v-model="scoreBarLines"
           :items="scoreBarLineItems"
           label="Score bars line"
-          title="With a two score layout the score bars and lives (the Score bar blocks) are drawn on a separate line below the scores, after a blank line: how many scanlines tall. Its lines and the blank one are taken from the time the game has each frame (about 76 cycles a line). Not used with the one score layout, whose bars are beside the digits."
+          title="Height of the score bars' line below two scores."
           hide-details
           class="score-padding-field"
         />
@@ -64,7 +62,7 @@
           v-model="scorePaddingLines"
           :items="[0, 1, 2]"
           label="Add score padding"
-          title="How many extra scanlines of the score row's background color to draw right after the score digits finish, before whatever draws next."
+          title="Extra lines of background color below the score."
           hide-details
           class="score-padding-field"
         />
@@ -82,7 +80,7 @@
           :allow-clear="false"
           square
           :title="console7800 ? `Click to set the color the score is drawn in: ${scorePaint7800.register}, the color of the Score palette and Score color above (the Palettes of the Sprites and Playfield tabs show it too; what else is drawn in it changes with it). A Score color block changes it while the game runs.` :
-            'Click to set the color the score starts in (a Score color block changes it while the game runs; the bars follow it)'"
+            'The score\'s starting color'"
           @input="(byte) => byte !== null && (console7800 ? setScorePaintColor7800(byte) : (scoreColor = byte))"
         />
         <span class="score-bkcolor-label">Score color</span>
@@ -101,7 +99,7 @@
           v-if="!console7800"
           v-model="scoreFadeEnabled"
           label="Score fade shading (scorefade)"
-          title="Adds shading to the score digits. Set the score's color (or keep changing it, e.g. every frame) with the Score category's color blocks on the Actions tab to see the effect - incrementing it continuously produces the classic Atari color-bar look."
+          title="Shades the score digits."
           hide-details
           class="score-fade-switch"
         />
@@ -110,7 +108,7 @@
           v-model="fiveScoreDigits"
           :disabled="cycleScoreOn || twoScoreLayoutOn"
           label="5 score digits"
-          title="Draws the score with 5 digits instead of 6: the standard and DPC+ kernels, and the Text Minikernel's score digits, leave the leftmost digit out (a score of up to 99999 shows in full), centered."
+          title="Shows 5 digits instead of 6."
           hide-details
           class="score-fade-switch"
         />
@@ -125,9 +123,7 @@
         />
       </div>
       <p class="v-messages theme--light v-messages__message">
-        Draw the score digits below. Every font can be redrawn: what you draw is kept for the
-        selected font only{{ fontIsEdited ? ' (this one has been edited)' : '' }}, and "{{ resetLabel }}"
-        brings back its original digits.
+        Draw the digits{{ fontIsEdited ? ' (edited)' : '' }}. "{{ resetLabel }}" brings back the original.
       </p>
       <template>
         <graphic-editor-toolbar class="score-editor-toolbar-row" :active-editor="activeEditor" :show-color-swatch="false">
@@ -135,6 +131,7 @@
             <editor-zoom v-model="zoom" class="score-editor-zoom" />
           </template>
           <template v-slot:before-tools>
+            <transparency-checker-toggle />
             <pixel-grid-toggle v-model="showPixelGrid" />
           </template>
           <template v-slot:below-tools>
@@ -147,24 +144,24 @@
                   :value="rowColor"
                   square
                   :allow-clear="false"
-                  :title="`Click to set the color of line ${rowIndex + 1} of the score digits (the top line is 1)`"
+                  :title="`Color of line ${rowIndex + 1}`"
                   @input="(byte) => setScoreRowColor(rowIndex, byte)"
                 />
               </div>
               <v-checkbox
                 v-model="scoreLineColorsOn"
                 label="Use the line colors"
-                title="Off: every line of the score has the same color (the Score color); the line colors below are kept for when it is turned on again."
+                title="A color per line. Off: one color."
                 hide-details
                 class="score-fade-switch"
               />
-              <v-btn icon small class="line-colors-reset-btn" title="Give every line of the score the same color again: the Score color" :disabled="!dpcPlusScoreColorsSet" @click="resetScoreRowColors">
+              <v-btn icon small class="line-colors-reset-btn flat-icon-btn" title="Give every line of the score the same color again: the Score color" :disabled="!dpcPlusScoreColorsSet" @click="resetScoreRowColors">
                 <v-icon>mdi-restore</v-icon>
               </v-btn>
               <v-checkbox
                 v-model="scoreBarLineColors"
                 label="Score bars use the line colors"
-                title="The score bars (the health block and the lives dots of the Score bar blocks) are drawn in the color of the score line they are on, so they match the digits. Off: the bars are in the score color (or the color of a Score bars set color block)."
+                title="Score bars take their line's color."
                 hide-details
                 class="score-fade-switch"
               />
@@ -196,6 +193,8 @@
                 :name="'score-font-digit-' + index"
                 :allowChangingHeight="false"
                 :hideToolbar="true"
+                :offChecker="showChecker"
+                :offCheckerOver="true"
                 :showGrid="showPixelGrid"
                 @input="handleChange"
                 @activate="(editorInstance) => setActiveEditor(editorInstance, index)"
@@ -205,7 +204,7 @@
                     icon
                     small
                     title="Copy this digit's image"
-                    class="player-icon-btn-size"
+                    class="flat-icon-btn"
                     @click="() => handleCopyDigit(index)"
                   >
                     <v-icon>mdi-content-copy</v-icon>
@@ -215,7 +214,7 @@
                     small
                     :disabled="!copiedDigitData"
                     title="Paste copied image onto this digit"
-                    class="player-icon-btn-size"
+                    class="flat-icon-btn"
                     @click="() => handlePasteDigit(index)"
                   >
                     <v-icon>mdi-content-paste</v-icon>
@@ -243,6 +242,8 @@ import EditorZoom from '../components/EditorZoom.vue';
 import GraphicEditorToolbar from '../components/GraphicEditorToolbar.vue';
 import PixelEditor from '../components/PixelEditor.vue';
 import PixelGridToggle from '../components/PixelGridToggle.vue';
+import TransparencyCheckerToggle from '../components/TransparencyCheckerToggle.vue';
+import {useTransparencyChecker} from '../hooks/transparency-checker';
 import {useBackgroundsStorage, useConfigurationStorage, usePixelGridOverlayStorage, useScoreFontEditsStorage, useScoreFontStorage,
   useSquishCustomScoreFontStorage, useWorkspaceStorage} from '../hooks/project';
 import {useEditorZoom} from '../hooks/zoom';
@@ -296,7 +297,7 @@ const BACKGROUND_DEFAULT_COLOR_BYTE = 0xC4;
 const copiedDigitData = ref(null);
 
 export default defineComponent({
-  components: {ColorSwatchPicker, EditorZoom, GraphicEditorToolbar, PixelEditor, PixelGridToggle},
+  components: {ColorSwatchPicker, EditorZoom, GraphicEditorToolbar, PixelEditor, PixelGridToggle, TransparencyCheckerToggle},
   setup() {
     const scoreFontStorage = useScoreFontStorage();
     const squishCustomScoreFontStorage = useSquishCustomScoreFontStorage();
@@ -306,6 +307,7 @@ export default defineComponent({
     // Shared with every other tab's pixel grid toggle (see
     // PixelGridToggle.vue's comment) - not per-tab state.
     const showPixelGrid = usePixelGridOverlayStorage();
+    const {showChecker} = useTransparencyChecker();
     const digitWidth = computed(() => `${Math.round(DIGIT_BASE_WIDTH * zoom.value)}px`);
     const console7800 = computed(() => is7800(configurationStorage.value));
     const scorePalette7800 = configSetting(configurationStorage, 'scorePalette7800', DEFAULTS_7800.scorePalette7800);
@@ -804,7 +806,7 @@ export default defineComponent({
       resetToken,
       PIXEL_ASPECT,
       zoom,
-      showPixelGrid,
+      showPixelGrid, showChecker,
       digitWidth,
       extraGlyphsEnabled,
       scorePaddingLines,
@@ -941,36 +943,7 @@ export default defineComponent({
 
 /* The reset button of a row of line colors: the same look and size as the buttons of the graphic editor toolbar (see .get-tools in GraphicEditorToolbar.vue). */
 .line-colors-reset-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
-  min-width: 0;
-  height: 28px;
-  width: 28px;
-  margin: 0;
   align-self: center;
-}
-
-.line-colors-reset-btn::before {
-  display: none;
-}
-
-.line-colors-reset-btn .v-icon {
-  font-size: 22px;
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.line-colors-reset-btn.v-btn--disabled .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
-}
-
-.line-colors-reset-btn:not(.v-btn--disabled):hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.line-colors-reset-btn:not(.v-btn--disabled):active .v-icon {
-  transform: scale(0.82);
 }
 
 .score-bkcolor-label {
@@ -1008,6 +981,4 @@ export default defineComponent({
   margin-top: 24px;
 }
 
-/* .player-icon-btn-size's size/disabled-opacity/icon-font-size rules -
-   see App.vue's shared, unscoped copy. */
 </style>

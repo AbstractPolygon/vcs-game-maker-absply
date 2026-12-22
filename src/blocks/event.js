@@ -88,7 +88,7 @@ Blockly.defineBlocksWithJsonArray([
     'message0': 'Restart console',
     'previousStatement': null,
     'colour': 'rgb(39, 176, 176)',
-    'tooltip': 'Starts the game again as if the console had just been switched on: the variables are cleared and it begins with System start and the title screen. What a Save game block saved stays saved.',
+    'tooltip': 'Starts the game again as if the console was just switched on.',
   },
 
   // Block for even/odd frames
@@ -152,7 +152,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': 'rgb(39, 176, 176)',
     'extensions': ['event_every_x_defaults'],
-    'tooltip': 'Runs the blocks inside the first time it is reached and then every x times it is reached (x frames when it runs every frame). x 1 to 255; a power of two as a number is on the frame counter, any other x costs a byte.',
+    'tooltip': 'Runs the blocks inside every x times it is reached.',
   },
 
   // Wrapper block whose contents only run the first time it's reached -
@@ -215,7 +215,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': COMMENT_COLOR,
-    'tooltip': 'Groups the connected blocks under a comment in the generated code. Does not affect the game.',
+    'tooltip': 'Groups the blocks under a comment in the generated code.',
   },
 
 ]);

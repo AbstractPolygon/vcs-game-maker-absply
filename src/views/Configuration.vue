@@ -14,26 +14,21 @@
         v-model="consoleChoice"
         :items="consoleOptions"
         label="Console"
-        hint="The Atari 7800 (alpha) builds with 7800basic and runs in a 7800 emulator. For now every 7800 project builds a template program (a sprite moved with the joystick); the blocks come in later versions."
+        hint="The Atari 7800 (alpha) builds with 7800basic."
         persistent-hint
 
       />
 
       <template v-if="consoleIs7800">
         <v-divider class="my-2" />
-        <div class="option-section-header" @click="() => toggleSection('console7800')">
-          <v-btn icon small :title="isSectionCollapsed('console7800') ? 'Expand this section' : 'Collapse this section'">
-            <v-icon>{{ isSectionCollapsed('console7800') ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-          </v-btn>
-          <span class="text-subtitle-1">Atari 7800 Options</span>
-        </div>
+        <section-header label="Atari 7800 Options" :collapsed="isSectionCollapsed('console7800')" @toggle="() => toggleSection('console7800')" />
         <div v-if="!isSectionCollapsed('console7800')" class="option-section-content">
           <v-select
             v-model="configurationState.zoneHeight7800"
             @change="handleChangeConfiguration"
             :items="zoneHeights7800"
             label="Zone height"
-            hint="The screen is drawn in bands (zones) this many lines tall; sprites and characters are made of zones."
+            hint="Height of each screen band (zone) in lines."
             persistent-hint
           />
           <v-select
@@ -41,7 +36,7 @@
             @change="handleChangeConfiguration"
             :items="screenHeights7800"
             label="Screen height"
-            hint="Lines of picture. 208 and 224 leave the game less time each frame."
+            hint="Lines of picture. Taller leaves the game less time a frame."
             persistent-hint
           />
           <v-select
@@ -49,7 +44,7 @@
             @change="handleChangeConfiguration"
             :items="displayModes7800"
             label="Display mode"
-            hint="160A: 160 pixels across, 3 colors a sprite. 320A: 320 across, 1 color. 320B: 320 across, 3 colors."
+            hint="Pixels across and colors per sprite."
             persistent-hint
           />
           <!-- (On unless turned off: a project from before the setting had tiles 2 bytes wide.) -->
@@ -57,7 +52,7 @@
             :input-value="configurationState.doubleWide7800 !== false"
             @change="(on) => { configurationState.doubleWide7800 = !!on; handleChangeConfiguration(); }"
             label="Double-wide tiles"
-            hint="Tiles 2 bytes wide (8 color clocks in 160A and 320A, 20 across the screen). Off: 1 byte, half as wide, twice as many across; the score's digits stay as wide, the text's letters are as wide as a tile. A tile made narrower keeps its right half for when it is wide again. In 160B, 320C and 320B a tile is then 2 clocks wide, 80 across, but the 7800 has time to draw only 64 tiles on a line: a full row shows 64."
+            hint="Tiles 2 bytes wide. Off: half as wide, twice as many across."
             persistent-hint
             class="option-switch"
           />
@@ -66,7 +61,7 @@
             :input-value="configurationState.pausesGame7800 !== false"
             @change="(on) => { configurationState.pausesGame7800 = !!on; handleChangeConfiguration(); }"
             label="Pause button pauses the game"
-            hint="7800basic's pause: a press of the console's Pause button stops the game (silent, the picture without color) and the next one carries on. Off: the Pause button does only what the blocks do with it (the Console switch block's Pause)."
+            hint="The Pause button pauses the game. Off: only blocks handle it."
             persistent-hint
             class="option-switch"
           />
@@ -74,7 +69,16 @@
             :input-value="configurationState.zoneProtection7800 === true"
             @change="(on) => { configurationState.zoneProtection7800 = !!on; handleChangeConfiguration(); }"
             label="Zone protection"
-            hint="When more sprites than a zone has room for are drawn in the same band of the screen, the extra ones are left out instead of spoiling the zone below (glitches or a crash). Costs some time every frame."
+            hint="Drops sprites that don't fit in a zone instead of glitching. Costs time each frame."
+            persistent-hint
+            class="option-switch"
+          />
+          <!-- (7800basic's doublebuffer: generators/b7800.js frameLines, asked 2026-12-21.) -->
+          <v-checkbox
+            :input-value="configurationState.doubleBuffer7800 === true"
+            @change="(on) => { configurationState.doubleBuffer7800 = !!on; handleChangeConfiguration(); }"
+            label="Double buffering"
+            hint="More time to draw each frame, but half as many objects a zone."
             persistent-hint
             class="option-switch"
           />
@@ -83,7 +87,7 @@
             :input-value="configurationState.debugColor7800 === true"
             @change="(on) => { configurationState.debugColor7800 = !!on; handleChangeConfiguration(); }"
             label="Show frame time"
-            hint="For testing: when a frame's work runs on into the time the screen is drawn, the drawing of the next frame has to wait, and the background turns red from that line to the bottom of the screen. Red shows the game running slower than the screen (red from top to bottom: a lot slower); no red, the work fits. The background is black otherwise, whatever color the game sets. Turn it off for the finished game."
+            hint="For testing: the background turns red where a frame runs late."
             persistent-hint
             class="option-switch"
           />
@@ -93,7 +97,7 @@
             @change="handleChangeSavedVariables"
             :items="savedVariableItems"
             label="Saved variables"
-            hint="The variables the Save game and Load game blocks (Save/Load category) keep, up to 25: on a SaveKey or AtariVox in the Player 2 port, or a High Score Cart."
+            hint="Variables the Save and Load blocks keep, up to 25."
             persistent-hint
             multiple
             small-chips
@@ -105,7 +109,7 @@
             :placeholder="defaultSaveGameId"
             :rules="[(id) => !id || /^\$?[0-9a-fA-F]{4}$/.test(String(id).trim()) || 'Four hex digits, such as 1A2B']"
             label="Game ID for saving"
-            hint="Four hex digits the saves are kept under, so games on the same SaveKey or High Score Cart don't mix (7800basic's set hssupport). Empty: one made from the project title. Before sharing the game, a free number can be reserved on AtariAge's High Score Cart list."
+            hint="Four hex digits that keep this game's saves apart. Empty: made from the title."
             persistent-hint
           />
           <v-select
@@ -113,44 +117,39 @@
             @change="handleChangeConfiguration"
             :items="spriteCounts7800"
             label="Sprites"
-            hint="The sprites the blocks can use (Sprite 0 and up). Each one the blocks use takes 7 to 10 bytes of RAM. Every shown sprite is animated and drawn each frame: up to about 8 on the screen keep the game at full speed; 16 run it at about half speed, 32 at a third, 64 at a fifth, 128 at a tenth (measured with 8x8 sprites)."
+            hint="Sprites the blocks can use. More on screen slows the game."
             persistent-hint
           />
-          <!-- The status bands: zones at the top and the bottom drawn in palettes of their choosing (a row of palette cards each on the
+          <!-- The bands: zones at the top and the bottom drawn in palettes of their choosing (a row of palette cards each on the
                Sprites and Playfield tabs); see generators/b7800/bands.js. -->
           <v-select
             :value="Number(configurationState.topBand7800) || 0"
             @change="(zones) => { configurationState.topBand7800 = zones; handleChangeConfiguration(); }"
             :items="bandZoneItems7800"
-            label="Top status band"
-            hint="Zones at the top of the screen with 8 palettes of colors chosen for them, set on the palette cards of the Sprites and Playfield tabs: for a score, text or a status bar. This is the default: a background card on the Playfield tab can pick other bands. Sprites are not updated there and glitch if they move into it."
+            label="Top band"
+            hint="Zones at the top with separate palettes, for a score or text."
             persistent-hint
           />
           <v-select
             :value="Number(configurationState.bottomBand7800) || 0"
             @change="(zones) => { configurationState.bottomBand7800 = zones; handleChangeConfiguration(); }"
             :items="bandZoneItems7800"
-            label="Bottom status band"
-            hint="The same at the bottom of the screen (the score shown at the bottom is in its last zone)."
+            label="Bottom band"
+            hint="The same at the bottom."
             persistent-hint
           />
         </div>
         <!-- The second console's ROM Options (asked 2026-12-15): what the ROM is and holds, as the first console's ROM Options section;
              the display settings stay above. -->
         <v-divider class="my-2" />
-        <div class="option-section-header" @click="() => toggleSection('rom')">
-          <v-btn icon small :title="isSectionCollapsed('rom') ? 'Expand this section' : 'Collapse this section'">
-            <v-icon>{{ isSectionCollapsed('rom') ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-          </v-btn>
-          <span class="text-subtitle-1">ROM Options</span>
-        </div>
+        <section-header label="ROM Options" :collapsed="isSectionCollapsed('rom')" @toggle="() => toggleSection('rom')" />
         <div v-if="!isSectionCollapsed('rom')" class="option-section-content">
           <v-select
             v-model="configurationState.romSize7800"
             @change="handleChangeConfiguration"
             :items="romSizes7800"
             label="ROM size"
-            hint="Sizes over 48k switch banks, and a title screen too big for the rest goes in separate banks; RAM adds 16K of RAM at $4000, BANKRAM two banks of it."
+            hint="Over 48k switches banks. RAM adds 16K of cartridge RAM."
             persistent-hint
           />
           <!-- (Packing, asked 2026-12-20: "compression should be checkbox options under ROM options"; generators/b7800/background.js
@@ -160,7 +159,7 @@
             :input-value="configurationState.bankset7800 === true"
             @change="(on) => { configurationState.bankset7800 = !!on; handleChangeConfiguration(); }"
             label="Banksets (twice the ROM)"
-            hint="The ROM is twice the size: the program and its tables in one half, the graphics in the other, which only the graphics chip reads. The maps and the Text tab's messages are kept in both halves. Pack tile sets is off with it, and a map the blocks change is kept in the console's RAM, not the cartridge's."
+            hint="Graphics in a separate half of the ROM, for more room. Doubles the ROM size."
             persistent-hint
             class="option-switch"
           />
@@ -169,7 +168,17 @@
             @change="(on) => { configurationState.packTiles7800 = !!on; handleChangeConfiguration(); }"
             :disabled="!/RAM$/.test(String(configurationState.romSize7800 || '')) || configurationState.bankset7800 === true"
             label="Pack tile sets"
-            hint="The tiles of each background's tile sets are kept packed in the ROM (LZSA1) and unpacked into the cartridge's RAM, at its top (4K, 2K with 8-line zones), when a background of other tile sets is chosen; the screen shows stray tiles for the few frames that takes. Needs a ROM size with RAM; the map kept in RAM and the variables there have the rest of it."
+            hint="Tile sets packed in ROM, unpacked when a background changes. Needs a ROM with RAM."
+            persistent-hint
+            class="option-switch"
+          />
+          <!-- (Pack pictures, asked 2026-12-21: "for packed pictures, snap them to zone edges to save space"; generators/b7800/pictures.js.) -->
+          <v-checkbox
+            :input-value="configurationState.packPictures7800 === true && configurationState.bankset7800 !== true"
+            @change="(on) => { configurationState.packPictures7800 = !!on; handleChangeConfiguration(); }"
+            :disabled="!/RAM$/.test(String(configurationState.romSize7800 || '')) || configurationState.bankset7800 === true"
+            label="Pack pictures"
+            hint="Pictures packed in ROM, unpacked when shown. Their tops snap to zone edges. Needs a ROM with RAM."
             persistent-hint
             class="option-switch"
           />
@@ -177,7 +186,7 @@
             v-model="configurationState.showScore"
             @change="handleChangeConfiguration"
             label="Show score at bottom of screen"
-            hint="Six digits in the Score tab's font, palette and color, in the screen's last zone (the maps on the Playfield tab are a row shorter)."
+            hint="Six digits in the last zone."
             persistent-hint
             class="option-switch"
           />
@@ -185,7 +194,7 @@
             v-model="configurationState.enableAtariVox"
             @change="handleChangeConfiguration"
             label="AtariVox in the Player 2 port"
-            hint="Builds in the AtariVox blocks and instruments (speech, sound, memory chip on the Player 2 port) and plugs one into the emulator. The Player 2 joystick can't be used."
+            hint="AtariVox speech and memory on the Player 2 port."
             persistent-hint
             class="option-switch"
           />
@@ -193,7 +202,7 @@
             :input-value="!!configurationState.pokeySound"
             @change="(on) => { configurationState.pokeySound = !!on; handleChangeConfiguration(); }"
             label="POKEY sound"
-            hint="Four more sound channels, POKEY 1 to 4, from a POKEY chip on the cartridge (the game finds it at $450 or $4000 when it starts). Sound blocks and Music tab tracks can use them, and Sound tab cards get POKEY settings. Without a POKEY, POKEY 1 and 2 play on the TIA's channels 0 and 1, and POKEY 3 and 4 are silent."
+            hint="Four more sound channels from a POKEY chip on the cartridge."
             persistent-hint
             class="option-switch"
           />
@@ -201,7 +210,7 @@
             v-model="configurationState.muteAllAudio"
             @change="handleChangeConfiguration"
             label="Mute in-game audio"
-            hint="Silences all game sound, overriding Sound blocks. Handy for testing."
+            hint="Silences all game sound."
             persistent-hint
             class="option-switch"
           />
@@ -210,18 +219,13 @@
 
       <template v-if="!consoleIs7800">
       <v-divider class="my-2" />
-      <div class="option-section-header" @click="() => toggleSection('kernel')">
-        <v-btn icon small :title="isSectionCollapsed('kernel') ? 'Expand this section' : 'Collapse this section'">
-          <v-icon>{{ isSectionCollapsed('kernel') ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-        </v-btn>
-        <span class="text-subtitle-1">Kernel Options</span>
-      </div>
+      <section-header label="Kernel Options" :collapsed="isSectionCollapsed('kernel')" @toggle="() => toggleSection('kernel')" />
       <div v-if="!isSectionCollapsed('kernel')" class="option-section-content">
         <v-select
           v-model="kernelChoice"
           :items="kernelOptions"
           label="Kernel"
-          hint="DPC+ uses an ARM co-processor instead of the standard kernel's tricks (Superchip, per-row playfield colors, no_blank_lines). PXE (alpha) runs the game on the ARM: up to 17 players and wider playfields, but not every block works on it yet. More options appear once selected."
+          hint="DPC+ and PXE (alpha) use an ARM coprocessor for more sprites and colors."
           persistent-hint
         />
         <v-checkbox
@@ -229,7 +233,7 @@
           v-model="configurationState.enableRand16"
           @change="handleChangeConfiguration"
           label="Use 16-bit random number generator (rand16)"
-          hint="Makes the random sequence repeat later. Costs one extra variable."
+          hint="A longer random sequence. Costs a variable."
           persistent-hint
           class="option-switch"
         />
@@ -250,7 +254,7 @@
             v-model="configurationState.dpcPlusTilemap"
             @change="handleChangeConfiguration"
             label="Keep backgrounds as tiles (tilemap, beta 0.5)"
-            hint="Cuts each background into 8-pixel-wide tiles and keeps each different tile once. Used only when it makes the ROM smaller. A load takes about twice as long."
+            hint="Stores backgrounds as tiles when that is smaller."
             persistent-hint
             class="option-switch"
           />
@@ -268,7 +272,7 @@
             v-model="configurationState.enableDpcPlusBkColors"
             @change="handleChangeConfiguration"
             label="Enable per-row background colors"
-            hint="A separate background color per row, besides the playfield colors."
+            hint="A background color per row."
             persistent-hint
             class="option-switch"
           />
@@ -277,7 +281,7 @@
             v-model="configurationState.dpcPlusTilemap"
             @change="handleChangeConfiguration"
             label="Keep backgrounds as tiles (tilemap, beta 0.5)"
-            hint="Cuts each background into 8-pixel-wide tiles, kept once each. Used only when the tiles and about 430 bytes of coprocessor code take fewer bytes than the rows, or when a Set playfield tile block needs them."
+            hint="Stores backgrounds as tiles when that is smaller."
             persistent-hint
             class="option-switch"
           />
@@ -286,7 +290,7 @@
             v-model="configurationState.dpcPlusRuns"
             @change="handleChangeConfiguration"
             label="Keep backgrounds as runs"
-            hint="Keeps each playfield column as runs of rows. Used only when the runs and about 180 bytes of coprocessor code take fewer bytes than the rows (or tiles). Not with the Set playfield tile block."
+            hint="Stores backgrounds as runs of rows when that is smaller."
             persistent-hint
             class="option-switch"
           />
@@ -294,7 +298,7 @@
             v-model="configurationState.enableDpcPlusAudio"
             @change="handleChangeConfiguration"
             label="Play sound and music with the DPC+ sound chip"
-            hint="The DPC+ chip plays all three voices (Ch0 voice 1 to 3) with a waveform you draw per sound; Ch1 stays on the TIA. Causes a faint 60 Hz buzz after the picture. Off: sounds use the TIA's two channels."
+            hint="Three voices with drawn waveforms on the DPC+ chip."
             persistent-hint
             class="option-switch"
           />
@@ -304,7 +308,7 @@
           :input-value="configurationState.musicSpreadPatternChanges !== false"
           @change="(on) => { configurationState.musicSpreadPatternChanges = !!on; handleChangeConfiguration(); }"
           label="Spread music pattern changes over frames"
-          hint="When channels go to their next pattern in the same frame (about 600 cycles each), the later ones wait a frame, so no frame has more than one. Their next note is a frame shorter to keep time. Costs 8 cycles a frame, about 45 bytes for each channel after the first and a flag bit a channel; when the game needs every variable, only the channels the free music flag bits allow wait, or none."
+          hint="Spreads pattern changes over frames to avoid slow frames."
           persistent-hint
           class="option-switch"
         />
@@ -313,7 +317,7 @@
           v-model="configurationState.enablePlayer0SpriteColors"
           @change="handleChangeConfiguration"
           :label="kernelIsDpcPlus ? 'Enable per-row Player 0 sprite colors' : 'Enable per-row Player 0 sprite colors (playercolors)'"
-          :hint="kernelIsDpcPlus ? 'Lets Player 0 show a different color on every row, set per sprite row in the Sprites tab.' : 'A different color on every Player 0 row. Costs missile0 and paddle input, and turns on Player 1 sprite colors below (costing missile1).'"
+          :hint="kernelIsDpcPlus ? 'A color per row for Player 0.' : 'A color per row for Player 0. Costs missile0 and paddles.'"
           persistent-hint
           class="option-switch"
         />
@@ -324,9 +328,9 @@
           :disabled="player0RainbowColorsActive"
           :color="player0RainbowColorsActive ? 'amber darken-2' : undefined"
           :label="kernelIsDpcPlus ? 'Enable per-row Player 1 sprite colors' : 'Enable per-row Player 1 sprite colors (player1colors)'"
-          :hint="kernelIsDpcPlus ? 'Lets Player 1 and the other players show a different color on every row, set in the Sprites tab.' : player0RainbowColorsActive ?
-            'Forced on: required whenever Player 0 sprite colors are on.' :
-            'A different color on every Player 1 row. Costs missile1.'"
+          :hint="kernelIsDpcPlus ? 'A color per row for Player 1 and up.' : player0RainbowColorsActive ?
+            'On with Player 0 sprite colors.' :
+            'A color per row for Player 1. Costs missile1.'"
           persistent-hint
           class="option-switch"
         />
@@ -335,19 +339,14 @@
           v-model="configurationState.enablePfColors"
           @change="handleChangeConfiguration"
           label="Enable per-row playfield colors (pfcolors)"
-          hint="Off: row colors are left out of the generated code. Works with Superchip RAM."
+          hint="Off: no row colors."
           persistent-hint
           class="option-switch"
         />
       </div>
 
       <v-divider class="my-2" />
-      <div class="option-section-header" @click="() => toggleSection('rom')">
-        <v-btn icon small :title="isSectionCollapsed('rom') ? 'Expand this section' : 'Collapse this section'">
-          <v-icon>{{ isSectionCollapsed('rom') ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-        </v-btn>
-        <span class="text-subtitle-1">ROM Options</span>
-      </div>
+      <section-header label="ROM Options" :collapsed="isSectionCollapsed('rom')" @toggle="() => toggleSection('rom')" />
       <div v-if="!isSectionCollapsed('rom')" class="option-section-content">
         <v-select
           v-model="configurationState.tvStandard"
@@ -355,7 +354,7 @@
           :items="tvStandardOptions"
           label="TV standard"
           class="mb-0"
-          hint="NTSC: 60 Hz North American colors. PAL: 50 Hz, longer frames, colors swapped for the closest PAL ones. PAL60: PAL colors at NTSC's 60 Hz timing."
+          hint="The TV standard the game is made for."
           persistent-hint
         />
         <v-select
@@ -383,7 +382,7 @@
           :items="pxePfWidthOptions"
           @change="handleChangePxePfWidth"
           label="Playfield width"
-          hint="32 columns matches the other kernels, 40 fills the screen, 64 and 120 are wider and scroll sideways with the PXE scroll blocks. Changing it resizes every background."
+          hint="Playfield width. Wider ones scroll sideways."
           persistent-hint
         />
         <v-checkbox
@@ -391,7 +390,7 @@
           v-model="configurationState.pxeSeparateScroll"
           @change="handleChangeConfiguration"
           label="Each column group has its own scroll and row step (parallax)"
-          hint="Each group of 8 columns scrolls and steps rows separately, set by the PXE column group blocks. The background scroll blocks stop moving the columns (colors still scroll)."
+          hint="Groups of 8 columns scroll separately."
           persistent-hint
           class="option-switch"
         />
@@ -400,7 +399,7 @@
           v-model="configurationState.enableAtariVox"
           @change="handleChangeConfiguration"
           label="AtariVox in the Player 2 port"
-          hint="Builds in the AtariVox blocks and instruments (speech, sound, memory chip on the Player 2 port) and plugs one into the emulator. The Player 2 joystick can't be used."
+          hint="AtariVox speech and memory on the Player 2 port."
           persistent-hint
           class="option-switch"
         />
@@ -411,7 +410,7 @@
           @change="handleChangeSavedVariables"
           :items="savedVariableItems"
           label="Saved variables"
-          hint="The variables the Save game and Load game blocks (Save/Load category) keep, up to 25: in the AtariVox memory (PXE: the cartridge's save data), the last slots of the Vox tab's last save file, one a variable."
+          hint="Variables the Save and Load blocks keep, up to 25."
           persistent-hint
           multiple
           small-chips
@@ -421,7 +420,7 @@
           v-model="configurationState.muteAllAudio"
           @change="handleChangeConfiguration"
           label="Mute in-game audio"
-          hint="Silences all game sound, overriding Sound blocks. Handy for testing."
+          hint="Silences all game sound."
           persistent-hint
           class="option-switch"
         />
@@ -446,7 +445,7 @@
               min="1"
               max="192"
               label="Playfield vertical resolution (pfres)"
-              hint="Rows on screen, 1 to 192 (192 / pfres scanlines each). 12 is the default. A background can set a different pfres."
+              hint="Playfield rows on screen (pfres)."
               persistent-hint
               class="dpcplus-row-height-field"
             />
@@ -465,7 +464,7 @@
                   @click="() => handleToggleDpcPlusSprite(n)"
                 >{{ n }}</v-btn>
               </div>
-              <div v-if="!hideDescriptionText" class="dpcplus-sprites-hint">Each virtual sprite that is on keeps memory for x, y, height and NUSIZ; the ones off free it for variables ({{ dpcPlusSpriteVariableSlots }} slots now, 4 each; the Text Minikernel keeps 4). A player a block uses is always on.</div>
+              <div v-if="!hideDescriptionText" class="dpcplus-sprites-hint">Sprites turned off free memory for variables ({{ dpcPlusSpriteVariableSlots }} slots now).</div>
             </div>
           </div>
         </template>
@@ -474,7 +473,7 @@
             v-model="configurationState.enableSuperchip"
             @change="handleToggleSuperchip"
             label="Enable Superchip RAM for higher-resolution playfields"
-            hint="Adds Superchip RAM for more than 11 rows. Needs an 8k or larger ROM (set automatically); no horizontal scrolling. Frees letters a-z for your variables."
+            hint="Extra RAM for more rows and variables. Needs 8k or more."
             persistent-hint
             class="option-switch"
           />
@@ -497,7 +496,7 @@
             v-model="configurationState.enablePfRowHeight"
             @change="handleTogglePfRowHeight"
             label="Override playfield row height (pfrowheight)"
-            hint="Advanced: sets each row's height in scanlines instead of deriving it from pfres."
+            hint="Row height in scanlines."
             persistent-hint
             class="option-switch pfrowheight-switch"
           />
@@ -517,19 +516,14 @@
       </div>
 
       <v-divider class="my-2" />
-      <div class="option-section-header" @click="() => toggleSection('compiler')">
-        <v-btn icon small :title="isSectionCollapsed('compiler') ? 'Expand this section' : 'Collapse this section'">
-          <v-icon>{{ isSectionCollapsed('compiler') ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-        </v-btn>
-        <span class="text-subtitle-1">Compiler Options</span>
-      </div>
+      <section-header label="Compiler Options" :collapsed="isSectionCollapsed('compiler')" @toggle="() => toggleSection('compiler')" />
       <div v-if="!isSectionCollapsed('compiler')" class="option-section-content">
         <v-checkbox
           v-model="configurationState.enableInlineRand"
           @change="handleChangeConfiguration"
           :disabled="!romSizeIsBankswitched"
           label="Inline random number calls (inlinerand)"
-          hint="Inlines random calls: faster, slightly bigger. Needs a bankswitched ROM (8k or larger)."
+          hint="Faster random numbers, slightly bigger. Needs 8k or more."
           persistent-hint
           class="option-switch"
         />
@@ -537,7 +531,7 @@
           v-model="configurationState.enableOptimizationSpeed"
           @change="handleChangeConfiguration"
           label="Optimize for speed (speed)"
-          hint="Multiplies and divides by a number are written out in place, with no call to the routine: at most about 60 cycles and 34 bytes each."
+          hint="Faster multiply and divide by a number, bigger code."
           persistent-hint
           class="option-switch"
         />
@@ -545,7 +539,7 @@
           v-model="configurationState.enableFastMath"
           @change="handleChangeConfiguration"
           label="Faster multiply and divide"
-          hint="Table-based multiply (about 60 cycles) and faster divide, for about 600 bytes of ROM. Matters for non-power-of-2 factors. On DPC+ always on, with no extra ROM."
+          hint="Faster multiply and divide. Costs about 600 bytes."
           persistent-hint
           class="option-switch"
         />
@@ -554,7 +548,7 @@
           v-model="configurationState.enableHarmonyCartFix"
           @change="handleChangeConfiguration"
           label="Harmony cart fix (DPC+)"
-          hint="Adds temp1=temp1 after each bank declaration so a Harmony cart detects bank switches. Costs a few bytes per bank; turn off if not played on a Harmony."
+          hint="Lets a Harmony cart detect bank switches."
           persistent-hint
           class="option-switch"
         />
@@ -563,7 +557,7 @@
           v-model="configurationState.enableFireCoprocessor"
           @change="handleChangeConfiguration"
           label="Move fired objects with the coprocessor (DPC+)"
-          hint="Moves fired objects with the coprocessor: saves about 85 bytes per object, but the program takes 720 to 840 bytes (worth it from about nine objects). Off by default."
+          hint="Moves fired objects on the coprocessor. Worth it with many objects."
           persistent-hint
           class="option-switch"
         />
@@ -573,7 +567,7 @@
           v-model="configurationState.enableCycleScore"
           @change="handleToggleCycleScore"
           label="Show remaining CPU cycles as the score (cyclescore)"
-          hint="Shows estimated spare cycles in the frame as the score (white: spare, red: over, range +/- 2000). For debugging; turn off before shipping. No effect on a Title screen."
+          hint="For testing: shows spare cycles as the score."
           persistent-hint
           class="option-switch"
         />
@@ -581,7 +575,7 @@
           v-model="configurationState.enableScanlinesDebug"
           @change="handleToggleScanlinesScore"
           label="Show scanlines used as the score"
-          hint="Writes the kernel's scanline count into the score at startup. For spotting overruns; turn off before shipping."
+          hint="For testing: shows the scanline count as the score."
           persistent-hint
           class="option-switch"
         />
@@ -590,12 +584,7 @@
       </template>
 
       <v-divider class="my-2" />
-      <div class="option-section-header" @click="() => toggleSection('vcsgm')">
-        <v-btn icon small :title="isSectionCollapsed('vcsgm') ? 'Expand this section' : 'Collapse this section'">
-          <v-icon>{{ isSectionCollapsed('vcsgm') ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-        </v-btn>
-        <span class="text-subtitle-1">VCSGM Options</span>
-      </div>
+      <section-header label="VCSGM Options" :collapsed="isSectionCollapsed('vcsgm')" @toggle="() => toggleSection('vcsgm')" />
       <div v-if="!isSectionCollapsed('vcsgm')" class="option-section-content">
         <v-text-field
           v-model.number="undoLimit"
@@ -603,7 +592,7 @@
           :min="MIN_UNDO_LIMIT"
           :max="MAX_UNDO_LIMIT"
           label="Undo steps"
-          hint="How many steps Undo can go back, across all tabs. 1 to 999, default 99."
+          hint="How many steps Undo can go back."
           persistent-hint
           class="undo-limit-field"
         />
@@ -626,14 +615,14 @@
           id="show-startup-tips-option"
           v-model="showStartupTips"
           label="Show Tips at startup"
-          hint="Shows a tip with a wiki link at each start. The popup's &quot;Don't show again&quot; turns this off."
+          hint="Shows a tip at each start."
           persistent-hint
           class="option-switch"
         />
         <v-checkbox
           v-model="muteBlocklySounds"
           label="Mute Blockly sounds"
-          hint="Silences click, delete and disconnect sounds while editing blocks. Not the game: see &quot;Mute in-game audio&quot;."
+          hint="Silences the block editor's sounds."
           persistent-hint
           class="option-switch"
         />
@@ -641,7 +630,7 @@
           v-if="emulatorSettings.backend === 'gopher2600'"
           v-model="adaptiveFrameSkip"
           label="Adaptive frame skipping"
-          hint="On a slow computer, gopher2600 skips drawing some frames to keep up. Speed and sound are unchanged."
+          hint="Skips drawing frames on a slow computer."
           persistent-hint
           class="option-switch"
         />
@@ -656,7 +645,7 @@
           v-model="configurationState.showVariableComments"
           @change="handleChangeConfiguration"
           label="Show detailed comments in generated code"
-          hint="Adds a comment to each reserved variable and data table in the generated code."
+          hint="Comments variables and tables in the generated code."
           persistent-hint
           class="option-switch"
         />
@@ -700,7 +689,7 @@
         <v-checkbox
           v-model="hideDescriptionText"
           label="Expert mode"
-          hint="Hides hint text like this throughout the app, for a compact layout."
+          hint="Hides hint text like this."
           persistent-hint
           class="option-switch"
         />
@@ -716,7 +705,7 @@
           v-if="isElectron"
           v-model="stellaPathStorage"
           label="Stella installation location"
-          hint="Path to the Stella executable for the 'Test in Stella' button. Install Stella first."
+          hint="Path to Stella, for the Test in Stella button."
           persistent-hint
           class="stella-path-field"
         >
@@ -732,6 +721,7 @@
 </template>
 <script>
 import {computed, defineComponent, nextTick, onMounted, ref, watch} from '@vue/composition-api';
+import SectionHeader from '../components/SectionHeader.vue';
 import {TV_STANDARD_OPTIONS} from '../utils/tv-standard';
 import {playerCount, resizePixelColumns, pfWidthOf, PF_WIDTHS} from '../utils/pxe';
 
@@ -750,6 +740,8 @@ import {BANK_COUNT_BY_ROMSIZE, countUsedVariables, usesPlayer0RainbowColors} fro
 import {CONSOLE_7800, CONSOLE_CHOICE_ENABLED, DEFAULTS_7800, DISPLAY_MODES_7800, ROM_SIZES_7800, SCREEN_HEIGHTS_7800, ZONE_HEIGHTS_7800,
   applyEmulatorConsole, bandZoneLimit7800, is7800, options7800Of} from '../hooks/rom-7800';
 import {clearEmulatorRom} from '../hooks/emulator';
+import {mapsToPlayfields, playfieldsToMaps7800} from '../utils/playfield-convert';
+import {scoreShown7800} from '../utils/tiles-7800';
 import {SPRITE_COUNTS_7800} from '../utils/console';
 
 // 64k compiles correctly (see generators/bbasic.js's  SUPPORTED_ROM_SIZES/
@@ -839,6 +831,7 @@ const KERNEL_OPTIONS = [
 ];
 
 export default defineComponent({
+  components: {SectionHeader},
   setup(props, context) {
     const configurationStorage = useConfigurationStorage();
     const backgroundsStorage = useBackgroundsStorage();
@@ -1272,6 +1265,13 @@ export default defineComponent({
         const state = configurationState.value;
         if ((state.console === CONSOLE_7800) === (choice === CONSOLE_7800)) return;
         state.console = choice === CONSOLE_7800 ? CONSOLE_7800 : '2600';
+        // (The backgrounds turned into the new console's form: utils/playfield-convert.js.)
+        const backgrounds = backgroundsStorage.value;
+        if (backgrounds && Array.isArray(backgrounds.backgrounds) && backgrounds.backgrounds.length) {
+          if (state.console === CONSOLE_7800) playfieldsToMaps7800(backgrounds, options7800Of(state), scoreShown7800(state));
+          else mapsToPlayfields(backgrounds, state);
+          backgroundsStorage.value = backgrounds;
+        }
         configurationState.value = state;
         handleChangeConfiguration();
         clearEmulatorRom();
@@ -1384,8 +1384,8 @@ export default defineComponent({
 
 /* Same fade-in-on-hover/blue-on-press color pattern as every flat-icon
    button elsewhere in the app (e.g. Project.vue's
-   .project-flat-icon-btn, GeneratedCode.vue's
-   .generated-code-flat-icon-btn) - here applied to the button's TEXT color
+   .flat-icon-btn, GeneratedCode.vue's
+   .flat-icon-btn) - here applied to the button's TEXT color
    instead of an icon's, since this button has a label, not an icon. */
 .reset-to-defaults-btn.v-btn {
   color: rgba(0, 0, 0, 0.38) !important;
@@ -1397,21 +1397,6 @@ export default defineComponent({
 
 .reset-to-defaults-btn.v-btn:active {
   color: var(--v-primary-base, #1976d2) !important;
-}
-
-/* Left-aligned collapse chevron + section title - matches the other tabs'
-   per-card collapse control (e.g. DataEditor's .data-collapse-btn),
-   rather than Vuetify's v-expansion-panel-header, which puts its arrow
-   on the right. */
-.option-section-header {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  user-select: none;
-}
-
-.option-section-content {
-  padding-left: 4px;
 }
 
 /* Track width (32px) and checked-state thumb travel (18px) are now App.vue's

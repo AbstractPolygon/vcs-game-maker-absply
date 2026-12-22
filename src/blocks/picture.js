@@ -29,8 +29,7 @@ Blockly.Blocks['picture_show'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(PICTURE_COLOR);
-    this.setTooltip('Shows a picture of the Pictures tab with its top left corner at x (0 to 159 across the screen) and y (the line, 0 at ' +
-      'the top), behind the sprites, every frame until a Hide picture block hides it. Showing it again moves it.');
+    this.setTooltip('Shows a picture at x and y until it is hidden.');
   },
 };
 
@@ -55,8 +54,7 @@ Blockly.Blocks['picture_set_frame'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(PICTURE_COLOR);
-    this.setTooltip('Puts a picture on one of its frames: the number of its card\'s frame, 1 for the first (past the last, the last). ' +
-      'It shows that frame for its whole duration, then plays on (unless paused).');
+    this.setTooltip('Puts a picture on a frame (1 is the first).');
   },
 };
 
@@ -70,6 +68,6 @@ Blockly.Blocks['picture_animation'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(PICTURE_COLOR);
-    this.setTooltip('Pause: a picture stays on the frame it is on. Resume: it plays its frames on from there.');
+    this.setTooltip('Pauses or resumes a picture\'s animation.');
   },
 };

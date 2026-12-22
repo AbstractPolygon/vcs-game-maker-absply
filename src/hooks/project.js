@@ -407,6 +407,10 @@ export const usePixelGridOverlayStorage = () =>
 export const usePixelGridLabelsStorage = () =>
   useBooleanAppSetting('vcs-game-maker.pixelGridLabels', true);
 
+// Whether the see-through pixels of the graphics editors show a checkerboard (on, the default) or what is behind them (asked 2026-12-21).
+export const useTransparencyCheckerStorage = () =>
+  useBooleanAppSetting('vcs-game-maker.transparencyChecker', true);
+
 // Whether the cards of the Playfield tab (backgrounds) or of the Sprites tab (animations) sit in more than one column when the window is
 // wide enough, or in one: a view preference that is kept between visits. The backgrounds have been in columns since they got a grid, the
 // animations (wide cards with their frames in a row) in one.

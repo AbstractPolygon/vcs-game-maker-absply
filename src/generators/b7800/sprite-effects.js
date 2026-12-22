@@ -17,7 +17,6 @@
 // range (three colors on from the offset), or from the bytes of the ROM when the range is all colors.
 import {rainbowColor, rainbowRangeOf} from '../bbasic/rainbow-range';
 import {FORMATS_7800, palettes7800Of} from '../../utils/sprite-7800';
-import {isIdMode} from '../../blocks/name-or-id';
 
 const PAUSED = 16;
 const FOLLOW = 32;
@@ -174,7 +173,6 @@ export default (Blockly, B) => {
   };
   const rainbowBits = (sprite) => ({on: B.flagBit('srainbow', `on${sprite}`), frame: B.flagBit('srainbow', `frame${sprite}`)});
   const rainbowSpriteOf = (block) => {
-    if (isIdMode(block)) throw new Error(`"${block.toString(40)}": this block by number is not on the Atari 7800 yet`);
     const sprite = B.spriteOfBlock(block);
     B.spriteRainbows.add(sprite);
     return sprite;
@@ -311,7 +309,7 @@ export default (Blockly, B) => {
     const pfPalettes = this.pfFades.has('pf') || this.pfRainbow ? this.playfieldPalettes() : [];
     const fades = this.spriteFades.size || this.pfFades.size;
     const rainbows = this.spriteRainbows.size || this.pfRainbow;
-    if (!fades && !rainbows) return null;
+    if (!fades && !rainbows && !this.paletteRamUsed) return null;
     const subroutines = [];
     const setup = [];
     const palcol = this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24);
@@ -320,6 +318,8 @@ export default (Blockly, B) => {
     const initial = palettes7800Of(this.config).flat();
     setup.push('asm', 'ldx #23', '@_sprpalinit1', 'lda _sprpalinit,x', `sta ${palcol},x`, 'dex', 'bpl _sprpalinit1',
         ...(this.pfFades.has('bk') ? [`lda #${this.startScreenColor}`, `sta ${palcol}+24`] : []), 'end');
+    // (Set palette color and Palette color alone: the colors kept, no work each frame.)
+    if (!fades && !rainbows) return {subroutines: ['asm', '@_sprpalinit', `.byte ${initial.join(',')}`, 'end'], setup};
     const work = [];
     // (temp2: the palette's first color register less P0C1, temp3: its first color in _palcol.)
     const palettePlaces = (sprite) => [`lda ${v('_sprp')}+${sprite}`, 'asl', 'asl', 'sta temp2', `lda ${v('_sprp')}+${sprite}`, 'asl', 'clc',

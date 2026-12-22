@@ -355,9 +355,8 @@ Blockly.Blocks['music_play_song'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(MUSIC_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Starts (or restarts) the song with this ID (a variable or computed value). With Loop unchecked it plays once and stops. Picking by ID makes every song available at runtime.' :
-      'Starts (or restarts) a song from the Music tab. With Loop unchecked it plays once and stops.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Starts the song with this ID.' :
+        'Starts a song from the Music tab.'));
   },
 };
 
@@ -376,9 +375,8 @@ Blockly.Blocks['music_song_playing'] = {
     this.setInputsInline(true);
     this.setOutput(true, 'Boolean');
     this.setColour(MUSIC_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'True while the song with this ID (a variable or computed value) is the one playing (also while paused); every song counts toward the check.' :
-      'True while the named song is the one playing (also while paused); false if it never started, stopped, or another song is playing.'));
+    this.setTooltip(() => (isIdMode(this) ? 'True while the song with this ID is playing.' :
+        'True while the song is playing.'));
   },
 };
 
@@ -393,7 +391,7 @@ Blockly.Blocks['music_stop_song'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(MUSIC_COLOR);
-    this.setTooltip('Stops the song at once. "Play song" restarts it from the beginning; it cannot be resumed.');
+    this.setTooltip('Stops the song.');
   },
 };
 
@@ -412,7 +410,7 @@ Blockly.Blocks['music_pause_song'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(MUSIC_COLOR);
-    this.setTooltip('Freezes the music where it is (sounding notes hold) until "Unpause music" runs; unlike "Stop music", it then resumes from the same place.');
+    this.setTooltip('Pauses the music until "Unpause music".');
   },
 };
 
@@ -442,7 +440,7 @@ Blockly.Blocks['music_song_stopped'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(MUSIC_COLOR);
-    this.setTooltip('Runs once when a song played with Loop unchecked reaches its end. Never for a looping song or a Stop block.');
+    this.setTooltip('Runs once when a song that does not loop ends.');
   },
 };
 
@@ -467,9 +465,8 @@ Blockly.Blocks['music_song_stopped_by_id'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(MUSIC_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Same as "When song has stopped playing", but only fires when the song with this ID (a variable or computed value) stopped.' :
-      'Same as "When song has stopped playing", but only when the named song stopped.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Runs once when the song with this ID ends.' :
+        'Runs once when this song ends.'));
   },
 };
 
@@ -487,7 +484,7 @@ Blockly.Blocks['music_sequence_chip_finished'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(MUSIC_COLOR);
-    this.setTooltip('Runs once when any Sequence chip of any song finishes its repeat count and the song moves on. For a chosen chip use "When sequence chip [ID] has finished playing".');
+    this.setTooltip('Runs once when any Sequence chip finishes.');
   },
 };
 
@@ -519,7 +516,7 @@ Blockly.Blocks['music_sequence_chip_finished_by_id'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(MUSIC_COLOR);
-    this.setTooltip('Runs once when the Sequence chip of the chosen song at this position finishes its repeat count and the song moves on. The position is the "ID: N" badge on the chip in the Sequence list (1 is first; it changes if chips before it are reordered, inserted or deleted). Does nothing if the song has fewer chips.');
+    this.setTooltip('Runs once when the song\'s Sequence chip at this position finishes.');
   },
 };
 
@@ -544,7 +541,7 @@ Blockly.Blocks['music_sequence_chip_finished_current_song'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(MUSIC_COLOR);
-    this.setTooltip('Runs once when the song now playing finishes its Sequence chip at this position, for any song that has one. The position is the "ID: N" badge on the chip in the Sequence list (1 is first; it changes if chips before it are reordered, inserted or deleted). Does nothing if no song has that many chips.');
+    this.setTooltip('Runs once when the playing song\'s Sequence chip at this position finishes.');
   },
 };
 
@@ -569,7 +566,7 @@ Blockly.Blocks['music_sequence_chip_playing_by_id'] = {
         .appendField('is playing');
     this.setOutput(true, 'Boolean');
     this.setColour(MUSIC_COLOR);
-    this.setTooltip('True while the chosen song is playing (also while paused) and its Sequence position is at this chip (the "ID: N" badge on the chip in the Sequence list (1 is first; it changes if chips before it are reordered, inserted or deleted)). False if the song has fewer chips.');
+    this.setTooltip('True while the song is at the Sequence chip at this position.');
   },
 };
 
@@ -585,7 +582,7 @@ Blockly.Blocks['music_sequence_chip_playing_current_song'] = {
         .appendField('is playing (current song)');
     this.setOutput(true, 'Boolean');
     this.setColour(MUSIC_COLOR);
-    this.setTooltip('True while the song now playing is at a Sequence chip in this position, for any song that has one (the "ID: N" badge on the chip in the Sequence list (1 is first; it changes if chips before it are reordered, inserted or deleted)). False if no song has that many chips or nothing is playing.');
+    this.setTooltip('True while the playing song is at the Sequence chip at this position.');
   },
 };
 
@@ -618,7 +615,7 @@ Blockly.Blocks['music_note_played'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(MUSIC_COLOR);
-    this.setTooltip('Runs once every time any channel starts a note with this instrument (a Sound tab preset, picked by name or by the ID badge on its card), on any track or song. At most 14 instruments can be watched project-wide.');
+    this.setTooltip('Runs each time a channel starts a note with this instrument.');
   },
 };
 

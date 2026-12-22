@@ -88,7 +88,7 @@ Blockly.Blocks['label_define'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(LABEL_COLOR);
-    this.setTooltip('A named place a "Go to label" block can jump to, in the same event, subroutine or function. The blocks inside run, then the blocks after it.');
+    this.setTooltip('A place a "Go to label" block can jump to.');
     this.setOnChange(() => {
       if (!block.workspace || block.workspace.isFlyout) return;
       const name = block.getFieldValue('NAME');
@@ -111,7 +111,7 @@ Blockly.Blocks['label_goto'] = {
     // The code after a jump is never reached, so nothing follows it in the stack.
     this.setNextStatement(false);
     this.setColour(LABEL_COLOR);
-    this.setTooltip('Jumps to a "Label" block in the same event, subroutine or function. Put it at the end of a stack.');
+    this.setTooltip('Jumps to a "Label" block in the same event.');
     if (this.workspace) ensureGotoListener(this.workspace);
     // (The first label of the canvas for a block made with none named, in the toolbox too: see blocks/name-dropdown.js.)
     pickFirstName(this, 'NAME', definedLabelNames);
@@ -135,7 +135,7 @@ Blockly.Blocks['subroutine_return'] = {
     // The code after a return is never reached, so nothing follows it in the stack.
     this.setNextStatement(false);
     this.setColour(LABEL_COLOR);
-    this.setTooltip('Ends the subroutine and goes back to the "Call" block that ran it. A subroutine also returns after its last block.');
+    this.setTooltip('Ends the subroutine.');
     this.setOnChange(() => {
       if (!block.workspace || block.workspace.isFlyout) return;
       const root = block.getRootBlock();

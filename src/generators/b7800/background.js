@@ -310,15 +310,15 @@ export default (BlocklyArg, B) => {
   };
   // The tiles as one graphic: the empty tile, then each tile.
   // The characters as one graphic: the empty tile, the tiles (when a block uses a background), the score's digits (when it is shown,
-  // see b7800/score.js), the filled characters of the background rows (fillPixels), the text's scroll cursor (the arrow and the end
+  // see b7800/score.js), the title's Game select glyphs (b7800/titlescreen.js titleGameSelectPixels), the filled characters of the background rows (fillPixels), the text's scroll cursor (the arrow and the end
   // icon), the pieces of the text box's frames, then the text's glyphs (when a block uses text, b7800/text.js); they have to be in the
   // tiles' graphics block.
-  // {name, files, lines, digitBase and glyphBase: the character of the first digit and glyph, fillChar: a filled character's by its
+  // {name, files, lines, digitBase, gameSelectBase and glyphBase: the character of the first digit and glyph, fillChar: a filled character's by its
   // pixel, cursorChar: the arrow's}; null when there are no characters.
   B.characterGraphics = function() {
     if (this.charGraphicsMade !== undefined) return this.charGraphicsMade;
     const withScore = this.scoreData().shown;
-    if (!this.bg.used && !withScore && !this.textUsed) {
+    if (!this.bg.used && !withScore && !this.textUsed && !this.titleGameSelect) {
       this.charGraphicsMade = null;
       return null;
     }
@@ -338,6 +338,8 @@ export default (BlocklyArg, B) => {
     const rows = Array.from({length: zone}, () => Array(tileWidth * (tileCount + 1)).fill(0));
     const digits = withScore ? this.scoreDigitPixels(tileWidth, zone) : [];
     digits.forEach((row, y) => rows[y].push(...row));
+    const gameSelectBase = bytes * rows[0].length / tileWidth;
+    if (this.titleGameSelect) this.titleGameSelectPixels(tileWidth, zone).forEach((row, y) => rows[y].push(...row));
     // (The filled characters of the background rows, one for each pixel they are drawn in: see fillPixels.)
     const fills = this.fillPixels();
     const fillBase = bytes * rows[0].length / tileWidth;
@@ -377,7 +379,7 @@ export default (BlocklyArg, B) => {
     // (Not packed, each character set starts a graphics block: the first set's the first block, the others each after the rest.)
     const lines = packing ? [] : [incgraphic(names[0])];
     const laterLines = packing ? [] : names.slice(1).flatMap((name) => ['newblock', incgraphic(name)]);
-    this.charGraphicsMade = {name: names[0], names, files, lines, laterLines, digitBase: bytes * (tileCount + 1), glyphBase,
+    this.charGraphicsMade = {name: names[0], names, files, lines, laterLines, digitBase: bytes * (tileCount + 1), gameSelectBase, glyphBase,
       fillChar: (pixel) => fillBase + bytes * fills.indexOf(pixel), cursorChar,
       packed: packing ? {address: packing.address, packs: names.map((name) => ({name, bin: `${name}z.bin`, asm: `${name}.asm`,
         source: packing.dumpSource(incgraphic(name))}))} : null};
@@ -409,14 +411,19 @@ export default (BlocklyArg, B) => {
       }
       this.cartRamEnd = address - 1;
       const hex = '$' + address.toString(16).toUpperCase();
-      const dumpSource = (incgraphic) => [`set romsize ${this.options.romSize}`, `set zoneheight ${this.options.zoneHeight}`,
-        `set screenheight ${this.options.screenHeight}`, ...(this.options.charBytes === 2 ? ['set doublewide on'] : []),
-        `displaymode ${this.options.displayMode}`, `set dumpgraphics ${hex}`, incgraphic, 'main', 'drawscreen', 'goto main']
-          .map((line) => (line === 'main' ? line : ` ${line}`)).join('\n') + '\n';
+      const dumpSource = (incgraphic) => this.graphicDumpSource([incgraphic], hex, this.options.charBytes === 2);
       return {address, hex, widthBytes, dumpSource};
     })();
     this.charPackingMade = made;
     return made;
+  };
+
+  // The program that writes a graphics block out (set dumpgraphics, at hex): its incgraphic lines alone, for hooks/7800-compiler.js
+  // (packed tile sets above, packed pictures in b7800/pictures.js).
+  B.graphicDumpSource = function(incgraphics, hex, doubleWide = false) {
+    return [`set romsize ${this.options.romSize}`, `set zoneheight ${this.options.zoneHeight}`, `set screenheight ${this.options.screenHeight}`,
+      ...(doubleWide ? ['set doublewide on'] : []), `displaymode ${this.options.displayMode}`, `set dumpgraphics ${hex}`, ...incgraphics, 'main',
+      'drawscreen', 'goto main'].map((line) => (line === 'main' ? line : ` ${line}`)).join('\n') + '\n';
   };
 
   // The palette colors of the backgrounds (b7800/background.js _bgselect puts them in; each keeps those its card sets, see palettes7800FollowingProject): [p, c]
@@ -436,7 +443,7 @@ export default (BlocklyArg, B) => {
   };
   B.bgPaletteRam = function(p, c) {
     if (!this.bgPaletteColors().some(([bp, bc]) => bp === p && bc === c)) return null;
-    return this.colorFxUsed ? `${this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24)}+${p * 3 + c}` : this.devVar(`_bgpc${p}${c + 1}`);
+    return this.paletteRamUsed ? `${this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24)}+${p * 3 + c}` : this.devVar(`_bgpc${p}${c + 1}`);
   };
 
   // Whether the view scrolls up and down a line at a time (see the top of this file): once a block scrolls the background.
@@ -477,6 +484,8 @@ export default (BlocklyArg, B) => {
     const fine = this.fineScrollUsed();
     const zone = this.options.zoneHeight;
     const fy = v('_bgfy');
+    const dbl = this.options.doubleBuffer;
+    if (dbl) this.devVar('_bgpfine', 2);
     // The tiles' palettes in the status bands (asked 2026-12-17): a band whose zones some configuration has (b7800/bands.js: the
     // project's bands, and those the cards set) and in which a tile has another palette gets a separate table, read by the rows in its
     // zones (the top band's the first zones, the bottom band's the last of the screen; _bandk the configuration shown).
@@ -527,7 +536,7 @@ export default (BlocklyArg, B) => {
     const paletteColors = this.bgPaletteColors();
     const paletteStores = paletteColors.flatMap(([p, c]) => [`lda _bgp${p}${c + 1},x`, `sta P${p}C${c + 1}`, `sta ${this.bgPaletteRam(p, c)}`]);
     const projectPalettes = palettes7800Of(this.config);
-    const setup = this.colorFxUsed ? [] : paletteColors.map(([p, c]) => `${this.bgPaletteRam(p, c)} = ${hexByte(projectPalettes[p][c])}`);
+    const setup = this.paletteRamUsed ? [] : paletteColors.map(([p, c]) => `${this.bgPaletteRam(p, c)} = ${hexByte(projectPalettes[p][c])}`);
     // The character sets (the tile sets the backgrounds use, see backgroundData): with more than one, the tables by tile of each in ROM
     // (name and the set's place) and the one of the set in copied into RAM (name, which the program reads), see _bgchars; packed, see
     // charPacking.
@@ -729,23 +738,41 @@ export default (BlocklyArg, B) => {
         ...byteRows('_bgfzb', bandConfigs.configs.map((config) => area(config)[1]))] : []),
       // (The copy has room for 7800basic's DLL and the blank entry.)
       `if (DLLLUTEND-DLLLUT) > ${dllBytes - 3}`, 'echo "The DLL is longer than the copy for smooth scrolling"', 'err', 'endif'];
-      subroutines.push(...asm([
+      // (The area's first zone in temp2 and the zone after its last in temp3, their lines in _bgfyt and _bgfyb; none: to the label.)
+      const areaLines = (none) => [...(bandConfigs.any ? [`ldx ${v('_bandk')}`, 'lda _bgfzt,x', 'sta temp2', 'lda _bgfzb,x'] :
+        [`lda #${area({})[0]}`, 'sta temp2', `lda #${area({})[1]}`]),
+      'sta temp3', 'cmp temp2', `beq ${none}`, `bcc ${none}`, ...zoneShifts, `sta ${fyb}`, 'lda temp2', ...zoneShifts, `sta ${fyt}`,
+      // (Their entries: 3 bytes each, from DLLLUTVISSTART.)
+      'lda temp3', 'asl', 'adc temp3', 'adc #(DLLLUTVISSTART-DLLLUT)', 'sta temp3', 'lda temp2', 'asl', 'adc temp2',
+      'adc #(DLLLUTVISSTART-DLLLUT)', 'sta temp2'];
+      // (The copy of the DLL load reads, with the blank entry, and MARIA pointed at it.)
+      const copyLines = (load) => ['ldy #0', '@_bgfys3', load, `sta ${dll},y`, 'iny', 'cpy temp3', 'bne _bgfys3',
+        `lda #(WZONEHEIGHT*4-1)`, 'clc', `adc ${fys}`, `sta ${dll},y`, 'lda #$21', `sta ${dll}+1,y`, 'lda #0', `sta ${dll}+2,y`,
+        '@_bgfys4', load, `sta ${dll}+3,y`, 'iny', 'cpy #(DLLLUTEND-DLLLUT)', 'bne _bgfys4',
+        'ldy temp2', `lda ${dll},y`, 'and #$F0', 'sta temp2', 'lda #(WZONEHEIGHT-1)', 'sec', `sbc ${fys}`, 'ora temp2', `sta ${dll},y`,
+        `lda #>${dll}`, 'sta DPPH', `lda #<${dll}`, 'sta DPPL', 'rts'];
+      // Double buffered (the Options tab's Double buffering, see b7800.js frameLines): _bgfyset only keeps the lines of the frame being
+      // drawn (in _bgfys, which the sprites plotted in it go by), and _bgfyapply, right after the buffers flip, makes the copy from the
+      // DLL of the buffer shown, which 7800basic's flip has just pointed MARIA at (DLLMEM, or DLLMEM+DBOFFSET while doublebufferstate is
+      // 1). _bgfyoff points MARIA at the DLL shown right away.
+      const shownDll = (lo, hi, label) => ['lda doublebufferstate', 'cmp #1', `beq ${label}`, 'lda #<DLLMEM', lo, 'lda #>DLLMEM', hi,
+        `jmp ${label}x`, `@${label}`, 'lda #<(DLLMEM+DBOFFSET)', lo, 'lda #>(DLLMEM+DBOFFSET)', hi, `@${label}x`];
+      subroutines.push(...asm(this.options.doubleBuffer ? this.longBranches([
+        '@_bgfyoff', 'lda #0', `sta ${fys}`,
+        '@_bgfys0', ...shownDll('sta DPPL', 'sta DPPH', '_bgfys5'), 'rts',
+        '@_bgfyset', `sta ${fys}`, 'tax', 'beq _bgfys6', ...areaLines('_bgfysnone'), '@_bgfys6', 'rts',
+        '@_bgfysnone', 'lda #0', `sta ${fys}`, 'rts',
+        '@_bgfyapply', `lda ${fys}`, 'bne _bgfya1', 'rts',
+        '@_bgfya1', ...areaLines('_bgfyanone'), ...shownDll('sta temp4', 'sta temp5', '_bgfya2'), ...copyLines('lda (temp4),y'),
+        '@_bgfyanone', 'lda #0', `sta ${fys}`, 'rts',
+      ]) : [
         '@_bgfyoff', 'lda #0',
         '@_bgfyset', `cmp ${fys}`, 'bne _bgfys1', 'rts',
         '@_bgfys1', `sta ${fys}`, 'tax', 'bne _bgfys2',
         '@_bgfys0', 'lda #>DLLMEM', 'sta DPPH', 'lda #<DLLMEM', 'sta DPPL', 'rts',
-        '@_bgfys2', ...(bandConfigs.any ? [`ldx ${v('_bandk')}`, 'lda _bgfzt,x', 'sta temp2', 'lda _bgfzb,x'] : [`lda #${area({})[0]}`, 'sta temp2',
-          `lda #${area({})[1]}`]),
-        'sta temp3', 'cmp temp2', 'beq _bgfysnone', 'bcc _bgfysnone', ...zoneShifts, `sta ${fyb}`, 'lda temp2', ...zoneShifts, `sta ${fyt}`,
-        // (Their entries: 3 bytes each, from DLLLUTVISSTART.)
-        'lda temp3', 'asl', 'adc temp3', 'adc #(DLLLUTVISSTART-DLLLUT)', 'sta temp3', 'lda temp2', 'asl', 'adc temp2',
-        'adc #(DLLLUTVISSTART-DLLLUT)', 'sta temp2',
+        '@_bgfys2', ...areaLines('_bgfysnone'),
         '@_bgfyswait', 'lda visibleover', 'bne _bgfyswait',
-        'ldy #0', '@_bgfys3', 'lda DLLMEM,y', `sta ${dll},y`, 'iny', 'cpy temp3', 'bne _bgfys3',
-        `lda #(WZONEHEIGHT*4-1)`, 'clc', `adc ${fys}`, `sta ${dll},y`, 'lda #$21', `sta ${dll}+1,y`, 'lda #0', `sta ${dll}+2,y`,
-        '@_bgfys4', 'lda DLLMEM,y', `sta ${dll}+3,y`, 'iny', 'cpy #(DLLLUTEND-DLLLUT)', 'bne _bgfys4',
-        'ldy temp2', `lda ${dll},y`, 'and #$F0', 'sta temp2', 'lda #(WZONEHEIGHT-1)', 'sec', `sbc ${fys}`, 'ora temp2', `sta ${dll},y`,
-        `lda #>${dll}`, 'sta DPPH', `lda #<${dll}`, 'sta DPPL', 'rts',
+        ...copyLines('lda DLLMEM,y'),
         // (No area between the bands: nothing to scroll by lines.)
         '@_bgfysnone', 'lda #0', `sta ${fys}`, 'jmp _bgfys0',
       ]));
@@ -755,7 +782,18 @@ export default (BlocklyArg, B) => {
         `if ${cur} = 0 then clearscreen : return`,
         `if ${dirtyBit} then goto _bgframefull`,
         'restorescreen',
-        ...asm([
+        // (Double buffered: the objects of the buffer being drawn, which has its pixels into the first tile in _bgpfine+1 while
+        // doublebufferdloffset is not 0; no wait, the buffer is not the one shown. In a frame before double buffering is on, the one
+        // shown, as without it.)
+        ...asm(dbl ? this.longBranches([
+          `lda ${sxl}`, `and ${fineMask}`, `sta ${t}`, 'ldy #0', 'lda doublebufferdloffset', 'beq _bgpatchdb', 'iny', '@_bgpatchdb',
+          `lda ${pfine},y`, 'sec', `sbc ${t}`, 'beq _bgpatchdone', `sta ${d}`, `lda ${t}`, `sta ${pfine},y`,
+          'lda doublebufferstate', 'bne _bgpatchgo', '@_bgpatchwait', 'lda visibleover', 'bne _bgpatchwait', '@_bgpatchgo',
+          `ldx #${rows - 1}`, '@_bgpatchzone', 'lda DLPOINTL,x', 'clc', 'adc doublebufferdloffset', 'sta temp6',
+          'lda DLPOINTH,x', 'adc #0', 'sta temp7', 'ldy #4', '@_bgpatchobj', 'tya', 'sec', 'sbc #4', 'cmp dlendsave,x', 'bcs _bgpatchnext',
+          'lda (temp6),y', 'clc', `adc ${d}`, 'sta (temp6),y', 'tya', 'clc', 'adc #5', 'tay', 'jmp _bgpatchobj', '@_bgpatchnext', 'dex',
+          'bpl _bgpatchzone', '@_bgpatchdone',
+        ]) : [
           `lda ${sxl}`, `and ${fineMask}`, `sta ${t}`, `lda ${pfine}`, 'sec', `sbc ${t}`, 'beq _bgpatchdone', `sta ${d}`, `lda ${t}`, `sta ${pfine}`,
           '@_bgpatchwait', 'lda visibleover', 'bne _bgpatchwait', `ldx #${rows - 1}`, '@_bgpatchzone', 'lda DLPOINTL,x', 'sta temp6',
           'lda DLPOINTH,x', 'sta temp7', 'ldy #4', '@_bgpatchobj', 'tya', 'sec', 'sbc #4', 'cmp dlendsave,x', 'bcs _bgpatchnext',
@@ -772,7 +810,8 @@ export default (BlocklyArg, B) => {
           `lda ${bl}`, 'sta temp6', `lda ${bh}`, 'sta temp7', `ldx ${sy}`, 'beq _bgplotnoy', '@_bgplotyrow',
           ...addTo('temp6', 'temp7', w, '_bgplot1'), 'dex', 'bne _bgplotyrow', '@_bgplotnoy',
           `lda ${sxh}`, `sta ${t}`, `lda ${sxl}`, ...times(shift, [`lsr ${t}`, 'ror']), `sta ${tx}`,
-          ...addTo('temp6', 'temp7', tx, '_bgplot2'), `lda ${sxl}`, `and ${fineMask}`, `sta ${pfine}`,
+          // (Double buffered, both buffers: the flip after savescreen copies the objects into the other.)
+          ...addTo('temp6', 'temp7', tx, '_bgplot2'), `lda ${sxl}`, `and ${fineMask}`, `sta ${pfine}`, ...(dbl ? [`sta ${pfine}+1`] : []),
           `lda ${w}`, 'sec', `sbc ${tx}`, `cmp #${tilesDrawn}`, 'bcc _bgplot3', `lda #${tilesDrawn}`, '@_bgplot3', `sta ${n}`,
           `lda ${h}`, 'sec', `sbc ${sy}`, `cmp #${rows}`, 'bcc _bgplot4', `lda #${rows}`, '@_bgplot4', `sta ${nrows}`, 'lda #0', `sta ${r}`,
           '@_bgplotrow', `lda ${r}`, `cmp ${nrows}`, 'bcc _bgplotgo', 'jmp _bgplotdone', '@_bgplotgo',

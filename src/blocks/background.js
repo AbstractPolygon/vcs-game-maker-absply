@@ -609,7 +609,7 @@ const BACKGROUND_PFPIXEL_OPTIONS = [
 ];
 
 // (How the Draw blocks draw: see generators/bbasic/pf-draw.js.)
-const DRAW_QUEUE_TOOLTIP = 'Drawn at the end of the frame, over several frames if big, in the order the Draw blocks ran.';
+const DRAW_QUEUE_TOOLTIP = 'Drawn at the end of the frame.';
 
 const BACKGROUND_FILL_OPTIONS = [
   [`${CHECKBOX_CHECKED_ICON} Fill`, 'on'],
@@ -698,7 +698,7 @@ Blockly.Blocks['background_scroll'] = {
     this.setNextStatement(true);
     this.setColour(BACKGROUND_COLOR);
     Blockly.Extensions.apply('background_scroll_direction_sync', this, false);
-    this.setTooltip('Scrolls the background in the given direction. Left/Right are not offered with Superchip RAM on. "stop at top/bottom edge" skips the scroll at the top or bottom row of the current background (no effect on Left/Right). "Playfield scroll position" is tracked either way. "scroll playfield colors" (with per-row playfield colors on) moves each row\'s color with its pixels for Up/Down; "scroll background colors" does the same for the background row colors (DPC+ with per-row background colors). Tick them on every scroll block of a project that scrolls colors. "Playfield scroll colors" scrolls only the colors.');
+    this.setTooltip('Scrolls the background in a direction.');
   },
 };
 
@@ -722,7 +722,7 @@ Blockly.Blocks['background_scroll_colors'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(BACKGROUND_COLOR);
-    this.setTooltip('Scrolls only the row colors in the given direction, leaving the playfield pixels. Needs per-row playfield colors (Options tab). The standard kernel moves them a playfield row at a time, DPC+ a scanline at a time. Playfield colors and background colors (DPC+ with per-row background colors) scroll separately: check the ones to move. "stop at top/bottom edge" stops at the top or bottom instead of wrapping.');
+    this.setTooltip('Scrolls only the row colors. Needs per-row playfield colors.');
   },
 };
 
@@ -759,7 +759,7 @@ Blockly.Blocks['background_offset'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(BACKGROUND_COLOR);
-    this.setTooltip('Moves the playfield pixels one step in the chosen direction. All left/all right: a pixel leaving a row carries on at the start of the next row (the last row wraps to the first). Wrap left/right: it comes back at the other end of the same row. All up/all down and wrap up/wrap down: the row that leaves the top comes in at the bottom of the area, and the other way round (the same move). "alternate rows left and right" moves the first row left, the next right, and so on ("right and left" starts the other way); "alternate columns up and down" does the same for columns. Untick "whole playfield" to move an area: left and right edges are columns 0 to 31 (0 to 39, 63 or 119 with a wider PXE playfield), top and bottom are rows from 0 as in "Playfield get pixel". Per-row colors stay put. Run it every few frames for a slower drift.');
+    this.setTooltip('Moves the playfield pixels one step, carrying on or wrapping at the edges.');
   },
   mutationToDom: function() {
     const container = Blockly.utils.xml.createElement('mutation');
@@ -823,7 +823,7 @@ Blockly.Blocks['background_gravity'] = {
     this.setNextStatement(true);
     this.setColour(BACKGROUND_COLOR);
     Blockly.Extensions.apply('background_gravity_defaults', this, false);
-    this.setTooltip(`Makes the playfield pixels fall: with 0 frames all of them at once; otherwise every floating pixel moves down one row every that many frames, from the bottom row up, until none can move. in every column, each pixel that is on moves down until it is on top of another pixel or on the bottom row, so pixels left floating (after part of the terrain was destroyed) land. Unticked: only inside the area from one corner to the other (the top left first; the columns and rows count from 0). Pixels outside the area stay. Colors are not changed. ${DRAW_QUEUE_TOOLTIP}`);
+    this.setTooltip(`Makes the playfield pixels fall until they land. 0 frames: all at once.`);
   },
   mutationToDom: function() {
     const container = Blockly.utils.xml.createElement('mutation');
@@ -888,7 +888,7 @@ Blockly.Blocks['background_fill_circle'] = {
     this.setNextStatement(true, null);
     this.setColour(BACKGROUND_COLOR);
     Blockly.Extensions.apply('background_circle_padding_sync', this, false);
-    this.setTooltip(`Sets, clears or flips every playfield pixel within the radius (up to 15) of the center column and row, the same numbers as "Playfield get pixel". Parts outside the playfield are ignored. Padding is how many columns (up to 15) at each side and rows at the top and bottom are left alone (0 draws to the edges): one number for all sides or one for each. Keep it round on short rows: the circle gets more rows so it looks round when the rows are short (a high pfres). ${DRAW_QUEUE_TOOLTIP} Can't be used inside a custom function.`);
+    this.setTooltip(`Sets, clears or flips the playfield pixels in a circle.`);
   },
 };
 
@@ -921,7 +921,7 @@ Blockly.Blocks['background_fill_area'] = {
     this.setNextStatement(true, null);
     this.setColour(BACKGROUND_COLOR);
     Blockly.Extensions.apply('background_area_mode_sync', this, false);
-    this.setTooltip(`Sets, clears or flips every playfield pixel in a rectangle (columns 0-31, 0-39, 0-63 or 0-119 with a wider PXE playfield; rows from 0, as in "Playfield get pixel"). "from": between two corners, in either order. "centered at": the width and height (in pixels) around the column and row; an even size has the extra pixel to the right or below. Padding is how many columns at each side and rows at the top and bottom are left alone (0 draws to the edges): one number for all sides or one for each. Parts outside the playfield are ignored. ${DRAW_QUEUE_TOOLTIP} Can't be used inside a custom function.`);
+    this.setTooltip(`Sets, clears or flips the playfield pixels in a rectangle.`);
   },
 };
 
@@ -1133,7 +1133,7 @@ Blockly.Blocks['background_transition'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(BACKGROUND_COLOR);
-    this.setTooltip('Scrolls another background in one row at a time instead of swapping to it. Each "Playfield scroll" block moving the same way (Up or Down, 1x or 2x) brings in one more row; when its rows fill the screen it becomes the background showing. Scrolling the other way waits until the transition is over. On the standard kernel the rows coming in take their row colors when it completes (the rows going out keep theirs); on DPC+ and PXE they come in with the rows. The backgrounds should be the same size.');
+    this.setTooltip('Scrolls another background in a row at a time with each Playfield scroll block.');
   },
 };
 
@@ -1255,7 +1255,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Fades the background or playfield color toward the given color over roughly this many frames, keeping the hue of the target. Trigger it once; the fade keeps running every frame, even from an "if" that is only briefly true. With per-row playfield (or, on DPC+, per-row background) colors on, every row fades from its color to the target, which must be a color from the color picker block.',
+    'tooltip': 'Fades the background or playfield color toward a color over about this many frames.',
   },
   {
     'type': `background_fade_rows_from`,
@@ -1283,7 +1283,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Starts every playfield (or background) row at the brightness of the chosen color and fades each row to its real color from the Background editor over roughly this many frames. Needs "Enable per-row playfield colors" (Options tab; for background rows, "Enable per-row background colors" on DPC+) and a color from the color picker block. Trigger it once. Switching backgrounds cancels it. "Fade color to" does the opposite.',
+    'tooltip': 'Fades each row in from a color to its usual color. Needs per-row colors.',
   },
   // Palette cycling of the row colors (DPC+): every row's color changes by a number.
   {
@@ -1308,7 +1308,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'DPC+ only: adds a number to the color of every playfield (or background) row. 16 is the next hue at the same brightness: inside an "Every x frames" block the rows cycle through the hues (palette cycling). Needs per-row playfield (or background) colors on the Options tab. Loading a background brings its row colors back. Takes about 16 cycles a row.',
+    'tooltip': 'DPC+ only: adds a number to every row color, for color cycling.',
   },
   // Block for reading a playfield pixel
   {
@@ -1344,7 +1344,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'output': 'Boolean',
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'True when every playfield pixel in the rectangle between the two corners is off (columns 0-31, 0-39, 0-63 or 0-119 with a wider PXE playfield; rows from 0, as in "Playfield get pixel"). Corners can be in either order; parts outside the playfield are ignored. It reads pixel by pixel, so a big area is slow: do not use it every frame. Can\'t be used inside a custom function.',
+    'tooltip': 'True when every playfield pixel in the rectangle is off.',
   },
   // Block for setting a playfield pixel
   {
@@ -1408,7 +1408,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': `Draws an horizontal/vertical line. ${DRAW_QUEUE_TOOLTIP}`,
+    'tooltip': `Draws a horizontal or vertical line. ${DRAW_QUEUE_TOOLTIP}`,
   },
   // Block for drawing an arbitrary (diagonal) line between two points (Bresenham's, in the drawing engine: see generators/bbasic/pf-draw.js).
   {
@@ -1445,7 +1445,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': `Draws a straight line of any angle between two playfield points. ${DRAW_QUEUE_TOOLTIP}`,
+    'tooltip': `Draws a line between two points. ${DRAW_QUEUE_TOOLTIP}`,
   },
   // The fill (the bucket of the graphic editors) and the blocks that stop it and tell when it is done.
   {
@@ -1461,7 +1461,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
     'extensions': ['background_fill_defaults'],
-    'tooltip': `Fill: sets every off pixel joined to the pixel at X and Y (up, down, left or right) up to the on pixels. Erase: clears every on pixel joined to it. Nothing happens if that pixel is already the way the fill makes it. It keeps only a few places to come back to, so a very winding area can be left partly filled (more places on DPC+). ${DRAW_QUEUE_TOOLTIP}`,
+    'tooltip': `Fills, or erases, the area joined to the pixel at X and Y.`,
   },
   // Random hills along one side of the playfield, drawn by the drawing engine (see generators/bbasic/pf-draw.js).
   {
@@ -1481,7 +1481,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
     'extensions': ['background_terrain_defaults'],
-    'tooltip': `Random ground along an edge, kept between the two heights in pixels. Roughness 0 to 8: 0 is flat, more changes height and turns the ground more often. Overhangs 0 to 4: how many ledges with a gap below. Caves 0 to 4: how many gaps under the surface. Tile: the end of the edge comes back to the height of its start (horizontally on the bottom and top, vertically on the left and right), so it can be repeated. Uses the random seed. Clear the playfield first. Colors are not changed. ${DRAW_QUEUE_TOOLTIP}`,
+    'tooltip': `Random ground along an edge, between two heights.`,
   },
   {
     'type': 'background_generate_terrain_done',
@@ -1491,7 +1491,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'output': 'Boolean',
     'colour': BACKGROUND_COLOR,
-    'tooltip': `True for one frame, the one after the terrain of that side is finished (all: after no terrain is left to draw). Can only be used on "if" statements.`,
+    'tooltip': `True for one frame after the terrain is finished. Use only in "if" blocks.`,
   },
   {
     'type': 'background_when_terrain_done',
@@ -1504,7 +1504,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Runs the blocks inside once, in the frame after the terrain of that side is finished (all: after no terrain is left to draw). Put it in code that runs every frame.',
+    'tooltip': 'Runs the blocks inside once after the terrain is finished.',
   },
   {
     'type': 'background_draw_speed',
@@ -1514,7 +1514,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'How many steps of drawing the Draw blocks that run over several frames (a big circle, fill, line, area, terrain) take each frame: a step is a pixel or a row. 1 to 15 (more is 15); 0 draws as fast as the frame allows. Lower is slower, so the picture builds up over more frames.',
+    'tooltip': 'Steps the Draw blocks take a frame. 0: as fast as possible.',
   },
   {
     'type': 'background_flood_fill_stop',
@@ -1522,7 +1522,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Stops the fill being drawn and removes waiting fills from the queue (other waiting Draw blocks are still drawn).',
+    'tooltip': 'Stops the fill being drawn and any waiting fills.',
   },
   {
     'type': 'background_when_gravity_done',
@@ -1532,21 +1532,21 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Runs the blocks inside once, in the frame after the pixels of a Playfield gravity block have landed (when no other gravity is waiting). Put it in code that runs every frame.',
+    'tooltip': 'Runs the blocks inside once after the playfield gravity has landed.',
   },
   {
     'type': 'background_gravity_done',
     'message0': `${BACKGROUND_ICON} Playfield gravity done`,
     'output': 'Boolean',
     'colour': BACKGROUND_COLOR,
-    'tooltip': `True when no playfield gravity is being drawn or waiting to be drawn. Can only be used on "if" statements.`,
+    'tooltip': `True when no playfield gravity is running. Use only in "if" blocks.`,
   },
   {
     'type': 'background_flood_fill_done',
     'message0': `${BACKGROUND_ICON} Playfield fill done`,
     'output': 'Boolean',
     'colour': BACKGROUND_COLOR,
-    'tooltip': `True when no fill is being drawn or waiting to be drawn. Can only be used on "if" statements.`,
+    'tooltip': `True when no fill is running. Use only in "if" blocks.`,
   },
   // Block for reading the playfield's vertical resolution (row count)
   {
@@ -1555,7 +1555,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [],
     'output': 'Number',
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'The playfield height in rows: the Superchip RAM pfres setting if on (Options tab), otherwise 11.',
+    'tooltip': 'The playfield height in rows.',
   },
   // Blocks for converting between playfield pixel coordinates (columns
   // 0-31, rows 0-10/pfres-1 - the same space background_get_pixel/
@@ -1601,7 +1601,7 @@ Blockly.defineBlocksWithJsonArray([
     'output': 'Number',
     'colour': BACKGROUND_COLOR,
     'extensions': ['background_convert_column_sync'],
-    'tooltip': 'Converts a playfield pixel column (0-31, 0-39, 0-63 or 0-119 with a wider PXE playfield) or row to the matching Player/Missile/Ball X or Y coordinate. Under DPC+, when the four playfield columns of a background have separate rows, a row means the rows of the playfield column that the column (0-31) is in.',
+    'tooltip': 'Converts a playfield column or row to a sprite X or Y.',
   },
   {
     'type': `background_sprite_to_pixel`,
@@ -1634,7 +1634,7 @@ Blockly.defineBlocksWithJsonArray([
     'output': 'Number',
     'colour': BACKGROUND_COLOR,
     'extensions': ['background_convert_column_sync'],
-    'tooltip': 'Converts a Player/Missile/Ball X or Y coordinate to the matching playfield pixel column (0-31) or row. Under DPC+, when the four playfield columns of a background have separate rows, a row means the rows of the playfield column that the column (0-31) is in.',
+    'tooltip': 'Converts a sprite X or Y to a playfield column or row.',
   },
   // Given a sprite that just registered a hardware collision with the
   // Playfield (see collision_get/collision_check_position in blocks/
@@ -1673,7 +1673,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Finds which playfield column/row the chosen sprite is touching. Place it right after a "Collided <sprite> and Playfield" check. "Moving right"/"moving down" should match the sprite\'s current direction (use the variable that tracks it). Read the result with "Playfield collision column" / "Playfield collision row".',
+    'tooltip': 'Finds which playfield pixel the sprite hit. Use after a playfield collision check.',
   },
   // The same block, but taking one direction of travel instead of the two
   // "moving right"/"moving down" true/false inputs, so every direction works
@@ -1704,7 +1704,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Finds which playfield column/row the chosen sprite is touching. Place it right after a "Collided <sprite> and Playfield" check. "Moving in direction": 0 Up, 1 Up-Right, 2 Right, 3 Down-Right, 4 Down, 5 Down-Left, 6 Left, 7 Up-Left (as the Fire block angle and joystick direction), or 255 for none. Read the result with "Playfield collision column" / "Playfield collision row".',
+    'tooltip': 'Finds which playfield pixel the sprite hit. Use after a playfield collision check.',
   },
   {
     'type': `background_collision_pixel_column`,
@@ -1712,7 +1712,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [],
     'output': 'Number',
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'The playfield column (0-31, 0-39, 0-63 or 0-119 with a wider PXE playfield) found by the last "Find playfield pixel collided with" block. Meaningless before that block has run this frame. 255 when nothing new was hit: when the sprite has a Bounce block, from the second frame of the same collision on (so a hit counts once). Leave 255 out of a check such as "column > 20" (column > 20 and column < 255).',
+    'tooltip': 'The column found by "Find playfield pixel collided with". 255: nothing new.',
   },
   {
     'type': `background_collision_pixel_row`,
@@ -1720,7 +1720,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [],
     'output': 'Number',
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'The playfield row found by the last "Find playfield pixel collided with" block. Meaningless before that block has run this frame. 255 when nothing new was hit: when the sprite has a Bounce block, from the second frame of the same collision on (so a hit counts once). Leave 255 out of a check such as "row > 18" (row > 18 and row < 255).',
+    'tooltip': 'The row found by "Find playfield pixel collided with". 255: nothing new.',
   },
   // Per-row color noise for the playfield, the background twin of the player
   // "rainbow colors" block.
@@ -1740,7 +1740,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
     'extensions': ['rainbow_legacy_hues'],
-    'tooltip': 'Gives every playfield row a different color. Leave "offset" unplugged for a shimmering pattern (it follows the frame counter), or plug in a number to hold or scroll the pattern. "Colors from ... to" limits the colors to a range of values (0 to 255, it can go round; 0 to 15 is grays, 16 to 31 golds, and so on; a range over 64 values is sampled); 0 to 255 leaves them as they are. A block saved with a span of hues keeps it (shown after the numbers; the numbers do not apply while it is set) until a hue is set to "any hue". Needs "Playfield row colors" on in Options, or it does nothing. Loading a background restores its row colors only until the next frame: use "Stop background rainbow colors" to go back to them.',
+    'tooltip': 'Gives every playfield row a different color.',
   },
   {
     'type': `background_rainbow_colors_stop`,
@@ -1749,7 +1749,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Stops "Playfield rainbow colors" and puts the rows back to the loaded background\'s row colors (Background tab). Pixels are left alone.',
+    'tooltip': 'Stops "Playfield rainbow colors" and puts the row colors back.',
   },
   // Block for clearing every playfield pixel at once
   {
@@ -1773,7 +1773,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [],
     'output': 'Number',
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'How many rows Up/Down scrolling has moved the shown background from its top row (0 = top). Only "Playfield scroll" blocks using Up/Down/Up (2x)/Down (2x) change it. Resets to 0 when a different background is switched to.',
+    'tooltip': 'How many rows the background has scrolled from its top row.',
   },
   // Jumps the scroll position to a chosen row instead of always starting at
   // the top - see this block's generator in generators/bbasic/background.js.
@@ -1791,7 +1791,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Starts the scroll at this row of the background (0 = top, the default); with a 64-row background and a 12-row screen, 32 shows rows 32 to 43. A row past the last scrollable one is clamped. Only does anything for a background taller than the screen. Works before or after a "Set background" block in the same event; sprites that follow the scroll are not moved.',
+    'tooltip': 'Starts the scroll at this row of the background.',
   },
   // The playfield tilemap (DPC+, the Options tab's "Keep backgrounds as tiles"): one tile put in while the game runs.
   {
@@ -1806,7 +1806,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Puts a tile in the playfield (DPC+ with "Keep backgrounds as tiles" on, Options tab): column 0 to 3 (each 8 pixels wide; 0 to 7, each 4 pixels wide, with 4-pixel tiles), the playfield row (the tile with that row is replaced), and the tile number (shown by the tile tool of the Playfield tab). Tile numbers come from the backgrounds and can change when one is edited. Add 128 to flip a tile left to right (with 128 tiles or fewer). On the standard kernel a tile is kept for its column (numbers as in the Tiles button) and adding 128 does not flip it. Collision and pixel blocks see the new tile.',
+    'tooltip': 'Puts a tile in the playfield (DPC+ with backgrounds kept as tiles).',
   },
   // The tile at a column and row of the map shown (Atari 7800: see generators/b7800/background.js).
   {
@@ -1819,7 +1819,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'output': 'Number',
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Atari 7800: the number of the tile (Tile n of the Playfield tab) at a column and row of the background shown, counted from its top left (0, 0) whatever the scroll; 0 for no tile, and outside the map.',
+    'tooltip': 'The tile number at a column and row of the background.',
   },
   // Back to the top row: the same as "Set playfield scroll to row" 0.
   {
@@ -1829,7 +1829,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Puts the playfield back as before it scrolled: the top row of the background at the top (the same as "Set playfield scroll to row" 0), keeping pixels drawn since. Works before or after a "Set background" block in the same event; sprites that follow the scroll are not moved.',
+    'tooltip': 'Puts the scroll back to the top row.',
   },
   // Block for drawing the screen
   {
@@ -1866,7 +1866,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'Vibrates the screen up and down one scanline, every other frame, for roughly this many frames (at most 127; a longer count becomes 127), then stops. Trigger it once; it keeps running every frame, even from an "if" that is only briefly true. Triggering it again while shaking restarts the countdown.',
+    'tooltip': 'Shakes the screen for about this many frames.',
   },
   // DPC+ only (see blockly-toolbox.xml.hbs's own {{#if kernelIsDpcPlus}}
   // gate) - the standard kernel derives its playfield row height from
@@ -1891,7 +1891,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': BACKGROUND_COLOR,
-    'tooltip': 'DPC+ only: sets how many scanlines tall each playfield row is. DPC+ has no default, so run this somewhere (once at startup is enough) or the height is whatever is left in RAM. Per-row playfield/background color resolution (Options tab) follows this height. Running it again with a different value re-flows every row live.',
+    'tooltip': 'DPC+ only: the height of each playfield row in lines. Set it once at the start.',
   },
 ]);
 
@@ -1931,7 +1931,7 @@ Blockly.Blocks['background_fade_finished'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(BACKGROUND_COLOR);
-    this.setTooltip('Runs the blocks inside once when a matching "Fade" block (same Background/Playfield choice) reaches its target color. Does nothing if no matching fade runs in the project.');
+    this.setTooltip('Runs the blocks inside once when a matching Fade reaches its color.');
   },
 };
 
@@ -1953,7 +1953,7 @@ Blockly.Blocks['background_scroll_edge_reached'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(BACKGROUND_COLOR);
-    this.setTooltip('Runs the blocks inside once each time a "Playfield scroll" (Up/Down) moves the view onto the top or bottom row of the current background. Reaching the edge by "Set background scroll to row" or by switching backgrounds does not count.');
+    this.setTooltip('Runs the blocks inside when scrolling reaches the top or bottom row.');
   },
 };
 
@@ -1974,7 +1974,7 @@ Blockly.Blocks['background_fade_active'] = {
         .appendField(`${COLOR_ICON} color fade active?`);
     this.setOutput(true, 'Boolean');
     this.setColour(BACKGROUND_COLOR);
-    this.setTooltip('True from when a "Fade" block starts a fade of the Background or Playfield color until it reaches its target, false otherwise.');
+    this.setTooltip('True while a Fade of the background or playfield color is running.');
   },
 };
 

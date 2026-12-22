@@ -1,0 +1,740 @@
+/* App.vue's scoped style (loaded as <style scoped src>): the top toolbar and sidebar (their tab colors and
+   logos), the emulator pane, the ROM panel (switches, capacity, variables), the error console and the resize handles. */
+
+/* Vuetify animates the drawer's width over 200ms, but the emulator's scale is
+   applied instantly, so the two visibly drift apart while dragging. This drawer
+   is permanent and never slides open, so the width transition serves no
+   purpose; dropping it keeps the column and the emulator in lockstep. */
+.emulator-drawer {
+  transition-property: transform, visibility;
+}
+
+/* One line under the top toolbar, across the window (over the middle pane and the emulator). !important: color="white" gives
+   Vuetify's .white class, which sets a white border color. */
+.top-toolbar {
+  /* The cards' darker outline color; under the logo too (the toolbar spans the window). */
+  border-bottom: 1px solid rgba(0, 0, 0, 0.24) !important;
+  /* No slide when the drawer comes or goes (Vuetify's transition). */
+  transition: none !important;
+  /* The whole width of the window from x 0 (not after the drawer, as Vuetify's "app" place puts it), so its background and line go
+     under the logo too; the padding keeps the tab buttons clear of the logo's 200px. !important beats Vuetify's inline left and width. */
+  left: 0 !important;
+  width: 100% !important;
+  padding-left: 200px;
+}
+
+/* The tab buttons (text buttons with only an icon): 36px square, not Vuetify's 64px-wide text button; the margin is the room
+   between them. */
+.top-toolbar .v-btn {
+  min-width: 36px !important;
+  padding: 0 6px !important;
+  margin: 0 4px !important;
+}
+
+/* The logo in the top left corner, over the toolbar's box there (the drawer starts under the toolbar). */
+.app-logo {
+  position: fixed;
+  top: 0;
+  left: 8px;
+  width: 184px;
+  height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.app-logo-img {
+  /* height: auto (not a fixed box with object-fit) so the image's real
+     rendered height matches its aspect ratio exactly, with no leftover
+     whitespace inside a taller box pushing the version text below it away. */
+  width: 100%;
+  height: auto;
+}
+
+/* The logo is inverted under Dark Mode (invert + hue-rotate keeps its hues,
+   the same look the old whole-app filter gave it), and dimmed a bit: at full
+   brightness it read as too stark against the dark UI. */
+.dark-mode .app-logo-img,
+.dark-mode .sidebar-logo-img,
+.dark-mode .sidebar-logo-wide-img {
+  filter: invert(1) hue-rotate(180deg);
+  opacity: 0.8;
+}
+
+/* The round logo and the version under it, at the top of the sidebar when it shows icons only and the top toolbar (which has the
+   full logo) is hidden. Colored like the logo in the toolbar: the same black, and the same Dark Mode treatment above. */
+.sidebar-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0 4px;
+  pointer-events: none;
+}
+
+.sidebar-logo-img {
+  width: 36px;
+  height: 36px;
+}
+
+/* The full logo of the top toolbar and its version, when the sidebar is wide (the same look as in the toolbar). */
+.sidebar-logo-wide {
+  padding: 12px 8px 8px;
+}
+
+.sidebar-logo-wide-img {
+  width: 100%;
+  max-width: 184px;
+  height: auto;
+}
+
+.sidebar-logo-version {
+  margin-top: 4px;
+  font-size: 9px;
+  color: rgba(0, 0, 0, 0.6);
+  line-height: 1;
+}
+
+.app-logo-version {
+  margin-top: 4px;
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.6);
+  line-height: 1;
+}
+
+/* The sidebar's top edge, the same color, in line with the toolbar's line (one line across the window). Up 1px: the two landed a
+   device pixel apart at a 1.5x scale. */
+.nav-drawer {
+  margin-top: -1px;
+  border-top: 1px solid rgba(0, 0, 0, 0.24) !important;
+}
+
+/* No animated padding for the drawers (both are permanent): the Blockly canvas eased into its size and was measured mid-way. */
+.app-main {
+  transition: none;
+  /* Shrinks to the room it has (Vuetify's flex-shrink is 0, and a flex item's min-height is its content): a tall tab grew the page
+     instead of scrolling in .app-main-inner. */
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* The tab's box: v-main's height less the error console (errorHeight; the console is fixed, Vuetify leaves no room for it). The
+   height, not padding: an absolute child's bottom: 0 (Blockly's canvas, Generated code's editor) is at the padding edge.
+   position: relative, so those are placed in it and not in .v-main__wrap. */
+.app-main-inner {
+  position: relative;
+  overflow-y: auto;
+}
+
+/* Beside the drawer, not in it (the drawer's overflow: hidden cut off its left half); fixed, its right bound to emulatorWidth. */
+.emulator-resize-handle {
+  position: fixed;
+  /* From 72px, under the toolbar (as the drawer, which is clipped under it). */
+  top: 72px;
+  /* Its bottom is bound to errorHeight: above the error console. */
+  /* 10px wide across the drawer's edge (right: emulatorWidth - 5), as .error-resize-handle; a strip inside the drawer was easy to
+     miss. */
+  width: 10px;
+  cursor: ew-resize;
+  /* Above the drawer (the toggle buttons' z-index), which covered its right half. */
+  z-index: 20;
+}
+
+.emulator-resize-handle:hover {
+  background-color: rgba(0, 0, 0, 0.15);
+}
+
+/* A visible grip bar centered in the drag strip - same rest/hover grey as
+   the scrollbar thumbs and .error-resize-handle's grip below, so all of
+   the app's draggable handles read as one consistent design instead of
+   being invisible until hovered. */
+.emulator-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 3px;
+  height: 40px;
+  border-radius: 2px;
+  background-color: #bdbdbd;
+}
+
+.emulator-resize-handle:hover::after {
+  background-color: #757575;
+}
+
+.emulator-toolbar-row {
+  display: flex;
+  align-items: center;
+  /* A pane too narrow for the tool icons next to the refresh button puts all of them together on a line below it. */
+  flex-wrap: wrap;
+  row-gap: 2px;
+  margin-top: 8px;
+  margin-bottom: 4px;
+}
+.emulator-toolbar-row .emulator-refresh-button {
+  flex: 0 0 auto;
+}
+
+/* Holds the screenshot and keyboard-mapping buttons together at the row's far
+   right - the keyboard button's auto left margin (KeyMappingDialog.vue)
+   then has no spare room to take inside this shrink-wrapped group. */
+.emulator-toolbar-icons {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 4px;
+  margin-left: auto;
+}
+.emulator-toolbar-wrapped .emulator-toolbar-icons {
+  margin-right: auto;
+}
+/* Both lines are centered when the icons are on a line below the button. */
+.emulator-toolbar-wrapped {
+  justify-content: center;
+}
+
+.emulator-toolbar-divider {
+  margin: 0;
+}
+
+/* "Refresh emulator" plus both icon buttons have to fit the drawer's default
+   256 px width (240 px row): trimmed padding on Refresh and 26 px icon
+   buttons (the keyboard one included, so the two match) make that fit. */
+.emulator-refresh-button.v-btn {
+  padding: 0 8px !important;
+}
+
+.emulator-toolbar-icons >>> .v-btn.v-btn--icon {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+/* Beside the drawer, not in it (its overflow: hidden cut off the button's left half); fixed, its right bound to emulatorWidth;
+   under the toolbar (72px) at the top of the column; above Vuetify's app bar and drawers. */
+.emulator-hide-button {
+  position: fixed;
+  top: 80px;
+  /* Its right edge 8px from the emulator pane, the same as the space above it (80px down, 72px toolbar). */
+  transform: translateX(-8px);
+  /* Above the toolbox and its drawer of blocks (the toolbox is 70), which reach over to this edge. */
+  z-index: 80;
+  box-shadow: none !important;
+}
+
+/* 16px from the window's edge: the browser's scrollbar there took its clicks. */
+.emulator-show-button {
+  position: fixed;
+  top: 80px;
+  right: 21px;
+  z-index: 80;
+  box-shadow: none !important;
+}
+
+/* Grey and faded at rest (it floats over the tab); full and blue on hover. */
+.emulator-toggle-button {
+  opacity: 0.5;
+}
+
+.emulator-toggle-button:hover {
+  opacity: 1;
+  background-color: var(--v-primary-base, #1976d2) !important;
+}
+
+/* A column, so .rom-capacity-detail fills what is left; border-box, so the padding for the error console (which covers the bottom
+   of the drawer) is inside the 100% height and the detail scrolls in time. */
+.emulator-drawer-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  /* Room either side of the full-width buttons (the emulator gets a little narrower; a negative margin there could upset its
+     scale, measured by updateEmulatorScale). */
+  padding: 0 8px;
+}
+
+/* "Update ROM" and "Get generated ROM" side by side, each as wide as its label, centered together; the switches the same way. */
+.rom-buttons-row,
+.panel-switches-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Select and Reset wrap to the next line together. */
+.emulator-select-reset-group {
+  display: flex;
+  gap: 8px;
+}
+
+/* The power icon white on the green button once on (Vuetify does not change an icon for a button's color). Plain scoped (the
+   icon is in this template): it beats Soft Colors' .desaturate-app-colors .theme--light.v-icon. */
+.panel-switches-row .emulator-power-button.emulator-power-button-on.green .v-icon {
+  color: #fff !important;
+}
+
+/* As .emulator-drawer-inner: the padding for the error console inside the 100% height, so the list scrolls in time. */
+.nav-drawer-inner {
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+/* No v-list padding: the first tab at the drawer's top edge, as in the top toolbar. */
+.navigation-list.v-list {
+  padding-top: 0;
+}
+
+.v-list-item__icon {
+  margin-right: 12px !important;
+}
+
+.navigation-list > .v-list-item:not(.v-list-item--active) {
+  border-left: 8px solid;
+}
+
+
+/* The sidebar's hover and active tint as strong as the top toolbar's (v-btn's 0.08 and 0.18, v-list-item's are about half). The
+   top toolbar's buttons are "text" buttons (no grey fill), and both bars tint with currentColor. */
+.navigation-list.v-list .v-list-item:hover::before {
+  opacity: 0.08 !important;
+}
+.navigation-list.v-list .v-list-item:focus::before {
+  opacity: 0.24 !important;
+}
+.navigation-list.v-list .v-list-item--active:hover::before,
+.navigation-list.v-list .v-list-item--active::before {
+  opacity: 0.18 !important;
+}
+.navigation-list.v-list .v-list-item--active:focus::before {
+  opacity: 0.16 !important;
+}
+
+/* Soft Colors: the tabs' colors (fixed rgb, not Blockly's colors) muted by a filter, for the icon, label and color bar at once. */
+.desaturate-app-colors .actions-item,
+.desaturate-app-colors .titlescreen-item,
+.desaturate-app-colors .player-item,
+.desaturate-app-colors .pictures-item,
+.desaturate-app-colors .background-item,
+.desaturate-app-colors .scene-item,
+.desaturate-app-colors .sound-item,
+.desaturate-app-colors .music-item,
+.desaturate-app-colors .voice-item,
+.desaturate-app-colors .text-tab-item,
+.desaturate-app-colors .data-item,
+.desaturate-app-colors .scorefont-item,
+.desaturate-app-colors .configuration-item,
+.desaturate-app-colors .generated-item,
+.desaturate-app-colors .project-item {
+  filter: saturate(50%);
+}
+
+/* Soft Colors: the sidebar's labels and icons darker as well, as the top toolbar's. Only brightness: the item already has the
+   saturate(50%) (a second one would make 25%). */
+.desaturate-app-colors .nav-drawer .v-list-item__content,
+.desaturate-app-colors .nav-drawer .v-list-item__icon {
+  filter: brightness(0.7);
+}
+
+/* The top toolbar's icons: saturate and brightness in one filter (no item around them; two filter rules would not add up). */
+.desaturate-app-colors .top-toolbar .actions-item,
+.desaturate-app-colors .top-toolbar .titlescreen-item,
+.desaturate-app-colors .top-toolbar .player-item,
+.desaturate-app-colors .top-toolbar .pictures-item,
+.desaturate-app-colors .top-toolbar .background-item,
+.desaturate-app-colors .top-toolbar .scene-item,
+.desaturate-app-colors .top-toolbar .sound-item,
+.desaturate-app-colors .top-toolbar .music-item,
+.desaturate-app-colors .top-toolbar .voice-item,
+.desaturate-app-colors .top-toolbar .text-tab-item,
+.desaturate-app-colors .top-toolbar .data-item,
+.desaturate-app-colors .top-toolbar .scorefont-item,
+.desaturate-app-colors .top-toolbar .configuration-item,
+.desaturate-app-colors .top-toolbar .generated-item,
+.desaturate-app-colors .top-toolbar .project-item {
+  filter: saturate(50%) brightness(0.7);
+}
+
+/* Soft Colors: every other text and icon darker, for the grey surfaces (color, not a filter, which would darken what is behind). */
+.desaturate-app-colors.theme--light {
+  color: rgba(0, 0, 0, 0.95) !important;
+}
+
+.desaturate-app-colors .theme--light.v-icon {
+  color: rgba(0, 0, 0, 0.75) !important;
+}
+
+/* The top toolbar's tab icons keep their tab's color (from their button), not the rule above's grey. */
+.desaturate-app-colors .top-toolbar .theme--light.v-icon {
+  color: inherit !important;
+}
+
+/* One hover background for these grey text buttons ("Reset to Defaults", "Refresh emulator"...): Vuetify's overlay follows the
+   text color, and was fainter on the faint one. */
+.v-card__actions .v-btn.v-btn--text:not(.v-btn--icon):not(.v-btn--disabled):hover,
+.reset-to-defaults-btn.v-btn:hover,
+.emulator-refresh-button.v-btn:hover,
+.palette-clear-btn.v-btn:hover,
+.plain-btn.v-btn:not(.v-btn--disabled):hover,
+.emulator-select-button.v-btn:hover,
+.emulator-reset-button.v-btn:hover {
+  background-color: #e0e0e0 !important;
+}
+
+/* Same explicit-hover-color reasoning as just above, darker to match Soft
+   Colors' darker background tiers (see the app-wide
+   .desaturate-app-colors rules) - overrides the plain-theme value above. */
+.desaturate-app-colors .v-card__actions .v-btn.v-btn--text:not(.v-btn--icon):not(.v-btn--disabled):hover,
+.desaturate-app-colors .reset-to-defaults-btn.v-btn:hover,
+.desaturate-app-colors .emulator-refresh-button.v-btn:hover,
+.desaturate-app-colors .palette-clear-btn.v-btn:hover,
+.desaturate-app-colors .plain-btn.v-btn:not(.v-btn--disabled):hover,
+.desaturate-app-colors .emulator-select-button.v-btn:hover,
+.desaturate-app-colors .emulator-reset-button.v-btn:hover {
+  background-color: #d0d0d0 !important;
+}
+
+/* The dark theme's hover for the same buttons (the light greys above would wash out the white text). */
+.dark-mode .v-card__actions .v-btn.v-btn--text:not(.v-btn--icon):not(.v-btn--disabled):hover,
+.dark-mode .emulator-refresh-button.v-btn:hover,
+.dark-mode .plain-btn.v-btn:not(.v-btn--disabled):hover,
+.dark-mode .emulator-select-button.v-btn:hover,
+.dark-mode .emulator-reset-button.v-btn:hover,
+.dark-mode.desaturate-app-colors .v-card__actions .v-btn.v-btn--text:not(.v-btn--icon):not(.v-btn--disabled):hover,
+.dark-mode.desaturate-app-colors .emulator-refresh-button.v-btn:hover,
+.dark-mode.desaturate-app-colors .plain-btn.v-btn:not(.v-btn--disabled):hover,
+.dark-mode.desaturate-app-colors .emulator-select-button.v-btn:hover,
+.dark-mode.desaturate-app-colors .emulator-reset-button.v-btn:hover {
+  background-color: #3a3a3a !important;
+}
+
+.actions-item,
+.actions-item > .v-list-item__icon > .theme--light.v-icon,
+.actions-item > .v-list-item__content {
+  color: rgb(76, 175, 80) !important;
+  border-left-color: rgb(76, 175, 80) !important;
+}
+
+/* Never had a color rule - fell back to the same unstyled
+   default the About tab (also with no rule) renders with,
+   making the two tabs look identically colored despite being unrelated.
+   Deep purple isn't used by any other tab. */
+.titlescreen-item,
+.titlescreen-item > .v-list-item__icon > .theme--light.v-icon,
+.titlescreen-item > .v-list-item__content {
+  color: rgb(103, 58, 183) !important;
+  border-left-color: rgb(103, 58, 183) !important;
+}
+
+.player-item,
+.player-item > .v-list-item__icon > .theme--light.v-icon,
+.player-item > .v-list-item__content {
+  color: rgb(33, 150, 243) !important;
+  border-left-color: rgb(33, 150, 243) !important;
+}
+
+.pictures-item,
+.pictures-item > .v-list-item__icon > .theme--light.v-icon,
+.pictures-item > .v-list-item__content {
+  color: rgb(229, 57, 53) !important;
+  border-left-color: rgb(229, 57, 53) !important;
+}
+
+.background-item,
+.background-item > .v-list-item__icon > .theme--light.v-icon,
+.background-item > .v-list-item__content {
+  color: rgb(255, 152, 0) !important;
+  border-left-color: rgb(255, 152, 0) !important;
+}
+
+.scene-item,
+.scene-item > .v-list-item__icon > .theme--light.v-icon,
+.scene-item > .v-list-item__content {
+  color: rgb(0, 137, 123) !important;
+  border-left-color: rgb(0, 137, 123) !important;
+}
+
+.sound-item,
+.sound-item > .v-list-item__icon > .theme--light.v-icon,
+.sound-item > .v-list-item__content {
+  color: rgb(156, 39, 176) !important;
+  border-left-color: rgb(156, 39, 176) !important;
+}
+
+/* Never had a color rule of its  before this - fell back to the same
+   unstyled default color the About tab (also with no rule)
+   happens to render with, making the two tabs look identically colored
+   even though they're unrelated. */
+.music-item,
+.music-item > .v-list-item__icon > .theme--light.v-icon,
+.music-item > .v-list-item__content {
+  color: rgb(0, 188, 212) !important;
+  border-left-color: rgb(0, 188, 212) !important;
+}
+
+.voice-item,
+.voice-item > .v-list-item__icon > .theme--light.v-icon,
+.voice-item > .v-list-item__content {
+  color: rgb(158, 157, 36) !important;
+  border-left-color: rgb(158, 157, 36) !important;
+}
+
+.text-tab-item,
+.text-tab-item > .v-list-item__icon > .theme--light.v-icon,
+.text-tab-item > .v-list-item__content {
+  color: rgb(233, 30, 99) !important;
+  border-left-color: rgb(233, 30, 99) !important;
+}
+
+.data-item,
+.data-item > .v-list-item__icon > .theme--light.v-icon,
+.data-item > .v-list-item__content {
+  color: rgb(121, 85, 72) !important;
+  border-left-color: rgb(121, 85, 72) !important;
+}
+
+.scorefont-item,
+.scorefont-item > .v-list-item__icon > .theme--light.v-icon,
+.scorefont-item > .v-list-item__content {
+  color: #f2691e !important;
+  border-left-color: #f2691e !important;
+}
+
+.configuration-item,
+.configuration-item > .v-list-item__icon > .theme--light.v-icon,
+.configuration-item > .v-list-item__content {
+  color: rgb(96, 96, 244) !important;
+  border-left-color: rgb(96, 96, 244) !important;
+}
+
+.generated-item,
+.generated-item > .v-list-item__icon > .theme--light.v-icon,
+.generated-item > .v-list-item__content {
+  color: rgb(39, 176, 136) !important;
+  border-left-color: rgb(39, 176, 136) !important;
+}
+
+.project-item,
+.project-item > .v-list-item__icon > .theme--light.v-icon,
+.project-item > .v-list-item__content {
+  color: rgb(39, 136, 176) !important;
+  border-left-color: rgb(39, 136, 176) !important;
+}
+
+/* The "block" buttons size to their content in this column (flex: 1 0 auto stretched them before a ROM was built). */
+.emulator-drawer-inner .v-btn {
+  flex: 0 0 auto !important;
+}
+
+/* From the variables summary to the banks, one scrolling region, filling what is left of the drawer (min-height: 0, so it can
+   shrink); the bytes free line and its bar stay outside it, always shown. */
+.rom-capacity-log {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.rom-capacity {
+  text-align: center;
+  font-size: 0.8em;
+  font-weight: bold;
+  opacity: 0.7;
+  margin-top: 6px;
+  padding: 0 8px;
+  flex-shrink: 0;
+}
+
+.rom-capacity-low {
+  opacity: 1;
+  color: rgb(244, 67, 54);
+  font-weight: bold;
+}
+
+.rom-capacity-bar {
+  margin: 4px 8px 8px;
+  width: auto;
+  flex-shrink: 0;
+}
+
+.rom-capacity-summary {
+  font-size: 0.75em;
+  opacity: 0.6;
+  text-align: left;
+  margin: 2px 0 0;
+  padding: 0 8px;
+  user-select: text;
+}
+
+/* The "Variables:" summary line's  per-slot breakdown - same sizing as
+   .rom-capacity-summary just above (it reads as a continuation of that line,
+   not a new section), indented like .rom-capacity-bank-contents' list
+   items so each "letter: name" pair reads as a sub-item of the summary. */
+.rom-capacity-variables {
+  font-size: 0.75em;
+  opacity: 0.6;
+  text-align: left;
+  margin: 2px 0 0;
+  padding: 0 8px;
+  user-select: text;
+}
+
+.rom-capacity-variables > div {
+  padding-left: 1em;
+  white-space: pre-wrap;
+}
+
+.rom-capacity-detail {
+  font-size: 0.75em;
+  opacity: 0.6;
+  text-align: left;
+  margin: 6px 0 0;
+  padding: 0 8px;
+  user-select: text;
+}
+
+.rom-capacity-bank {
+  margin-bottom: 6px;
+}
+
+.rom-capacity-bank-header {
+  white-space: pre-wrap;
+}
+
+.rom-capacity-bank-contents {
+  padding-left: 1em;
+  opacity: 0.85;
+}
+
+.rom-capacity-bank-contents > div {
+  white-space: pre-wrap;
+}
+
+/* Fixed at the bottom of the window. The tabs' floating "+" buttons are above it (app-layout.css .v-btn--absolute.v-btn--fab). */
+.error-message {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  /* Matches the darkened .v-sheet--outlined card border color (see its
+     comment) rather than Vuetify's default rgba(0, 0, 0, 0.12). */
+  border-top: 1px solid rgba(0, 0, 0, 0.24);
+}
+
+.theme--light.v-footer.error-message {
+  color: rgb(244, 67, 54);
+}
+
+/* The scroll box of the console (not .error-message itself, so the resize handle does not scroll away with the log): absolute
+   with inset 0 in .error-message (flex sizing let it grow to its content), the top 8px left for the handle. overflow-y: auto, so
+   no empty scrollbar when the log is short. */
+.error-scroll-wrapper {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow-y: auto;
+}
+
+/* v-footer's  default is a row-direction flex container (fine for a
+   single <pre>, wrong once this holds many stacked lines) - column instead,
+   with no gap, so spacing between lines comes only from
+   .compile-log-line's tight line-height below. */
+.error-console-content {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding-top: 8px;
+}
+
+/* The console's text in the app's font (a <pre> is monospace). */
+.error-console-content pre {
+  font-family: inherit;
+}
+
+/* A line of the build's progress (hooks/rom.js buildRom()): plain text color unless it is an error, and close together. */
+.compile-log-line {
+  white-space: pre-wrap;
+  margin: 0;
+  line-height: 1.3;
+  padding-left: 8px;
+}
+
+.compile-log-info {
+  color: rgba(0, 0, 0, 0.87);
+}
+
+.compile-log-error {
+  color: rgb(244, 67, 54);
+  font-weight: bold;
+}
+
+/* showError's highlightHtml (utils/build-error.js), after the error text in its red; not bold itself (its <b> tags are), in
+   line with the log text. */
+.error-banner-highlight {
+  padding-left: 8px;
+  padding-top: 4px;
+}
+
+.error-resize-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* Straddles the footer's  top edge (-5px to +5px) rather than sitting
+     entirely inside it - a plain 6px strip fully inside the panel was too
+     easy to miss by a pixel and land on the error text right below it
+     instead, starting a text selection instead of a resize drag. */
+  top: -5px;
+  height: 10px;
+  cursor: ns-resize;
+  z-index: 2;
+}
+
+.error-resize-handle:hover {
+  background-color: rgba(0, 0, 0, 0.15);
+}
+
+/* Matches .emulator-resize-handle's  grip bar above - same rest/hover
+   grey, just rotated for this handle's horizontal drag axis. */
+.error-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 40px;
+  height: 3px;
+  border-radius: 2px;
+  background-color: #bdbdbd;
+}
+
+.error-resize-handle:hover::after {
+  background-color: #757575;
+}
+
+/* Dark Mode: the console's and drawers' resize handles white-based, as the console is forced dark. With Soft Colors alone the
+   surfaces stay light, and the rest rules above apply. */
+.dark-mode .error-resize-handle:hover,
+.dark-mode .emulator-resize-handle:hover,
+.dark-mode .sidebar-resize-handle:hover {
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+.dark-mode .error-resize-handle::after,
+.dark-mode .emulator-resize-handle::after,
+.dark-mode .sidebar-resize-handle::after {
+  background-color: #606060;
+}
+
+.dark-mode .error-resize-handle:hover::after,
+.dark-mode .emulator-resize-handle:hover::after,
+.dark-mode .sidebar-resize-handle:hover::after {
+  background-color: #a8a8a8;
+}

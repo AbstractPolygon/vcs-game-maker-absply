@@ -4,12 +4,7 @@
       <v-card-title>Text</v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message text-intro-paragraph">
-          Define text blocks here, then display them at runtime with either the "Show text"
-          block (pick from a list) or "Show text ID" - useful for choosing a message from a
-          variable. A-Z, 0-9, and basic punctuation only. Unsupported characters and shorter
-          text are padded with spaces. Use the "(scrolling)" versions of the "Show text" blocks
-          to reveal a message longer than 12 characters by scrolling through it, or turn on a
-          message's "Multiline" for word-wrap onto a second static line instead.
+          Write messages here. Show one with a "Show text" block.
         </p>
 
         <!-- A 7800 project: the palette the Show text blocks draw letters in (generators/b7800/text.js). -->
@@ -18,7 +13,7 @@
             v-model="textPalette7800"
             :items="PALETTE_ITEMS_7800"
             label="Text palette"
-            hint="The palette the Show text blocks draw letters in (its color 1; the Text color blocks change that color)."
+            hint="The palette of the letters."
             persistent-hint
             class="text-palette-7800-field"
           />
@@ -35,7 +30,7 @@
           <v-checkbox
             v-model="enableTextScrollCursor"
             label="Show a scroll cursor"
-            title="Shows a small indicator (edit its shape in the Text Minikernel Font card below) right after whichever row is currently the last one visible, but only while there's more of the message left to reveal with &quot;Scroll text lines down&quot;. Costs a few extra scanlines whenever this is on, regardless of whether any particular message actually needs it."
+            title="Shows a mark when there is more of the message to scroll to. Costs a few lines."
             hide-details
             class="text-scroll-cursor-switch"
           />
@@ -44,7 +39,7 @@
             :items="BLINK_SPEED_OPTIONS"
             item-text="text"
             item-value="value"
-            title="How often the scroll cursor and the &quot;Blink text&quot; block blink off - always a power of 2 number of frames (a single framecounter bit). Never is a steady scroll cursor, and 16 frames for &quot;Blink text&quot;"
+            title="How fast the scroll cursor and Blink text blink."
             label="Blink speed (cursor and Blink text)"
             hide-details
             class="text-blink-speed-field"
@@ -82,16 +77,13 @@
           <v-checkbox
             v-model="textColumns"
             label="Columns"
-            title="Lay text cards out in multiple columns when there's room, instead of one full-width column."
+            title="Cards in several columns when there is room."
             hide-details
             class="text-columns-switch"
           />
         </div>
         <p class="v-messages theme--light v-messages__message text-max-width-help">
-          For static (non-scrolling) text only. Only the first this-many of the 12 available character
-          slots are ever used - the rest always stay blank, regardless of message length or justify. The
-          "Scroll text" blocks ignore this and always scroll through the full message using
-          all 12 character slots.
+          Characters shown of the 12, for text that does not scroll.
         </p>
 
         <!-- Hidden for now (the list still works for a project that has one): remove the v-if to show it again. -->
@@ -104,7 +96,7 @@
           outlined
           dense
           class="text-pronunciations-field"
-          hint="A line for each word that the AtariVox should say your way: WORD = sounds, for example OLYMPUS = AX LE IH MM PO AX SO. They apply to every message."
+          hint="Words the AtariVox should say your way: WORD = sounds."
           persistent-hint
           @change="handleChildChange"
         />
@@ -112,51 +104,37 @@
         <v-list class="text-list" :class="{'text-list--single-column': !textColumns}">
           <v-list-item class="entry-list-item" v-for="{card: entry, index} in visibleEntries()" v-bind:key="entry.id">
             <v-list-item-content>
-              <v-card
-                outlined
-                :ripple="false"
+              <entry-card
                 class="text-card"
                 :class="[dragCardClass(index), {'text-card-selected': selectedCardIds.includes(entry.id), 'text-card-collapsed': isCollapsed(entry)}]"
                 v-on="dragTargetListeners(index)"
-                @click.stop="selectCard(entry.id, $event)"
+                noun="message"
+                part="text"
+                :collapsed="isCollapsed(entry)"
+                :handle-attrs="dragAttrs(index)"
+                :handle-listeners="cardHandleListeners(index)"
+                @select="selectCard(entry.id, $event)"
+                @toggle="() => toggleCollapsed(entry)"
               >
-                <div
-                  class="text-drag-handle"
-                  title="Drag to reorder"
-                  v-bind="dragAttrs(index)"
-                  v-on="cardHandleListeners(index)"
-                />
-                <v-btn
-                  :title="isCollapsed(entry) ? 'Expand this message' : 'Collapse this message'"
-                  icon
-                  small
-                  absolute
-                  top
-                  left
-                  class="text-collapse-btn"
-                  @click="() => toggleCollapsed(entry)"
-                >
-                  <v-icon>{{ isCollapsed(entry) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                </v-btn>
-                <div class="text-id-badge">
-                  <span title="The number to use with &quot;Show text ID&quot; - stays the same no matter how cards are rearranged below.">ID:{{ entry.id }}</span><graphic-bytes
+                <div class="text-id-badge card-id-badge">
+                  <span title="The number for &quot;Show text ID&quot;.">ID:{{ entry.id }}</span><graphic-bytes
                     :measured="measuredGraphicBytes.text[entry.id]" :graphic="entry" :estimate="textEntryBytesEstimate(entry)" what="text"
                     :estimate-title="console7800 ? TEXT_BYTES_ESTIMATE_TITLE_7800 : 'About how many ROM bytes this text takes in the text table: a row of 12 characters for each line, and its characters again for the scrolling blocks when it is longer than the text shows; a build measures it'" />
                 </div>
-                <div class="text-toolbar-top-right">
+                <div class="text-toolbar-top-right card-corner-toolbar flat-icon-row">
                   <confirm-delete-menu
                     v-if="state.textStrings.length > 1"
                     :title="deleteQuestion(entry.id, 'message')"
                     :selected="entry.id === selectedCardId && selectedCardIds.includes(entry.id)"
                     :activator-title="deleteQuestion(entry.id, 'message').replace('?', '')"
-                    icon-btn-class="text-delete-btn text-icon-btn-size"
+                    icon-btn-class="text-delete-btn"
                     @confirm="handleDeleteEntry(entry)"
                   />
                   <v-btn
                     icon
                     small
                     title="Duplicate this message"
-                    class="text-play-btn text-icon-btn-size"
+                    class="text-play-btn flat-icon-btn"
                     @click.stop="() => handleDuplicateEntry(entry)"
                   >
                     <v-icon>mdi-content-duplicate</v-icon>
@@ -165,9 +143,9 @@
                     v-if="atariVoxOn"
                     icon
                     small
-                    :title="speakingId === entry.id ? 'Speaking...' : 'Hear this message spoken, as the AtariVox says it'"
+                    :title="speakingId === entry.id ? 'Speaking...' : 'Hear this message spoken'"
                     :loading="speakingId === entry.id"
-                    class="text-play-btn text-icon-btn-size"
+                    class="text-play-btn flat-icon-btn"
                     @click.stop="() => handleSpeak(entry)"
                   >
                     <v-icon>mdi-play</v-icon>
@@ -209,14 +187,14 @@
                     :maxlength="TEXT_CARD_MAX_LENGTH"
                     outlined
                     rows="2"
-                    :hint="`Press Enter for a line break. More than 2 lines (or no room for a 2nd - see &quot;Multiline&quot; below): use the &quot;Scroll text lines&quot; blocks to move through them at runtime. ${TEXT_CARD_MAX_LENGTH} characters max.`"
+                    :hint="`Enter for a line break. ${TEXT_CARD_MAX_LENGTH} characters max.`"
                     persistent-hint
                     @change="() => handleTextChange(entry)"
                   />
                   <v-checkbox
                     v-model="entry.wrapToLine2"
                     label="Multiline"
-                    title="When this message is longer than 12 characters, shows its second line automatically underneath the first, with no scrolling needed. Off (or for a message with more than 2 lines), only the first line shows until a &quot;Scroll text lines&quot; block is used to reveal the rest. Only the plain &quot;Show text&quot; blocks support this - the &quot;(scrolling)&quot; blocks always scroll a single line and ignore it."
+                    title="Shows a second line under the first instead of scrolling."
                     hide-details
                     class="text-wrap-switch"
                     @change="handleChildChange"
@@ -229,7 +207,7 @@
                     clearable
                     dense
                     class="text-speech-field"
-                    hint="Empty: the AtariVox says what the rules make of the text (shown above, and used by the play button). Write the sounds here to say it your way."
+                    hint="Sounds to say instead of the text. Empty: read from the text."
                     persistent-hint
                     @change="(value) => handleSpeechChange(entry, value)"
                     @click:clear="() => handleSpeechChange(entry, '')"
@@ -239,7 +217,7 @@
                     Edit the generated words
                   </v-btn>
                 </v-card-text>
-              </v-card>
+              </entry-card>
             </v-list-item-content>
           </v-list-item>
         </v-list>
@@ -261,6 +239,7 @@
   </div>
 </template>
 <script>
+import EntryCard from '../components/EntryCard.vue';
 import {computed, defineComponent, getCurrentInstance, onBeforeUnmount, onMounted, ref} from '@vue/composition-api';
 import {max} from 'lodash';
 
@@ -278,6 +257,7 @@ import {tryRedoReorder, tryUndoReorder} from '../hooks/reorder-history';
 import {undoRedoKind} from '../utils/undo-hotkey';
 import {useDragReorder} from '../hooks/drag-reorder';
 import {useCardFolders} from '../hooks/card-folders';
+import {usePinnedFolders} from '../hooks/pinned-toolbar';
 import {insertCardAfter, removeCards} from '../utils/card-refs';
 import {useCardSelection} from '../hooks/card-selection';
 import {useBackgroundsStorage, useConfigurationStorage, useTextStringsStorage, useTextColumnsStorage} from '../hooks/project';
@@ -294,7 +274,7 @@ import {pronunciationsFor} from '../utils/speakjet-dictionary';
 import {speakBytes, stopSpeech, speechTimeHint, setSpeechDurationListener} from '../utils/speech-preview';
 
 export default defineComponent({
-  components: {CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, GraphicBytes, TextFontEditor, TextFrames7800},
+  components: {EntryCard, CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, GraphicBytes, TextFontEditor, TextFrames7800},
   setup() {
     const textStringsStorage = useTextStringsStorage();
     const configurationStorage = useConfigurationStorage();
@@ -504,25 +484,7 @@ export default defineComponent({
     const instance = getCurrentInstance();
 
     // How tall the pinned folders are: the toolbar of the font editor below sticks under them, not behind them.
-    const folderToolbar = ref(null);
-    const folderToolbarHeight = ref(0);
-    // (One pixel less than it is, rounded down: the toolbar under it overlaps its edge instead of leaving a gap that shows what is behind.)
-    const pinnedHeight = (element) => Math.max(0, Math.floor(element.getBoundingClientRect().height) - 1);
-    let folderToolbarObserver = null;
-    onMounted(() => {
-      const element = folderToolbar.value;
-      if (!element) return;
-      folderToolbarHeight.value = pinnedHeight(element);
-      if (typeof ResizeObserver !== 'undefined') {
-        folderToolbarObserver = new ResizeObserver(() => {
-          folderToolbarHeight.value = pinnedHeight(element);
-        });
-        folderToolbarObserver.observe(element);
-      }
-    });
-    onBeforeUnmount(() => {
-      if (folderToolbarObserver) folderToolbarObserver.disconnect();
-    });
+    const {folderToolbar, folderToolbarHeight} = usePinnedFolders();
 
     // Folders for the cards (see hooks/card-folders.js and components/CardFolderBar.vue): the messages keep their numbers and their place in the
     // one list, a folder is only for looking after them. The folders are `folders` of the storage, the folder a message is in its `folder`.
@@ -647,18 +609,6 @@ export default defineComponent({
   width: 100%;
 }
 
-/* v-list-item's  default 0 16px padding stacks on top of v-card-text's,
-   pushing the message card in further than the Score tab's, which sits
-   directly in a v-card-text with no list-item wrapper. Zeroing both sides
-   (not just left, as this used to) matches the Player/Data/Background tabs'
-   identical fix - the unzeroed right padding was otherwise most visible
-   on the last column of .text-list's grid, sitting further from the tab's
-   right edge than the left column sits from the left edge. */
-.entry-list-item {
-  padding-left: 0;
-  padding-right: 0;
-}
-
 /* The folders stay at the top of the tab when it scrolls, across its full width like the toolbars of the other tabs (the tab's 16px of padding is
    cancelled and put back). */
 .text-folder-toolbar {
@@ -676,10 +626,6 @@ export default defineComponent({
   /* As far above the folders as the line under them is below them. */
   margin: 8px -16px 8px;
   max-width: none;
-}
-
-.desaturate-app-colors .text-folder-toolbar {
-  background-color: #e1e1e1;
 }
 
 .text-bkcolor-row {
@@ -792,42 +738,9 @@ export default defineComponent({
   width: 100%;
 }
 
-/* v-list-item__content's default 12px top/bottom padding was adding extra
-   space between grid ROWS on top of this grid's 8px gap (same issue as
-   BackgroundEditor.vue's .background-list, see its comment there),
-   without anything similar between columns - zeroing it here keeps this
-   grid's gap as the only source of spacing, matching the Background
-   tab's spacing exactly. overflow: visible (see MusicEditor.vue's
-   identical fix) stops this same element's default "overflow: hidden"
-   from clipping a selected card's 2px outline - min-width: 0 has to
-   come with it (same comment there for the full explanation): overflow:
-   visible silently undoes a flex item's default 0 min-width, letting
-   it refuse to shrink below its widest content instead of the tab's
-   width. */
-.entry-list-item >>> .v-list-item__content {
-  padding: 0;
-  overflow: visible;
-  min-width: 0;
-}
-
 .text-card {
   position: relative;
   width: 100%;
-}
-
-/* Only this top strip is actually draggable (see hooks/drag-reorder.js's
-   comment on why) - covers the same header band the collapse/ID/delete
-   controls already occupy. Sits behind them (they're later in DOM order,
-   so they paint on top and stay clickable) but in front of everything
-   else, so a click-and-drag gesture anywhere else in the card - the name/
-   text fields especially - still selects text instead of starting a drag. */
-.text-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
 }
 
 /* hooks/drag-reorder.js's  CSS_CLASS_DRAGGING (see its comment for why
@@ -867,10 +780,6 @@ export default defineComponent({
 
 /* The delete icon and the play button, in the top right corner of the card (play to the right). */
 .text-toolbar-top-right {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
   align-items: center;
   z-index: 1;
 }
@@ -889,39 +798,9 @@ export default defineComponent({
   margin-top: 12px;
 }
 
-/* Same top-edge fix as .text-delete-btn, positioned at the opposite corner -
-   a smaller top offset than .text-delete-btn's, since this one has to line
-   up against .text-id-badge's text baseline right next to it, not just
-   sit inside the card. */
-.text-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
-}
-
-/* Same icon/button sizing as the Player Sprite tab's  toolbar icons
-   (PixelEditor.vue's .pixel-editor-tools rules) - size only, no colour
-   changes, so .delete-icon-btn's red-on-hover convention is untouched. */
-.text-icon-btn-size {
-  min-width: 0;
-  height: 26px !important;
-  width: 26px !important;
-  margin: 0 1px;
-}
-
-.text-icon-btn-size >>> .v-icon {
-  font-size: 19px !important;
-}
-
-/* Shifted right to clear .text-collapse-btn, which now sits in the same
-   row to its left. */
+/* The card's ID (App.vue .card-id-badge), 2px lower on this tab. */
 .text-id-badge {
-  position: absolute;
   top: 10px;
-  left: 32px;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.6;
 }
 
 /* Same margin-top as the SoundFX tab's .soundfx-name-field, for consistent

@@ -1,0 +1,554 @@
+/* App-wide (App.vue loads it unscoped, after app-controls.css): the Dark Mode colors. */
+
+/* Dark Mode: the app's fixed light colors (.dark-mode.v-application and !important, over the tabs' scoped rules): icon buttons,
+   lines and outlines, the light surfaces (toolbars, cards, rows). */
+.dark-mode {
+  --editor-icon-rest-color: rgba(255, 255, 255, 0.5);
+}
+
+/* The icon buttons with a look apart from the flat ones (the grid toggle, the toolbar height button, Reset to
+   defaults): dim at rest, bright on hover, dimmer still when disabled. */
+.dark-mode.v-application .pixel-grid-toggle-btn .v-icon,
+.dark-mode.v-application .pixel-grid-toggle-label,
+.dark-mode.v-application .unified-toolbar-height-btn,
+.dark-mode.v-application .reset-to-defaults-btn.v-btn {
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+
+.dark-mode.v-application .pixel-grid-toggle-btn:not(.v-btn--disabled):hover .v-icon,
+.dark-mode.v-application .pixel-grid-toggle-btn:not(.v-btn--disabled):hover .pixel-grid-toggle-label,
+.dark-mode.v-application .unified-toolbar-height-btn:not(.v-btn--disabled):hover,
+.dark-mode.v-application .reset-to-defaults-btn.v-btn:hover {
+  color: #fff !important;
+}
+
+.dark-mode.v-application .pixel-grid-toggle-btn-active .pixel-grid-toggle-label {
+  color: #fff !important;
+}
+
+/* The grid toggle while on keeps the blue the light theme gives it (the dim-at-rest rule above is as specific and
+   !important; the extra class wins). */
+.dark-mode.v-application .pixel-grid-toggle-btn.pixel-grid-toggle-btn-active .v-icon {
+  color: var(--v-primary-lighten1, #2196f3) !important;
+}
+
+/* The text buttons at the bottom of a popup (Cancel, Close, Clear...), the emulator pane's Refresh,
+   Select and Reset buttons and the small text buttons of the tabs (.plain-btn: Add tile, Add sprite, Add value...) share one look:
+   small, the theme's plain button background and text color, no primary-blue text (hard to see in dark mode and with Subdued Colors). */
+.v-card__actions .v-btn.v-btn--text:not(.v-btn--icon),
+.plain-btn.v-btn,
+.emulator-select-button.v-btn,
+.emulator-reset-button.v-btn,
+.emulator-refresh-button.v-btn {
+  height: 28px;
+  min-width: 50px;
+  padding: 0 12.4px !important;
+  font-size: 0.75rem;
+  box-shadow: none !important;
+  background-color: #f5f5f5 !important;
+  color: rgba(0, 0, 0, 0.87) !important;
+  caret-color: rgba(0, 0, 0, 0.87) !important;
+}
+
+.v-card__actions .v-btn.v-btn--text.v-btn--disabled:not(.v-btn--icon),
+.plain-btn.v-btn.v-btn--disabled,
+.emulator-select-button.v-btn.v-btn--disabled,
+.emulator-reset-button.v-btn.v-btn--disabled,
+.emulator-refresh-button.v-btn.v-btn--disabled {
+  background-color: rgba(0, 0, 0, 0.12) !important;
+  color: rgba(0, 0, 0, 0.26) !important;
+}
+
+.dark-mode .v-card__actions .v-btn.v-btn--text:not(.v-btn--icon),
+.dark-mode .plain-btn.v-btn,
+.dark-mode .emulator-select-button.v-btn,
+.dark-mode .emulator-reset-button.v-btn,
+.dark-mode .emulator-refresh-button.v-btn {
+  background-color: #272727 !important;
+  color: #fff !important;
+  caret-color: #fff !important;
+}
+
+.dark-mode .v-card__actions .v-btn.v-btn--text.v-btn--disabled:not(.v-btn--icon),
+.dark-mode .plain-btn.v-btn.v-btn--disabled,
+.dark-mode .emulator-select-button.v-btn.v-btn--disabled,
+.dark-mode .emulator-reset-button.v-btn.v-btn--disabled,
+.dark-mode .emulator-refresh-button.v-btn.v-btn--disabled {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  color: rgba(255, 255, 255, 0.3) !important;
+}
+
+/* Subdued Colors mutes every filled button the same way (see the rules for .v-btn--has-bg above). */
+.desaturate-app-colors .v-card__actions .v-btn.v-btn--text:not(.v-btn--icon),
+.desaturate-app-colors .plain-btn.v-btn,
+.desaturate-app-colors .emulator-select-button.v-btn,
+.desaturate-app-colors .emulator-reset-button.v-btn,
+.desaturate-app-colors .emulator-refresh-button.v-btn {
+  filter: saturate(50%) brightness(0.85);
+}
+
+/* Active icons keep the blue on hover too. */
+.dark-mode.v-application .pixel-grid-toggle-btn.pixel-grid-toggle-btn-active:not(.v-btn--disabled):hover .v-icon {
+  color: var(--v-primary-lighten1, #2196f3) !important;
+}
+
+/* The tab area and the sticky toolbars above each editor: black like the
+   sidebar (cards inside the tab stay #1e1e1e so they stand out). */
+.dark-mode.v-application .graphic-editor-toolbar,
+.dark-mode.v-application .tiles-section,
+.dark-mode.v-application .tab-toolbar,
+.dark-mode.v-application .generated-code-toolbar,
+.dark-mode.v-application .generated-code-search-dock,
+.dark-mode.v-application .piano-roll-zoom-row,
+.dark-mode.v-application .piano-roll-step-header,
+.dark-mode.v-application .piano-roll-label-spacer,
+.dark-mode.v-application .text-folder-toolbar,
+.dark-mode.v-application .tab-folder-toolbar,
+.dark-mode.v-application .editor-container.theme--dark.v-card {
+  background-color: #000 !important;
+}
+
+.dark-mode.v-application .data-value-row {
+  background-color: #1e1e1e !important;
+}
+
+/* With Subdued Palette the tab area is the same softer #1e1e1e as the rest. */
+.dark-mode.desaturate-app-colors.v-application .graphic-editor-toolbar,
+.dark-mode.desaturate-app-colors.v-application .tiles-section,
+.dark-mode.desaturate-app-colors.v-application .tab-toolbar,
+.dark-mode.desaturate-app-colors.v-application .generated-code-toolbar,
+.dark-mode.desaturate-app-colors.v-application .generated-code-search-dock,
+.dark-mode.desaturate-app-colors.v-application .piano-roll-zoom-row,
+.dark-mode.desaturate-app-colors.v-application .piano-roll-step-header,
+.dark-mode.desaturate-app-colors.v-application .piano-roll-label-spacer,
+.dark-mode.desaturate-app-colors.v-application .text-folder-toolbar,
+.dark-mode.desaturate-app-colors.v-application .tab-folder-toolbar,
+.dark-mode.desaturate-app-colors.v-application .editor-container.theme--dark.v-card {
+  background-color: #1e1e1e !important;
+}
+
+/* Dividers and outlines that were a dark line on white. */
+/* (The graphic tabs' pinned toolbar draws its line as a shadow inside its bottom edge: GraphicEditorToolbar.vue.) */
+.dark-mode.v-application .graphic-editor-toolbar-scrolled {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.24) !important;
+}
+
+.dark-mode.v-application .tab-toolbar-scrolled {
+  border-bottom-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.dark-mode.v-application .soundfx-envelope-graph-toolbar,
+.dark-mode.v-application .generated-code-search-dock {
+  border-top-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.dark-mode.v-application .soundfx-envelope-graph-toolbar {
+  border-bottom-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.dark-mode.v-application .animation-card,
+.dark-mode.v-application .background-card,
+.dark-mode.v-application .data-card,
+.dark-mode.v-application .scene-card,
+.dark-mode.v-application .soundfx-card,
+.dark-mode.v-application .text-card,
+.dark-mode.v-application .song-card,
+.dark-mode.v-application .titlescreen-card,
+.dark-mode.v-application .titlescreen-screen-card,
+.dark-mode.v-application .example-card,
+.dark-mode.v-application .sound-bank-card,
+.dark-mode.v-application .data-format-menu,
+.dark-mode.v-application .v-menu__content:has(> .v-select-list),
+.dark-mode.v-application .v-menu__content > .v-card,
+.dark-mode.v-application .v-dialog > .v-card,
+.dark-mode.v-application .error-message {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.dark-mode.v-application .data-values {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Text that was dark grey. */
+.dark-mode.v-application .about-version,
+.dark-mode.v-application .app-logo-version,
+.dark-mode.v-application .sidebar-logo-version,
+.dark-mode.v-application .quick-color-section-label,
+.dark-mode.v-application .palettes-7800-section-label,
+.dark-mode.v-application .palettes-7800-set-count,
+.dark-mode.v-application .palettes-7800-band-label,
+.dark-mode.v-application .music-section-label,
+.dark-mode.v-application .generated-code-search-count,
+.dark-mode.v-application .titlescreen-add-limit-note,
+.dark-mode.v-application .compile-log-info {
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.dark-mode.v-application .copy-paste-color-badge {
+  background: #1e1e1e;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* The second console's palette cards and Draw squares (components/Palettes7800.vue): outlined in light grey, not dark. */
+.dark-mode.v-application .palette-7800:not(.palette-7800-selected) {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.dark-mode.v-application .draw-value-7800 {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+/* The thin scrollbars and resize handles. */
+.dark-mode * {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.dark-mode ::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+.dark-mode ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.5);
+}
+
+/* Help text: several templates put .theme--light on a .v-messages paragraph. */
+.dark-mode.v-application .voice-dictionary-count,
+.dark-mode.v-application .v-messages.theme--light,
+.dark-mode.v-application .theme--light.v-messages {
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+
+/* The buttons that put a speech command in a dictionary word (Vox tab): a lighter fill than the page in the dark and Soft Colors themes, so that they
+   can be seen before the pointer is over them. */
+.dark-mode.v-application .note-text-commands-label,
+.dark-mode.v-application .voice-dictionary-commands-label {
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+.dark-mode.v-application .voice-dictionary-command.v-btn {
+  background-color: #3d3d3d !important;
+  color: rgba(255, 255, 255, 0.87) !important;
+}
+.dark-mode.v-application .voice-dictionary-command.v-btn:hover {
+  background-color: #5a5a5a !important;
+}
+.desaturate-app-colors:not(.dark-mode) .voice-dictionary-command.v-btn {
+  background-color: #c9c9c9 !important;
+}
+.desaturate-app-colors:not(.dark-mode) .voice-dictionary-command.v-btn:hover {
+  background-color: #b3b3b3 !important;
+}
+
+/* The expand/collapse arrow of the Examples category in the Blockly toolbox: a thin chevron (instead of Blockly's sprite
+   arrow) in the color of the category's name, pointing right when closed and down when open. */
+.blocklyToolboxDiv .blocklyTreeIcon {
+  background-image: none !important;
+  position: relative;
+  filter: none !important;
+}
+.blocklyToolboxDiv .blocklyTreeIcon::before {
+  content: '';
+  position: absolute;
+  /* 2px to the right of the icon's box, which the label's position depends on. */
+  inset: 0 -2px 0 2px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z'/></svg>") center / 18px 18px no-repeat;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z'/></svg>") center / 18px 18px no-repeat;
+}
+.blocklyToolboxDiv .blocklyTreeIconOpen::before {
+  transform: rotate(90deg);
+}
+
+/* A line down the right edge of the Blockly toolbox, in the color of the toolbars' borders (drawn inside the box, so the
+   toolbox keeps its width and the flyout its position). */
+.blocklyToolboxDiv {
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.24);
+}
+.dark-mode .blocklyToolboxDiv {
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.24);
+}
+
+/* Blockly's toolbox and its small control icons (which are dark images). */
+.dark-mode .blocklyToolboxDiv {
+  background-color: #1e1e1e !important;
+}
+
+/* The block search field in the toolbox: its typed text is the browser's black, which cannot be read on the dark
+   toolbox, so it is a light grey (the same one the toolbox's category names have), with a lighter placeholder. */
+.dark-mode .blocklyToolboxDiv input[type="search"] {
+  color: #e0e0e0;
+  caret-color: #e0e0e0;
+}
+.dark-mode .blocklyToolboxDiv input[type="search"]::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* With Subdued Palette on as well, the toolbox's text is the same softer grey the About tab has there, not bright white. */
+.dark-mode.desaturate-app-colors .blocklyToolboxDiv .blocklyTreeRow,
+.dark-mode.desaturate-app-colors .blocklyToolboxDiv .blocklyTreeLabel,
+.dark-mode.desaturate-app-colors .blocklyToolboxDiv input[type="search"] {
+  color: #b0b0b0 !important;
+}
+.dark-mode.desaturate-app-colors .blocklyToolboxDiv input[type="search"] {
+  caret-color: #b0b0b0;
+}
+.dark-mode.desaturate-app-colors .blocklyToolboxDiv input[type="search"]::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.dark-mode .blocklyTreeRow:hover,
+.dark-mode .blocklyTreeSelected {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.dark-mode.v-application .blocklyZoom > image,
+.dark-mode.v-application .blocklyZoom > svg > image {
+  filter: brightness(0) invert(1) !important;
+}
+
+.dark-mode.v-application .blocklyTrash > image {
+  filter: brightness(0) invert(1) !important;
+}
+
+.dark-mode.v-application .blocklyMultiselect:not(.blockly-multiselect-active) > image,
+.dark-mode.v-application .blocklyMultiselect:not(.blockly-multiselect-active) > svg > image {
+  filter: invert(1);
+}
+/* The Music tab's piano roll and the sound envelope graph: faint dark lines
+   and shading on white become faint light ones on dark. */
+/* Step cells: a cell a note can go in is a lighter grey (alternate steps a
+   touch lighter again), a cell it can't (a row the active track can't play, or
+   a step another channel's note covers) is solid black. The
+   cells holding a note keep the instrument color they are painted with. */
+.dark-mode.v-application .piano-roll-cell:not(.piano-roll-cell-active),
+.dark-mode.v-application .piano-roll-volume-cell {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* The alternate steps a touch lighter, so the steps can be told apart (at 25% against 14% they read as pale stripes, more so in the
+   Sequencer's narrow columns). */
+.dark-mode.v-application .piano-roll-cell:not(.piano-roll-cell-active):nth-child(even),
+.dark-mode.v-application .piano-roll-volume-cell:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+/* (Also on the tinted rows: Light Mode's tint of their alternate steps, 4.7% black in MusicEditor.vue, is as specific as the rule above
+   and comes later, so there those steps were nearly black against the grey ones: hard stripes on every other row.) */
+.dark-mode.v-application .piano-roll-row:nth-child(odd) .piano-roll-cell:not(.piano-roll-cell-active):nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.dark-mode.v-application .piano-roll-row:nth-child(odd) {
+  background-color: rgba(255, 255, 255, 0.03) !important;
+}
+
+/* The note names down the left of the piano roll read like a keyboard: light
+   keys with dark text for natural notes, darker keys with white text for sharps
+   and flats, and the same two shades, dimmed, for a row the active track can't play. */
+.dark-mode.v-application .piano-roll-label {
+  background-color: #cfcfcf !important;
+  color: #111 !important;
+  opacity: 1;
+}
+
+.dark-mode.v-application .piano-roll-label.piano-roll-label-black-key {
+  background-color: #5c5c5c !important;
+  color: #fff !important;
+}
+
+.dark-mode.v-application .piano-roll-label.piano-roll-label-row-unavailable {
+  background-color: #707070 !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+.dark-mode.v-application .piano-roll-label.piano-roll-label-black-key.piano-roll-label-row-unavailable {
+  background-color: #383838 !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+/* The Sequencer's lane labels (the same class, see MusicEditor.vue's playlist) are not keys: a dark grey a shade darker than the lanes, as
+   Light Mode's labels are a shade darker than their cells, with light text; the softer grey of Subdued Palette with it. */
+.dark-mode.v-application .piano-roll-label.playlist-lane-label {
+  background-color: #1a1a1a !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.dark-mode.desaturate-app-colors.v-application .piano-roll-label.playlist-lane-label {
+  background-color: #2a2a2a !important;
+}
+
+/* (The lines are about as strong on dark as Light Mode's 22% black ones are on white: at 40% and 70% white they read as nearly white.
+   The Sequencer's grid has these classes too.) */
+.dark-mode.v-application .piano-roll-cell,
+.dark-mode.v-application .piano-roll-volume-cell {
+  border-left-color: rgba(255, 255, 255, 0.2) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* The first step of every four (the beats) has a stronger line (the label is the first child of a row, so the steps are children 2, 6, 10...). */
+.dark-mode.v-application .piano-roll-cell:nth-child(4n + 2),
+.dark-mode.v-application .piano-roll-volume-cell:nth-child(4n + 2) {
+  border-left-color: rgba(255, 255, 255, 0.35) !important;
+}
+
+.dark-mode.v-application .piano-roll-volume-row {
+  border-top-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+.dark-mode.v-application .piano-roll-step-number {
+  border-left-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.dark-mode.v-application .piano-roll-volume-resize-handle,
+.dark-mode.v-application .piano-roll-height-resize-handle {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border-top-color: rgba(255, 255, 255, 0.12) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.dark-mode.v-application .piano-roll-volume-resize-handle:hover,
+.dark-mode.v-application .piano-roll-height-resize-handle:hover {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+.dark-mode.v-application .piano-roll-cell-row-unavailable,
+.dark-mode.v-application .piano-roll-cell-disabled,
+.dark-mode.v-application .piano-roll-cell-disabled:hover,
+.dark-mode.v-application .piano-roll-cell-filler {
+  --filler-line: rgba(255, 255, 255, 0.4);
+}
+
+.dark-mode.v-application .piano-roll-cell-length-disabled,
+.dark-mode.v-application .piano-roll-cell-length-disabled:hover {
+  background-color: #000 !important;
+}
+
+.dark-mode.v-application .piano-roll-scroll,
+.dark-mode.v-application .piano-roll-volume-scroll,
+.dark-mode.v-application .instrument-color-dot,
+.dark-mode.v-application .envelope-graph {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.dark-mode.v-application .envelope-graph-scale-tick,
+.dark-mode.v-application .envelope-graph-stage-label,
+.dark-mode.v-application .envelope-graph-frame-label {
+  color: rgba(255, 255, 255, 0.6) !important;
+  -webkit-text-stroke-color: #1e1e1e !important;
+}
+
+.dark-mode.v-application .envelope-graph-snap-line-vertical {
+  background: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* The horizontal lines of the envelope graphs (a gradient of the graph's background) are too faint at 6% black on the darker backgrounds of the
+   Subdued Palette, and invisible in Dark Mode: a stronger line in each. */
+.desaturate-app-colors .envelope-graph {
+  background-image: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.16) 0, rgba(0, 0, 0, 0.16) 1px, transparent 1px, transparent 25%) !important;
+}
+
+.desaturate-app-colors .envelope-graph-snap-line-vertical {
+  background: rgba(0, 0, 0, 0.16) !important;
+}
+
+.dark-mode.v-application .envelope-graph {
+  background-image: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.16) 1px, transparent 1px, transparent 25%) !important;
+}
+
+.dark-mode.v-application .instrument-summary-chip-active,
+.dark-mode.v-application .sequence-chip-wrap-playing {
+  box-shadow: 0 0 0 2px #1e1e1e, 0 0 0 4px var(--v-primary-base, #1976d2) !important;
+}
+/* Dark Mode keeps the tab colors of the top toolbar and sidebar as they are in light
+   mode. With Subdued Palette they are muted (saturation halved) but not also
+   darkened, which light mode does (brightness .7) and which read as too dull on the
+   dark background. Top toolbar and sidebar get the same single filter. */
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .actions-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .titlescreen-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .player-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .pictures-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .background-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .scene-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .sound-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .music-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .voice-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .text-tab-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .data-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .scorefont-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .configuration-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .generated-item,
+.dark-mode.desaturate-app-colors.v-application .top-toolbar .project-item {
+  filter: saturate(50%);
+}
+
+.dark-mode.desaturate-app-colors.v-application .nav-drawer .v-list-item__content,
+.dark-mode.desaturate-app-colors.v-application .nav-drawer .v-list-item__icon {
+  filter: none;
+}
+
+/* The About tab has no tab color, so Dark Mode shows it in plain white, which
+   next to the muted tab colors of Subdued Palette is too bright: a softer grey
+   for its label, icon and left edge, in both the sidebar and the top toolbar. */
+.dark-mode.desaturate-app-colors.v-application .about-item,
+.dark-mode.desaturate-app-colors.v-application .about-item .v-icon,
+.dark-mode.desaturate-app-colors.v-application .about-item .v-list-item__title {
+  color: #b0b0b0 !important;
+  border-left-color: #b0b0b0 !important;
+}
+
+/* The sidebar's icons take the tab's text color (Vuetify's dark theme makes
+   them white). */
+.dark-mode.v-application .nav-drawer .v-list-item__icon .v-icon {
+  color: inherit !important;
+}
+/* The list behind each tab's cards shows the tab's black (Vuetify's dark
+   theme paints every v-list #1e1e1e). */
+.dark-mode.v-application .titlescreen-list,
+.dark-mode.v-application .titlescreen-card-list,
+.dark-mode.v-application .text-list,
+.dark-mode.v-application .soundfx-list,
+.dark-mode.v-application .background-list,
+.dark-mode.v-application .song-list,
+.dark-mode.v-application .data-list,
+.dark-mode.v-application .scene-list,
+.dark-mode.v-application .animation-list,
+.dark-mode.v-application .animation-frame-list,
+.dark-mode.v-application .about-list {
+  background-color: transparent !important;
+}
+/* With Subdued Palette the tab area is #1e1e1e, so its cards (and popup cards)
+   are a step lighter to stand out from it. */
+.dark-mode.desaturate-app-colors.v-application .theme--dark.v-card:not(.editor-container) {
+  background-color: #2a2a2a !important;
+}
+/* Without Subdued Palette the tab area is black and its cards are black too
+   (their borders set them apart). */
+.dark-mode:not(.desaturate-app-colors).v-application .theme--dark.v-card:not(.editor-container) {
+  background-color: #000 !important;
+}
+/* A list inside a popup card (the delete confirmations, Set height...) takes the
+   card's color instead of Vuetify's list color, which left it a
+   different shade from the rest of the popup. */
+.dark-mode.v-application .v-menu__content > .v-card .theme--dark.v-list,
+.dark-mode.v-application .v-dialog > .v-card .theme--dark.v-list {
+  background-color: transparent !important;
+}
+/* The build/error console: error text stays red (Vuetify's dark footer would
+   make it white), on the same black as the sidebar. */
+.dark-mode.v-application .theme--dark.v-footer.error-message {
+  background-color: #000 !important;
+  color: rgb(244, 67, 54);
+}
+
+.dark-mode.v-application .compile-log-error {
+  color: rgb(244, 67, 54) !important;
+}
+
+.dark-mode.desaturate-app-colors.v-application .theme--dark.v-footer.error-message {
+  background-color: #1e1e1e !important;
+  color: #e05555;
+}
+
+.dark-mode.desaturate-app-colors.v-application .compile-log-error {
+  color: #e05555 !important;
+}

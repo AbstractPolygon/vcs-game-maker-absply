@@ -82,7 +82,7 @@ export const solidBlockTile = (id, format, zoneHeight, bytes = TILE_BYTES_7800) 
 
 // The tile a project starts with: in 160A white (palette 7's color 3), as the 2600's starting playfield is; in the other formats the
 // solid block above.
-const startingTile = (id, format, zoneHeight, bytes) => (format === '160A' ? {
+export const startingTile = (id, format, zoneHeight, bytes) => (format === '160A' ? {
   ...solidBlockTile(id, format, zoneHeight, bytes),
   pixels: fitTilePixels([], tileWidthOf(format, bytes), zoneHeight).map((row) => row.map(() => 3)),
   palette7800: 7,

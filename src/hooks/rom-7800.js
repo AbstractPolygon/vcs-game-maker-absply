@@ -45,11 +45,12 @@ export const DISPLAY_MODES_7800 = ['160A', '320A', '320B'];
 // bands, 0 for none, see generators/b7800/bands.js. pausesGame7800: the Pause button pauses the game (7800basic's built-in pause; off:
 // set pauseroutine off, the blocks read the button); zoneProtection7800: set zoneprotection on, asked 2026-12-17; debugColor7800: set debug color,
 // the background red while a plot waits for the screen to be drawn, asked 2026-12-20; bankset7800: set bankset on, the graphics in a
-// second half of the ROM only the graphics chip reads, asked 2026-12-20.)
+// second half of the ROM only the graphics chip reads, asked 2026-12-20; doubleBuffer7800: 7800basic's doublebuffer, the frame drawn into a
+// second set of display lists while the first is shown (generators/b7800.js frameLines), asked 2026-12-21.)
 export const DEFAULTS_7800 = {romSize7800: '32k', zoneHeight7800: 16, screenHeight7800: 192, displayMode7800: '160A',
   sprites7800: DEFAULT_SPRITE_COUNT_7800, scorePalette7800: 7, scoreColor7800: 3, textPalette7800: 0, doubleWide7800: true,
   titlePalettes7800: 4, pokeySound: false, topBand7800: 0, bottomBand7800: 0, pausesGame7800: true, zoneProtection7800: false,
-  debugColor7800: false, bankset7800: false};
+  debugColor7800: false, bankset7800: false, doubleBuffer7800: false};
 
 // The most zones a status band takes (topBand7800, bottomBand7800: see generators/b7800/bands.js): a third of the screen, so the sprites'
 // area between them keeps the time 7800basic's work at its top and bottom needs.
@@ -75,6 +76,7 @@ export const options7800Of = (config) => {
     zoneProtection: config.zoneProtection7800 === true,
     debugColor: config.debugColor7800 === true,
     bankset: config.bankset7800 === true,
+    doubleBuffer: config.doubleBuffer7800 === true,
     // (The name in the .a78 header, see headerName7800Of.)
     headerName: headerName7800Of(config),
   };

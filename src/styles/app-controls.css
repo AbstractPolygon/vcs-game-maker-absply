@@ -1,0 +1,355 @@
+/* App-wide (App.vue loads it unscoped, after app-layout.css): the emulator's debug info and full screen, switches and
+   text fields, flat icon buttons, card parts and the pinned tab toolbars. */
+
+/* The debug info sits over the top left of the picture. */
+.emulator-debug-overlay {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 2;
+  margin: 0;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font: 11px/1.3 monospace;
+  pointer-events: none;
+  white-space: pre;
+}
+
+.emulator-debug-overlay pre {
+  margin: 0;
+  font: inherit;
+}
+
+.emulator-debug-table {
+  margin-top: 4px;
+  border-collapse: collapse;
+}
+
+.emulator-debug-table td {
+  padding: 0 6px 0 0;
+  white-space: pre;
+}
+
+.emulator-debug-table .emulator-debug-name {
+  opacity: 0.75;
+}
+
+.emulator-debug-table .emulator-debug-value {
+  padding-right: 14px;
+  text-align: right;
+}
+
+.emulator-debug-table tr td:last-child {
+  padding-right: 0;
+}
+
+/* Switched on: the blue the graphic editor toolbar's active tool has, at rest and on hover. The
+   extra class beats the dim-at-rest and hover rules above and the dark-mode ones. */
+.v-application .emulator-toolbar-row .flat-icon-btn.emulator-debug-btn-on.v-btn .v-icon,
+.v-application .emulator-toolbar-row .flat-icon-btn.emulator-debug-btn-on.v-btn:hover .v-icon {
+  color: var(--v-primary-base, #1976d2) !important;
+}
+
+.dark-mode.v-application .emulator-toolbar-row .flat-icon-btn.emulator-debug-btn-on.v-btn .v-icon,
+.dark-mode.v-application .emulator-toolbar-row .flat-icon-btn.emulator-debug-btn-on.v-btn:hover .v-icon {
+  color: var(--v-primary-lighten1, #2196f3) !important;
+}
+
+/* Full screen: the container fills the display (the browser sets that) and the canvas, which
+   keeps the picture's aspect ratio, is the largest size that fits, centered. */
+#gopher2600-target-container:fullscreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+
+#gopher2600-target-container:fullscreen > #gopher2600-screen {
+  transform: none;
+  margin: 0;
+  width: min(100vw, calc(100vh * var(--fullscreen-aspect, 1.333))) !important;
+  height: min(100vh, calc(100vw / var(--fullscreen-aspect, 1.333))) !important;
+}
+
+#gopher2600-target-container > #gopher2600-screen {
+  transform: scale(var(--emulator-scale, 1));
+  transform-origin: top left;
+  image-rendering: pixelated;
+}
+
+/* App-wide: no drop shadow on any button or switch toggle - flat, matching
+   the outlined-card style used elsewhere, instead of Vuetify's default
+   elevated look. Global (not scoped) so it reaches every view/component's
+   buttons and switches without editing each one individually. */
+.v-btn {
+  box-shadow: none !important;
+}
+
+.v-input--switch__thumb {
+  box-shadow: none !important;
+}
+
+/* A switch's thumb as tall as its track (14px, not Vuetify's 20px), centered again. */
+.v-input--switch__thumb {
+  width: 18px !important;
+  height: 18px !important;
+  top: calc(50% - 9px) !important;
+  margin-left: 1px;
+}
+
+/* Every switch's track 32px wide (Vuetify's 36px). */
+.v-input--switch__track {
+  width: 32px !important;
+}
+
+/* On: the thumb at the right end of the shorter track (Vuetify's 20px move is for its 20px thumb and 36px track). */
+.v-application--is-ltr .v-input--switch.v-input--is-dirty .v-input--switch__thumb {
+  transform: translate(18px, 0) !important;
+}
+
+/* A text field's underline (v-select and v-combobox too) lighter at rest. Not on hover (Vuetify's darker hover line stays), and
+   not the focused line. */
+.theme--light.v-text-field:not(:hover) > .v-input__control > .v-input__slot:before {
+  border-color: rgba(0, 0, 0, 0.15) !important;
+}
+
+/* A switch that's off gets a grey outline on its thumb, the same grey as an
+   outlined card's border, so it doesn't read as a flat white blob against
+   the page background. */
+input[type='checkbox']:not(:checked) ~ .v-input--switch__thumb {
+  border: thin solid rgba(0, 0, 0, 0.12);
+}
+
+/* --editor-icon-rest-color: the grey of the toolbars' icons at rest (a delete button's too, not a red one).
+   --v-primary-base: the blue of active and selected things (tools, drop marks, focused editors). Vuetify does not define it, so
+   the rules that use it (with #1976d2 as the fallback) follow this one, and Soft Colors changes it below.
+   --destructive-color: the red of delete things (a delete button's hover, the Quick colors' delete mark). */
+:root {
+  --editor-icon-rest-color: rgba(0, 0, 0, 0.38);
+  --v-primary-base: #1976d2;
+  --destructive-color: red;
+}
+
+/* Soft Colors: the two colors as its filter (saturate(50%) brightness(85%)) makes them. */
+.desaturate-app-colors {
+  --v-primary-base: #3e668d;
+  --destructive-color: #c62828;
+}
+
+/* Flat icon buttons (UI cleanup, 2026-12-21): the one look of the app's icon buttons, the graphic editor toolbar's - no box or circle
+   behind them, a muted icon that darkens on hover, shrinks a little while pressed, fades when disabled, and blue while on (a tool picked,
+   a toggle on: .flat-icon-btn-active or Vuetify's .v-btn--active) or while its build runs (.v-btn--loading). 26px, its icon 19px.
+   .flat-icon-btn on a button; .flat-icon-row on a row, for every button in it (the grid toggle keeps its look). A delete button
+   (.delete-icon-btn, components/ConfirmDeleteMenu.vue) turns red on hover. A button of another size sets only its size where it is. */
+.flat-icon-btn.v-btn,
+.flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn) {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  min-width: 0 !important;
+  height: 26px !important;
+  width: 26px !important;
+  margin: 0;
+}
+
+.flat-icon-btn.v-btn::before,
+.flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn)::before {
+  display: none;
+}
+
+.flat-icon-btn.v-btn .v-icon,
+.flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn) .v-icon {
+  font-size: 19px;
+  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
+  transition: color 0.15s ease, transform 0.08s ease;
+}
+
+/* Soft Colors' .desaturate-app-colors .theme--light.v-icon (styles/app-shell.css) would hold the icon above at one grey. */
+.desaturate-app-colors .flat-icon-btn.v-btn .v-icon,
+.desaturate-app-colors .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn) .v-icon {
+  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
+}
+
+.flat-icon-btn.delete-icon-btn.v-btn .v-icon,
+.flat-icon-row .delete-icon-btn.v-btn--icon .v-icon {
+  /* (mdi-delete's can sits smaller in its square than the other icons.) */
+  font-size: 21px;
+}
+
+.flat-icon-btn.v-btn:not(.v-btn--disabled):hover .v-icon,
+.flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn):not(.v-btn--disabled):hover .v-icon {
+  color: rgba(0, 0, 0, 0.87) !important;
+}
+
+.flat-icon-btn.delete-icon-btn.v-btn:not(.v-btn--disabled):hover .v-icon,
+.flat-icon-row .delete-icon-btn.v-btn--icon:not(.v-btn--disabled):hover .v-icon {
+  color: var(--destructive-color, red) !important;
+}
+
+.flat-icon-btn.v-btn:not(.v-btn--disabled):active .v-icon,
+.flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn):not(.v-btn--disabled):active .v-icon {
+  transform: scale(0.82);
+}
+
+.flat-icon-btn.v-btn.v-btn--disabled,
+.flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn).v-btn--disabled {
+  opacity: 1;
+}
+
+.v-application .flat-icon-btn.v-btn.v-btn--disabled .v-icon,
+.v-application .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn).v-btn--disabled .v-icon {
+  color: rgba(0, 0, 0, 0.18) !important;
+}
+
+.v-application .flat-icon-btn.v-btn.flat-icon-btn-active .v-icon,
+.v-application .flat-icon-btn.v-btn.v-btn--active .v-icon,
+.v-application .flat-icon-btn.v-btn.v-btn--loading .v-icon,
+.v-application .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn).flat-icon-btn-active .v-icon,
+.v-application .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn).v-btn--active .v-icon,
+.v-application .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn).v-btn--loading .v-icon {
+  color: var(--v-primary-base, #1976d2) !important;
+}
+
+/* (Not on a button that is on, which stays blue on hover: this rule outweighs the one below.) */
+.dark-mode.v-application .flat-icon-btn.v-btn:not(.v-btn--disabled):not(.delete-icon-btn):not(.flat-icon-btn-active):not(.v-btn--active):not(.v-btn--loading):hover .v-icon,
+.dark-mode.v-application .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn):not(.v-btn--disabled):not(.delete-icon-btn):not(.flat-icon-btn-active):not(.v-btn--active):not(.v-btn--loading):hover .v-icon {
+  color: #fff !important;
+}
+
+.dark-mode.v-application .flat-icon-btn.v-btn.v-btn--disabled .v-icon,
+.dark-mode.v-application .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn).v-btn--disabled .v-icon {
+  color: rgba(255, 255, 255, 0.2) !important;
+}
+
+.dark-mode.v-application .flat-icon-btn.v-btn.flat-icon-btn-active .v-icon,
+.dark-mode.v-application .flat-icon-btn.v-btn.v-btn--active .v-icon,
+.dark-mode.v-application .flat-icon-btn.v-btn.v-btn--loading .v-icon,
+.dark-mode.v-application .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn).flat-icon-btn-active .v-icon,
+.dark-mode.v-application .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn).v-btn--active .v-icon,
+.dark-mode.v-application .flat-icon-row .v-btn--icon:not(.pixel-grid-toggle-btn).v-btn--loading .v-icon {
+  color: var(--v-primary-lighten1, #2196f3) !important;
+}
+
+/* Card parts (UI cleanup, 2026-12-21): the same on every card tab (Sprites, Pictures, Playfield, Title, Scenes, Sound, Voice,
+   Text, Data). Each tab keeps its class name beside these (the tests find the parts by them) and sets only what differs.
+   The top strip of a card is its drag handle (hooks/drag-reorder.js), behind the buttons and the ID. */
+.card-drag-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 32px;
+  cursor: grab;
+}
+
+/* The fold button in the top left corner. */
+.card-collapse-btn {
+  left: 4px !important;
+  top: 2px !important;
+  box-shadow: none !important;
+}
+
+/* "ID: N", right of the fold button. */
+.card-id-badge {
+  position: absolute;
+  top: 8px;
+  left: 32px;
+  font-family: monospace;
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
+/* The buttons in the top right corner. */
+.card-corner-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+}
+
+/* A card in a tab's list: no v-list-item padding on top of the card's (it pushed the card in), and its content not cut off
+   (overflow) or held wider than the list (min-width). (.v-application: ahead of Vuetify's dense list rule.) */
+.v-application .v-list-item.entry-list-item {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.v-application .entry-list-item.v-list-item .v-list-item__content {
+  min-width: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+/* The card of a color menu round its color grid (components/ColorGrid.vue). */
+.palette-card {
+  padding: 4px;
+}
+
+/* What a foldable section shows under its header (components/SectionHeader.vue), a little in from the chevron. */
+.option-section-content {
+  padding-left: 4px;
+}
+
+/* The pinned toolbars at the top of a tab (UI cleanup, 2026-12-21; their scroll code: hooks/pinned-toolbar.js). Each tab keeps its
+   class name beside these and sets only what differs. A tab's toolbar (.tab-toolbar) sticks under the pinned folders
+   (--sticky-toolbar-offset, set by the tab); scrolled (.tab-toolbar-scrolled), it grows its padding and shows a line under it. */
+.tab-toolbar {
+  position: sticky;
+  top: var(--sticky-toolbar-offset, 0px);
+  z-index: 2;
+  background-color: #fff;
+  padding: 4px 16px;
+  transition: padding 0.15s ease;
+}
+
+/* (.v-application .v-main: ahead of the tabs' rules for their toolbars, the Generated code tab's too, which is not sticky.) */
+.v-application .v-main .tab-toolbar-scrolled {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
+}
+
+/* The card folders (components/CardFolderBar.vue) stay at the top of the tab when it scrolls, above its toolbar, across its full
+   width: the margins cancel the tab's 16px padding (--toolbar-bleed tells the bar). 2px above them in padding (a margin would run
+   into the negative margin above). */
+.tab-folder-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background-color: #fff;
+  margin-left: -16px;
+  margin-right: -16px;
+  padding: 2px 16px 0;
+  --toolbar-bleed: 16px;
+}
+
+/* Pinned (usePinnedFolders): room above them, as far from the top of the tab as the toolbar's icons are when it is pinned. */
+.v-application .tab-folder-toolbar.folder-toolbar-pinned {
+  padding-top: 10px;
+}
+
+.v-application .tab-folder-toolbar .card-folder-bar {
+  margin-top: 0;
+}
+
+/* The toolbar under the folders: as far from their line to its icons as from its icons to its line, in its padding (a margin let what
+   scrolls behind show between them while pinned); scrolled, a pixel more (it overlaps the folders by one). */
+.v-application .tab-folder-toolbar + .graphic-editor-toolbar,
+.v-application .tab-folder-toolbar + .tab-toolbar {
+  padding-top: 8px;
+}
+
+.v-application .v-main .tab-folder-toolbar + .tab-toolbar.tab-toolbar-scrolled {
+  padding-top: 11px;
+}
+
+/* Soft Colors: the toolbars are grey, not white. */
+.v-application.desaturate-app-colors .tab-toolbar,
+.v-application.desaturate-app-colors .tab-folder-toolbar,
+.v-application.desaturate-app-colors .graphic-editor-toolbar,
+.v-application.desaturate-app-colors .generated-code-toolbar,
+.v-application.desaturate-app-colors .text-folder-toolbar {
+  background-color: #e1e1e1;
+}

@@ -4,10 +4,7 @@
       <v-card-title>Sound</v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message soundfx-intro-paragraph">
-          Design sound effects here, then trigger one at runtime with a "Play sound effect"
-          block (Actions tab). Each effect is a Frequency/Volume/Duration envelope (or a
-          multi-step Arpeggio), with a Priority deciding which effect wins if two try to play on
-          the same channel at once.
+          Design sound effects and instruments. Play a sound with a "Play sound effect" block.
         </p>
       </v-card-text>
       <v-card-text class="soundfx-dim-section">
@@ -26,7 +23,7 @@
              DataEditor.vue's toolbar acts on selectedTable. @click.stop for
              the same reason GraphicEditorToolbar.vue's root div has it. -->
         <!-- The folders are pinned above the toolbar (which sticks just under them), as on the Sprite and Text tabs. -->
-        <div ref="folderToolbar" class="sound-folder-toolbar" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
+        <div ref="folderToolbar" class="sound-folder-toolbar tab-folder-toolbar" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
           <card-folder-bar
             :folders="foldersOf()"
             :current="openFolderId()"
@@ -41,8 +38,8 @@
           />
         </div>
         <div
-          class="soundfx-toolbar"
-          :class="{'soundfx-toolbar-scrolled': isSoundFxToolbarScrolled}"
+          class="soundfx-toolbar tab-toolbar"
+          :class="{'soundfx-toolbar-scrolled tab-toolbar-scrolled': isSoundFxToolbarScrolled}"
           @click.stop
         >
           <div class="soundfx-toolbar-row">
@@ -58,7 +55,7 @@
               icon
               small
               :title="UNDO_TITLE"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!(selectedSoundEffect && canUndoEnvelope(selectedSoundEffect)) && !reorderCanUndo"
               @click="() => handleUndoEnvelope(selectedSoundEffect)"
             >
@@ -68,7 +65,7 @@
               icon
               small
               :title="REDO_TITLE"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!(selectedSoundEffect && canRedoEnvelope(selectedSoundEffect)) && !reorderCanRedo"
               @click="() => handleRedoEnvelope(selectedSoundEffect)"
             >
@@ -78,10 +75,10 @@
             <v-btn
               icon
               small
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               :title="selectedSoundEffects.length > 1 ?
-                `Save the ${selectedSoundEffects.length} selected sounds to a single .vcsbnk sound bank file` :
-                'Save every sound effect/instrument in this project to a single .vcsbnk sound bank file (Shift+click or Ctrl+click cards to pick which)'"
+                `Save the ${selectedSoundEffects.length} selected sounds to a .vcsbnk sound bank` :
+                'Save all sounds to a .vcsbnk sound bank'"
               @click="handleExportSoundBank"
             >
               <!-- mdi-database-export/-import, not the plain mdi-export/
@@ -101,8 +98,8 @@
             <v-btn
               icon
               small
-              class="soundfx-bank-btn soundfx-icon-btn-size"
-              title="Load a .vcsbnk sound bank file - a sound effect whose name matches one already here has its parameters replaced; every other sound effect in the file is added as a new card"
+              class="flat-icon-btn"
+              title="Load a .vcsbnk sound bank; sounds with the same name are replaced"
               @click="handleImportSoundBank"
             >
               <v-icon>mdi-database-import</v-icon>
@@ -112,9 +109,9 @@
               icon
               small
               :title="selectedSoundEffects.length > 1 ?
-                `Export each of the ${selectedSoundEffects.length} selected sounds to a separate .vcssnd file (Shift+E)` :
+                `Export the ${selectedSoundEffects.length} selected sounds as .vcssnd files (Shift+E)` :
                 'Export sound effect to .vcssnd file (Shift+E)'"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!selectedSoundEffect"
               @click="handleExportSelectedSoundEffects"
             >
@@ -124,7 +121,7 @@
               icon
               small
               title="Import sound effect from .vcssnd file (Shift+I)"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!selectedSoundEffect"
               @click="() => handleImportSoundEffect(selectedSoundEffect)"
             >
@@ -134,9 +131,9 @@
               icon
               small
               :title="selectedSoundEffect ?
-                `Import audio files (WAV, OGG, MP3...) as sounds: the first replaces the selected card, any others become new cards` :
-                'Import audio files (WAV, OGG, MP3...) as sounds, each on a new card'"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+                `Import audio files as sounds, the first into the selected card` :
+                'Import audio files as new sounds'"
+              class="flat-icon-btn"
               @click="handleImportSamples"
             >
               <v-icon>mdi-file-music-outline</v-icon>
@@ -148,16 +145,16 @@
               :title="loopPreview ?
                 'Loop the sound preview until stopped (on)' :
                 'Loop the sound preview until stopped (off)'"
-              :class="['soundfx-bank-btn', 'soundfx-icon-btn-size', 'soundfx-loop-btn', {'soundfx-loop-btn-active': loopPreview}]"
+              :class="['flat-icon-btn', 'soundfx-loop-btn', {'flat-icon-btn-active': loopPreview}]"
               @click="loopPreview = !loopPreview"
             >
-              <v-icon small>{{ loopPreview ? 'mdi-repeat' : 'mdi-repeat-off' }}</v-icon>
+              <v-icon>{{ loopPreview ? 'mdi-repeat' : 'mdi-repeat-off' }}</v-icon>
             </v-btn>
             <v-btn
               icon
               small
               title="Stop the sound preview"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               @click="handleStopPreview"
             >
               <v-icon>mdi-stop</v-icon>
@@ -166,7 +163,7 @@
               icon
               small
               title="Play this sound effect (Space)"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!selectedSoundEffect"
               @click="() => handlePlaySoundEffect(selectedSoundEffect, cardTia(selectedSoundEffect))"
             >
@@ -211,54 +208,40 @@
             v-bind:key="soundEffect.id"
           >
             <v-list-item-content>
-              <v-card
-                outlined
-                :ripple="false"
+              <entry-card
                 class="soundfx-card"
                 :class="[dragCardClass(index), {'soundfx-card-selected': selectedCardIds.includes(soundEffect.id), 'soundfx-card-collapsed': isCollapsed(soundEffect)}]"
                 v-on="dragTargetListeners(index)"
-                @mousedown.shift.prevent
-                @click.stop="(event) => selectCard(soundEffect.id, event)"
+                noun="sound effect"
+                part="soundfx"
+                :collapsed="isCollapsed(soundEffect)"
+                :handle-attrs="dragAttrs(index)"
+                :handle-listeners="cardHandleListeners(index)"
+                shift-select
+                @select="(event) => selectCard(soundEffect.id, event)"
+                @toggle="() => toggleCollapsed(soundEffect)"
               >
-                <div
-                  class="soundfx-drag-handle"
-                  title="Drag to reorder"
-                  v-bind="dragAttrs(index)"
-                  v-on="cardHandleListeners(index)"
-                />
-                <v-btn
-                  :title="isCollapsed(soundEffect) ? 'Expand this sound effect' : 'Collapse this sound effect'"
-                  icon
-                  small
-                  absolute
-                  top
-                  left
-                  class="soundfx-collapse-btn"
-                  @click="() => toggleCollapsed(soundEffect)"
-                >
-                  <v-icon>{{ isCollapsed(soundEffect) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                </v-btn>
-                <div class="soundfx-id-badge">ID:{{ soundEffect.id }}<graphic-bytes :measured="measuredGraphicBytes.sounds[soundEffect.id]"
+                <div class="soundfx-id-badge card-id-badge">ID:{{ soundEffect.id }}<graphic-bytes :measured="measuredGraphicBytes.sounds[soundEffect.id]"
                   :graphic="soundEffect" :estimate="soundBytesEstimates[soundEffect.id]" what="sound" :estimate-title="soundBytesTitle()" /></div>
 
                 <!-- Same top-right corner/offset as DataEditor.vue's
                      .data-toolbar-top-right - a real reported request ("move
                      the delete button to the top right of each card, like
                      it is on data table cards. use the same positioning"). -->
-                <div class="soundfx-toolbar-top-right">
+                <div class="soundfx-toolbar-top-right card-corner-toolbar flat-icon-row">
                   <confirm-delete-menu
                     v-if="state.soundEffects.length > 1"
                     :title="deleteTitleFor(soundEffect)"
                     :selected="selectedCardId === soundEffect.id && selectedCardIds.includes(soundEffect.id)"
                     :activator-title="deleteTitleFor(soundEffect).replace('?', '')"
-                    icon-btn-class="soundfx-delete-btn soundfx-icon-btn-size"
+                    icon-btn-class="soundfx-delete-btn"
                     @confirm="handleDeleteSoundEffect(soundEffect)"
                   />
                   <v-btn
                     icon
                     small
                     title="Duplicate this sound effect"
-                    class="soundfx-play-btn soundfx-icon-btn-size"
+                    class="soundfx-play-btn flat-icon-btn"
                     @click.stop="() => handleDuplicateSoundEffect(soundEffect)"
                   >
                     <v-icon>mdi-content-duplicate</v-icon>
@@ -267,7 +250,7 @@
                     icon
                     small
                     title="Preview this sound effect"
-                    class="soundfx-play-btn soundfx-icon-btn-size"
+                    class="soundfx-play-btn flat-icon-btn"
                     @click.stop="() => handlePlaySoundEffect(soundEffect, cardTia(soundEffect))"
                   >
                     <v-icon>mdi-play</v-icon>
@@ -291,7 +274,7 @@
                     />
                     <v-select
                       label="Priority"
-                      title="When this sound would overlap another sound on the same Music tab channel, the higher priority number always wins and keeps playing - the lower one is cut short instead. Equal priority: whichever note starts later still wins, same as before this existed."
+                      title="When two sounds overlap on a channel, the higher priority keeps playing."
                       v-model="soundEffect.priority"
                       :items="priorityOptionItems"
                       hide-details
@@ -305,12 +288,12 @@
                           small
                           v-bind="attrs"
                           v-on="on"
-                          class="soundfx-instrument-btn soundfx-icon-btn-size"
-                          :title="soundKindFor(soundEffect).text + ' (click to change). A sound effect is played by a Play sound effect block, an instrument plays notes on the piano rows of the Music tab, and percussion plays its one pitch from the Hit row there. Any of them can be used both ways - this decides where each one is offered.'"
+                          class="soundfx-instrument-btn flat-icon-btn"
+                          :title="soundKindFor(soundEffect).text + ' (click to change): where the sound is offered.'"
                         >
                           <!-- The icon is the kind itself: a waveform for a sound, a piano for an instrument, a drum for
                                percussion. -->
-                          <v-icon small>{{ soundKindFor(soundEffect).icon }}</v-icon>
+                          <v-icon>{{ soundKindFor(soundEffect).icon }}</v-icon>
                         </v-btn>
                       </template>
                       <v-list dense>
@@ -332,13 +315,13 @@
                       class="soundfx-kernel-toggle"
                       @change="(view) => setCardView(soundEffect, view)"
                     >
-                      <v-btn value="standard" small title="The sound the TIA plays, which is channel 1 and any sound that uses the Standard sound types">TIA</v-btn>
+                      <v-btn value="standard" small title="The TIA's sound">TIA</v-btn>
                       <v-btn v-if="dpcPlusSoundCards" value="dpcplus" small :title="chipButtonTitle">{{ chipLabel }}</v-btn>
-                      <v-btn value="vox" small title="A sound effect of the AtariVox's SpeakJet chip, played by the chip instead of the console (needs the AtariVox on the Options tab)">VOX</v-btn>
+                      <v-btn value="vox" small title="A sound of the AtariVox's SpeakJet chip">VOX</v-btn>
                     </v-btn-toggle>
                     <v-select
                       label="Plays"
-                      title="What the notes of this instrument do on the Music tab: play a sound effect of the AtariVox's SpeakJet chip, or say words in a voice of the Vox tab. A note of a voice can have text (double-click it in the piano roll), which it says at its pitch."
+                      title="Notes play a SpeakJet effect or say words in a Vox tab voice."
                       :value="soundEffect.avoxVoice || 0"
                       :items="avoxPlaysItems"
                       hide-details
@@ -348,7 +331,7 @@
                     <v-select
                       v-if="!soundEffect.avoxVoice"
                       label="AtariVox sound effect"
-                      title="The sound effect of the AtariVox's SpeakJet chip that plays when a note of this instrument starts on the Music tab (the pitch of the note does not matter; a new note stops the one being played). Made by the chip, so it takes almost no ROM. Needs the AtariVox on the Options tab."
+                      title="The SpeakJet effect each note plays."
                       v-model="soundEffect.avoxEffect"
                       :items="avoxEffectItems"
                       hide-details
@@ -359,7 +342,7 @@
                     <v-text-field
                       v-if="!soundEffect.avoxVoice"
                       label="Volume"
-                      title="How loud the effect is, 0 to 15 as for the sounds of the console (15 is the volume the chip has at start). It stays until another effect or speech block changes it, so the speech after the effect is at this volume too."
+                      title="Volume, 0 to 15."
                       v-model.number="soundEffect.audv"
                       type="number"
                       min="0"
@@ -372,7 +355,7 @@
                       v-for="voice in (soundEffect.avoxVoice ? [] : avoxVoiceFields)"
                       :key="voice.field"
                       :label="voice.label"
-                      :title="voice.hint + ' It stays until another effect or speech block changes it, so the speech after the effect is in this voice too. The effect cannot change while it plays: there is no envelope.'"
+                      :title="voice.hint"
                       v-model.number="soundEffect[voice.field]"
                       type="number"
                       min="0"
@@ -395,9 +378,9 @@
                       class="soundfx-kernel-toggle"
                       @change="(view) => setCardView(soundEffect, view)"
                     >
-                      <v-btn value="standard" small title="The sound the TIA plays, which is channel 1 and any sound that uses the Standard sound types">TIA</v-btn>
+                      <v-btn value="standard" small title="The TIA's sound">TIA</v-btn>
                       <v-btn value="dpcplus" small :title="chipButtonTitle">{{ chipLabel }}</v-btn>
-                      <v-btn v-if="avoxOn" value="vox" small title="A sound effect of the AtariVox's SpeakJet chip, played by the chip instead of the console (needs the AtariVox on the Options tab)">VOX</v-btn>
+                      <v-btn v-if="avoxOn" value="vox" small title="A sound of the AtariVox's SpeakJet chip">VOX</v-btn>
                     </v-btn-toggle>
                     <v-btn-toggle
                       v-if="!dpcPlusSoundCards && avoxOn"
@@ -408,7 +391,7 @@
                       @change="(view) => setCardView(soundEffect, view)"
                     >
                       <v-btn value="standard" small title="The sound the TIA plays">TIA</v-btn>
-                      <v-btn value="vox" small title="A sound effect of the AtariVox's SpeakJet chip, played by the chip instead of the console (needs the AtariVox on the Options tab)">VOX</v-btn>
+                      <v-btn value="vox" small title="A sound of the AtariVox's SpeakJet chip">VOX</v-btn>
                     </v-btn-toggle>
                     <v-select
                       v-if="!cardDpc(soundEffect)"
@@ -423,7 +406,7 @@
                     <v-select
                       v-if="cardDpc(soundEffect) && soundChip === 'pokey'"
                       label="POKEY waveform"
-                      title="The waveform POKEY plays this sound with (a card that has none plays the one nearest its TIA sound type)."
+                      title="The POKEY waveform for this sound."
                       :value="pokeyWaveValue(soundEffect)"
                       :items="pokeyWaveItems"
                       hide-details
@@ -445,9 +428,9 @@
                             class="soundfx-kernel-toggle soundfx-kernel-toggle-inline"
                             @change="(view) => setCardView(soundEffect, view)"
                           >
-                            <v-btn value="standard" small title="The sound the TIA plays, which is channel 1 and any sound that uses the Standard sound types">TIA</v-btn>
+                            <v-btn value="standard" small title="The TIA's sound">TIA</v-btn>
                             <v-btn value="dpcplus" small :title="chipButtonTitle">{{ chipLabel }}</v-btn>
-                            <v-btn v-if="avoxOn" value="vox" small title="A sound effect of the AtariVox's SpeakJet chip, played by the chip instead of the console (needs the AtariVox on the Options tab)">VOX</v-btn>
+                            <v-btn v-if="avoxOn" value="vox" small title="A sound of the AtariVox's SpeakJet chip">VOX</v-btn>
                           </v-btn-toggle>
                       </template>
                     </WaveformEditor>
@@ -455,7 +438,7 @@
                       <v-select
                         v-if="cardDpc(soundEffect)"
                         :label="soundEffect.isPercussion ? 'Pitch' : 'Note'"
-                        title="The piano key the sound plays. A sound converted from the Standard kernel can have a pitch between two keys, shown as Custom."
+                        title="The note the sound plays."
                         :value="dpcPlusNoteValue(soundEffect)"
                         :items="dpcPlusNoteItems(soundEffect)"
                         @change="(value) => handleDpcPlusNoteChange(soundEffect, value)"
@@ -464,7 +447,7 @@
                       <v-select
                         v-else-if="audcHasTunableNotes(soundEffect.audc, cardTia(soundEffect)) && !soundEffect.isPercussion"
                         label="Frequency"
-                        title="Limited to the AUDF values that play a clean, in-tune note on this sound type - same set the piano roll allows on the Music tab."
+                        title="Only in-tune notes for this sound type."
                         v-model.number="soundEffect.audf"
                         :items="frequencyItems(soundEffect.audc)"
                         @change="() => handleStandardChange(soundEffect)"
@@ -496,7 +479,7 @@
                         min="0"
                         max="255"
                         :disabled="!!chipFx(soundEffect).envelope"
-                        :title="chipFx(soundEffect).envelope ? 'Set by the envelope: always its full length (Attack + Decay + Sustain + Release).' : ''"
+                        :title="chipFx(soundEffect).envelope ? 'Set by the envelope.' : ''"
                         @change="handleChildChange"
                         class="soundfx-number"
                       />
@@ -507,7 +490,7 @@
                       <v-checkbox
                         v-model="chipFx(soundEffect).arpeggio"
                         label="Arpeggio"
-                        title="Always on for every note played with this instrument on the Music tab, and when the sound is played from blocks - rapidly flips between the note's pitch and a second nearby pitch (set below) to fake a chord."
+                        title="Flips quickly between two pitches to fake a chord."
                         hide-details
                         class="soundfx-arpeggio-switch"
                         @change="handleChildChange"
@@ -515,7 +498,7 @@
                       <template v-if="chipFx(soundEffect).arpeggio">
                         <v-select
                           label="Speed"
-                          title="How often it flips pitch, relative to the song/pattern's tempo - speeds up and slows down with the song."
+                          title="How often it flips, following the song's tempo."
                           v-model="chipFx(soundEffect).arpeggioDivision"
                           :items="arpeggioDivisionOptionItems"
                           hide-details
@@ -524,7 +507,7 @@
                         />
                         <v-text-field
                           label="Interval"
-                          title="Fixed pitch jump between the note's pitch and the second alternating pitch."
+                          title="The jump to the second pitch."
                           v-model.number="chipFx(soundEffect).arpeggioInterval"
                           type="number"
                           :min="MIN_ARPEGGIO_INTERVAL"
@@ -535,7 +518,7 @@
                         />
                         <v-select
                           label="Range"
-                          title="1 OCT: cycles only between the note's pitch and pitch+interval. 2 OCT: plays that pattern, then repeats it one octave up before looping back."
+                          title="2 OCT repeats the pattern an octave up."
                           v-model="chipFx(soundEffect).arpeggioRange"
                           :items="arpeggioRangeOptionItems"
                           hide-details
@@ -550,7 +533,7 @@
                       <v-checkbox
                         v-model="chipFx(soundEffect).envelope"
                         label="Envelope"
-                        title="Shapes this sound's volume over time (Attack/Decay/Sustain/Release), instead of playing at a fixed volume until it ends. Applies both here and when this preset is used as a Music tab instrument."
+                        title="Shapes the volume over time (ADSR)."
                         hide-details
                         class="soundfx-envelope-switch"
                         @change="handleChildChange"
@@ -567,7 +550,7 @@
                         />
                         <v-select
                           label="Attack End"
-                          title="The volume level (percent of full volume) Attack ramps up to, and Decay ramps down from."
+                          title="Volume (%) at the end of Attack."
                           v-model="chipFx(soundEffect).envelopeAttackEnd"
                           :items="envelopeVolumePercentOptionItems"
                           hide-details
@@ -576,7 +559,7 @@
                         />
                         <v-select
                           label="Decay"
-                          title="Frames to ramp down from the Attack End level to the Decay End level."
+                          title="Frames of Decay."
                           v-model="chipFx(soundEffect).envelopeDecay"
                           :items="envelopeStageFrameOptionItems"
                           hide-details
@@ -585,7 +568,7 @@
                         />
                         <v-select
                           label="Decay End"
-                          title="The volume level (percent of full volume) Decay ramps down to, and Sustain ramps from."
+                          title="Volume (%) at the end of Decay."
                           v-model="chipFx(soundEffect).envelopeDecayEnd"
                           :items="envelopeVolumePercentOptionItems"
                           hide-details
@@ -594,7 +577,7 @@
                         />
                         <v-select
                           label="Sustain"
-                          title="How many frames Sustain takes to glide from the Decay End level to the Release Start level, before Release begins - 0 skips straight from Decay into Release."
+                          title="Frames of Sustain."
                           v-model="chipFx(soundEffect).envelopeSustainLength"
                           :items="envelopeSustainFrameOptionItems"
                           hide-details
@@ -603,7 +586,7 @@
                         />
                         <v-select
                           label="Release Start"
-                          title="The volume level (percent of full volume) Sustain ramps to, and Release ramps down from - can be set higher than Decay End, so Sustain glides UP into Release instead of only ever down."
+                          title="Volume (%) at the start of Release."
                           v-model="chipFx(soundEffect).envelopeReleaseStart"
                           :items="envelopeVolumePercentOptionItems"
                           hide-details
@@ -612,7 +595,7 @@
                         />
                         <v-select
                           label="Release"
-                          title="Frames to ramp down from the Release Start level to silence, starting right after Sustain ends."
+                          title="Frames of Release."
                           v-model="chipFx(soundEffect).envelopeRelease"
                           :items="envelopeAttackReleaseFrameOptionItems"
                           hide-details
@@ -624,42 +607,42 @@
                             icon
                             small
                             title="Reset envelope to default"
-                            class="soundfx-stop-btn soundfx-icon-btn-size"
+                            class="soundfx-stop-btn flat-icon-btn"
                             @click="() => handleResetEnvelope(chipFx(soundEffect))"
                           >
-                            <v-icon small>mdi-restore</v-icon>
+                            <v-icon>mdi-restore</v-icon>
                           </v-btn>
                           <v-divider class="soundfx-toolbar-divider" vertical />
                           <v-btn
                             icon
                             small
                             :title="UNDO_TITLE"
-                            class="soundfx-stop-btn soundfx-icon-btn-size"
+                            class="soundfx-stop-btn flat-icon-btn"
                             :disabled="!canUndoEnvelope(soundEffect) && !reorderCanUndo"
                             @click="() => handleUndoEnvelope(soundEffect)"
                           >
-                            <v-icon small>mdi-undo</v-icon>
+                            <v-icon>mdi-undo</v-icon>
                           </v-btn>
                           <v-btn
                             icon
                             small
                             :title="REDO_TITLE"
-                            class="soundfx-stop-btn soundfx-icon-btn-size"
+                            class="soundfx-stop-btn flat-icon-btn"
                             :disabled="!canRedoEnvelope(soundEffect) && !reorderCanRedo"
                             @click="() => handleRedoEnvelope(soundEffect)"
                           >
-                            <v-icon small>mdi-redo</v-icon>
+                            <v-icon>mdi-redo</v-icon>
                           </v-btn>
                           <v-divider class="soundfx-toolbar-divider" vertical />
                           <!-- The envelope in steps: each level held for a few frames, the levels multiples of a step; the graph shows it. -->
                           <v-btn
                             icon
                             small
-                            title="Staircase: plays the envelope in steps instead of gliding: the volume holds one level for a few frames, then jumps to the next. The graph shows the steps."
-                            :class="['soundfx-stop-btn', 'soundfx-icon-btn-size', {'soundfx-loop-btn-active': chipFx(soundEffect).staircase}]"
+                            title="Staircase: the envelope in steps instead of a glide."
+                            :class="['soundfx-stop-btn', 'flat-icon-btn', {'flat-icon-btn-active': chipFx(soundEffect).staircase}]"
                             @click="() => { chipFx(soundEffect).staircase = !chipFx(soundEffect).staircase; handleChildChange(); }"
                           >
-                            <v-icon small>mdi-stairs</v-icon>
+                            <v-icon>mdi-stairs</v-icon>
                           </v-btn>
                         </div>
                         <div v-if="chipFx(soundEffect).staircase" class="soundfx-sweep-fields">
@@ -709,7 +692,7 @@
                       v-if="cardDpc(soundEffect) && (chipFx(soundEffect).sweep || chipFx(soundEffect).pitchEnvelope || chipFx(soundEffect).arpeggio)"
                       :input-value="dpcFollows(soundEffect)"
                       label="Same pitch as TIA"
-                      title="On: the chip plays the same pitches as the TIA plays for this sound's sweep, frequency envelope and arpeggio (the settings of the Standard side, in steps of the frequency number), so the two sound alike. Off: the sweep moves in semitones to an End note."
+                      title="Plays the TIA's pitches so both sound alike. Off: moves in semitones."
                       hide-details
                       dense
                       class="soundfx-dpc-follow-switch"
@@ -722,7 +705,7 @@
                       <v-checkbox
                         v-model="chipFx(soundEffect).sweep"
                         label="Frequency sweep"
-                        title="The pitch moves from the Frequency (or Note) above to the end frequency while the sound plays, one step every few frames."
+                        title="Moves the pitch to an end frequency."
                         hide-details
                         class="soundfx-arpeggio-switch"
                         @change="() => handleSweepSwitch(soundEffect)"
@@ -745,7 +728,7 @@
                           <v-select
                             v-else-if="audcHasTunableNotes(soundEffect.audc, cardTia(soundEffect)) && !soundEffect.isPercussion"
                             label="End frequency"
-                            title="The frequency (0 to 31) the sweep moves to. A higher number is a lower pitch."
+                            title="The end frequency (0 to 31)."
                             v-model.number="soundEffect.sweepEnd"
                             :items="endFrequencyItems(soundEffect.audc)"
                             hide-details
@@ -755,7 +738,7 @@
                           <v-text-field
                             v-else
                             label="End frequency"
-                            title="The frequency (0 to 31) the sweep moves to. A higher number is a lower pitch."
+                            title="The end frequency (0 to 31)."
                             v-model.number="soundEffect.sweepEnd"
                             type="number"
                             min="0"
@@ -766,7 +749,7 @@
                           />
                           <v-text-field
                             label="Step"
-                            :title="cardDpc(soundEffect) && !dpcFollows(soundEffect) ? 'How many semitones the pitch moves each time it steps.' : 'How far the frequency moves each time it steps.'"
+                            :title="cardDpc(soundEffect) && !dpcFollows(soundEffect) ? 'Semitones a step.' : 'Frequency change a step.'"
                             v-model.number="chipFx(soundEffect).sweepStep"
                             type="number"
                             min="1"
@@ -790,7 +773,7 @@
                             v-if="!cardDpc(soundEffect) || dpcFollows(soundEffect)"
                             v-model="chipFx(soundEffect).sweepWrap"
                             label="Wrap"
-                            title="Off: the sweep goes straight to the end frequency (30 to 20 plays 30, 29 ... 20). On: it goes the other way round, from 31 over to 0 (30 to 20 plays 30, 31, 0, 1 ... 20)."
+                            title="Goes the other way round, wrapping from 31 to 0."
                             hide-details
                             dense
                             class="soundfx-sweep-switch"
@@ -799,7 +782,7 @@
                           <v-checkbox
                             v-model="chipFx(soundEffect).sweepRepeat"
                             label="Repeat"
-                            title="When the sweep reaches the end frequency it starts over from the Frequency above. Off: it stays on the end frequency."
+                            title="Starts the sweep over at the end."
                             hide-details
                             dense
                             class="soundfx-sweep-switch"
@@ -815,7 +798,7 @@
                       <v-checkbox
                         v-model="chipFx(soundEffect).pitchEnvelope"
                         label="Frequency envelope"
-                        title="Shapes the pitch over time (Attack/Decay/Sustain/Release), like the volume Envelope shapes the volume: the frequency moves away from the Frequency above by up to the amount set here. Plays when the sound is played from blocks."
+                        title="Shapes the pitch over time (ADSR)."
                         hide-details
                         class="soundfx-envelope-switch"
                         @change="handleChildChange"
@@ -823,7 +806,7 @@
                       <template v-if="chipFx(soundEffect).pitchEnvelope">
                         <v-text-field
                           label="Amount"
-                          :title="cardDpc(soundEffect) && !dpcFollows(soundEffect) ? 'How many semitones the pitch moves at the peak of the envelope, -31 to 31. A positive number is a higher pitch.' : 'How far the frequency moves at the peak of the envelope, -31 to 31. A positive number is a lower pitch.'"
+                          :title="cardDpc(soundEffect) && !dpcFollows(soundEffect) ? 'Semitones at the peak, -31 to 31.' : 'Frequency change at the peak, -31 to 31.'"
                           v-model.number="chipFx(soundEffect).pitchEnvelopeAmount"
                           type="number"
                           min="-31"
@@ -834,7 +817,7 @@
                         />
                         <v-select
                           label="Attack"
-                          title="Frames to move from the Frequency to the Attack End level of the amount."
+                          title="Frames of Attack."
                           v-model="chipFx(soundEffect).pitchEnvelopeAttack"
                           :items="envelopeAttackReleaseFrameOptionItems"
                           hide-details
@@ -843,7 +826,7 @@
                         />
                         <v-select
                           label="Attack End"
-                          title="The part of the amount (percent) Attack ends at, and Decay starts from."
+                          title="Amount (%) at the end of Attack."
                           v-model="chipFx(soundEffect).pitchEnvelopeAttackEnd"
                           :items="envelopeVolumePercentOptionItems"
                           hide-details
@@ -852,7 +835,7 @@
                         />
                         <v-select
                           label="Decay"
-                          title="Frames to move from the Attack End level to the Decay End level."
+                          title="Frames of Decay."
                           v-model="chipFx(soundEffect).pitchEnvelopeDecay"
                           :items="envelopeStageFrameOptionItems"
                           hide-details
@@ -861,7 +844,7 @@
                         />
                         <v-select
                           label="Decay End"
-                          title="The part of the amount (percent) Decay ends at, and Sustain starts from."
+                          title="Amount (%) at the end of Decay."
                           v-model="chipFx(soundEffect).pitchEnvelopeDecayEnd"
                           :items="envelopeVolumePercentOptionItems"
                           hide-details
@@ -870,7 +853,7 @@
                         />
                         <v-select
                           label="Sustain"
-                          title="How many frames Sustain takes to glide from the Decay End level to the Release Start level."
+                          title="Frames of Sustain."
                           v-model="chipFx(soundEffect).pitchEnvelopeSustainLength"
                           :items="envelopeSustainFrameOptionItems"
                           hide-details
@@ -879,7 +862,7 @@
                         />
                         <v-select
                           label="Release Start"
-                          title="The part of the amount (percent) Sustain ends at, and Release starts from."
+                          title="Amount (%) at the start of Release."
                           v-model="chipFx(soundEffect).pitchEnvelopeReleaseStart"
                           :items="envelopeVolumePercentOptionItems"
                           hide-details
@@ -888,7 +871,7 @@
                         />
                         <v-select
                           label="Release"
-                          title="Frames to move from the Release Start level back to the Frequency."
+                          title="Frames of Release."
                           v-model="chipFx(soundEffect).pitchEnvelopeRelease"
                           :items="envelopeAttackReleaseFrameOptionItems"
                           hide-details
@@ -900,31 +883,31 @@
                             icon
                             small
                             title="Reset the frequency envelope to default"
-                            class="soundfx-stop-btn soundfx-icon-btn-size"
+                            class="soundfx-stop-btn flat-icon-btn"
                             @click="() => handleResetPitchEnvelope(chipFx(soundEffect))"
                           >
-                            <v-icon small>mdi-restore</v-icon>
+                            <v-icon>mdi-restore</v-icon>
                           </v-btn>
                           <v-divider class="soundfx-toolbar-divider" vertical />
                           <v-btn
                             icon
                             small
                             :title="UNDO_TITLE"
-                            class="soundfx-stop-btn soundfx-icon-btn-size"
+                            class="soundfx-stop-btn flat-icon-btn"
                             :disabled="!canUndoEnvelope(soundEffect) && !reorderCanUndo"
                             @click="() => handleUndoEnvelope(soundEffect)"
                           >
-                            <v-icon small>mdi-undo</v-icon>
+                            <v-icon>mdi-undo</v-icon>
                           </v-btn>
                           <v-btn
                             icon
                             small
                             :title="REDO_TITLE"
-                            class="soundfx-stop-btn soundfx-icon-btn-size"
+                            class="soundfx-stop-btn flat-icon-btn"
                             :disabled="!canRedoEnvelope(soundEffect) && !reorderCanRedo"
                             @click="() => handleRedoEnvelope(soundEffect)"
                           >
-                            <v-icon small>mdi-redo</v-icon>
+                            <v-icon>mdi-redo</v-icon>
                           </v-btn>
                         </div>
                         <!-- The same graph as the volume envelope's: its height is the part of the Amount the pitch has moved. -->
@@ -947,7 +930,7 @@
                     </div>
                   </div>
                 </v-card-text>
-              </v-card>
+              </entry-card>
             </v-list-item-content>
           </v-list-item>
         </v-list>
@@ -969,7 +952,9 @@
   </div>
 </template>
 <script>
+import EntryCard from '../components/EntryCard.vue';
 import Vue from 'vue';
+import {usePinnedFolders, useScrolledFlag} from '../hooks/pinned-toolbar';
 import {computed, defineComponent, getCurrentInstance, onBeforeUnmount, onMounted, ref} from '@vue/composition-api';
 import {watchDeep} from '../hooks/watch-deep';
 import {saveAs} from 'file-saver';
@@ -1033,7 +1018,7 @@ import {appVersionField} from '../utils/app-version';
 import {REDO_TITLE, UNDO_TITLE, undoRedoKind} from '../utils/undo-hotkey';
 
 export default defineComponent({
-  components: {DimControls, WaveformEditor, ColorSwatchPicker, CardFolderBar, ConfirmDeleteMenu, EnvelopeGraph, GraphicBytes, PixelGridToggle,
+  components: {EntryCard, DimControls, WaveformEditor, ColorSwatchPicker, CardFolderBar, ConfirmDeleteMenu, EnvelopeGraph, GraphicBytes, PixelGridToggle,
     SoundBankImportDialog, SampleImportDialog},
   setup() {
     const soundEffectsStorage = useSoundEffectsStorage();
@@ -1318,7 +1303,7 @@ export default defineComponent({
     };
     // The controls of the voice of an AtariVox card: the field of the card, its label and the range the chip takes.
     const avoxVoiceFields = [
-      {field: 'avoxBend', label: 'Pitch', control: 'bend', hint: 'The pitch of the effect, about a semitone a step (0 to 15, 5 at start): lower is deeper, higher is brighter. It is the Bend control of the chip, the one that moves the pitch of an effect.'},
+      {field: 'avoxBend', label: 'Pitch', control: 'bend', hint: 'The pitch, 0 to 15.'},
     ].map((entry) => ({...entry, max: SPEAKJET_VOICE[entry.control].max, start: SPEAKJET_VOICE[entry.control].default}));
     const matchesSoundFilter = (soundEffect) => {
       if (soundFilter.value === 'avox') return !!soundEffect.isAtariVox;
@@ -1355,42 +1340,8 @@ export default defineComponent({
 
     const instance = getCurrentInstance();
 
-    // How tall the pinned folders are: the toolbar of the sounds sticks under them, not behind them.
-    const folderToolbar = ref(null);
-    const folderToolbarHeight = ref(0);
-    // Whether the folders are pinned at the top of the tab (scrolled): they get room above them then.
-    const folderToolbarPinned = ref(false);
-    let pinnedContainer = null;
-    const updatePinned = () => {
-      const element = folderToolbar.value;
-      if (!element || !pinnedContainer) return;
-      folderToolbarPinned.value = element.getBoundingClientRect().top <= pinnedContainer.getBoundingClientRect().top + 1;
-      // (Pinned, it has more room above, so it is taller: the toolbar under it sticks after that.)
-      folderToolbarHeight.value = pinnedHeight(element);
-    };
-    // (One pixel less than it is, rounded down: the toolbar under it overlaps its edge instead of leaving a gap that shows what is behind.)
-    const pinnedHeight = (element) => Math.max(0, Math.floor(element.getBoundingClientRect().height) - 1);
-    let folderToolbarObserver = null;
-    onMounted(() => {
-      const element = folderToolbar.value;
-      if (!element) return;
-      folderToolbarHeight.value = pinnedHeight(element);
-      pinnedContainer = element.closest('.editor-container');
-      if (pinnedContainer) {
-        pinnedContainer.addEventListener('scroll', updatePinned);
-        updatePinned();
-      }
-      if (typeof ResizeObserver !== 'undefined') {
-        folderToolbarObserver = new ResizeObserver(() => {
-          folderToolbarHeight.value = pinnedHeight(element);
-        });
-        folderToolbarObserver.observe(element, {box: 'border-box'});
-      }
-    });
-    onBeforeUnmount(() => {
-      if (folderToolbarObserver) folderToolbarObserver.disconnect();
-      if (pinnedContainer) pinnedContainer.removeEventListener('scroll', updatePinned);
-    });
+    // The pinned folders: the toolbar under them sticks after them (hooks/pinned-toolbar.js).
+    const {folderToolbar, folderToolbarHeight, folderToolbarPinned} = usePinnedFolders();
 
     // Folders for the cards (see hooks/card-folders.js and components/CardFolderBar.vue): the sounds keep their numbers and their place in the
     // one list, a folder is only for looking after them. The folders are `folders` of the storage, the folder a sound is in its `folder`.
@@ -1417,16 +1368,8 @@ export default defineComponent({
     });
     const cardHandleListeners = wrapHandleListeners(dragHandleListeners);
 
-    // Same "growing padding + a bottom border once actually scrolled"
-    // treatment as GraphicEditorToolbar.vue's .graphic-editor-toolbar/
-    // isScrolled and DataEditor.vue's .data-toolbar/isDataToolbarScrolled
-    // (same reasoning as that file's comment on why this searches for
-    // .editor-container rather than reading $el directly).
-    const isSoundFxToolbarScrolled = ref(false);
-    let soundFxToolbarScrollContainer = null;
-    const handleSoundFxToolbarScroll = (event) => {
-      isSoundFxToolbarScrolled.value = event.target.scrollTop > 0;
-    };
+    // The toolbar grows and gains a line once the tab is scrolled (hooks/pinned-toolbar.js).
+    const isSoundFxToolbarScrolled = useScrolledFlag();
     // Space previews the selected sound effect (retriggering it from the
     // start if it's already playing - a one-shot preview has no real
     // "pause" state worth toggling, unlike Music tab's sustained song/
@@ -1475,16 +1418,9 @@ export default defineComponent({
 
     onMounted(() => {
       state.value.soundEffects.forEach(normalizeTiaShape);
-      soundFxToolbarScrollContainer = instance.proxy.$el.querySelector('.editor-container');
-      if (soundFxToolbarScrollContainer) {
-        soundFxToolbarScrollContainer.addEventListener('scroll', handleSoundFxToolbarScroll);
-      }
       window.addEventListener('keydown', handleSoundFxPlaybackHotkey);
     });
     onBeforeUnmount(() => {
-      if (soundFxToolbarScrollContainer) {
-        soundFxToolbarScrollContainer.removeEventListener('scroll', handleSoundFxToolbarScroll);
-      }
       window.removeEventListener('keydown', handleSoundFxPlaybackHotkey);
     });
 
@@ -1967,16 +1903,6 @@ export default defineComponent({
   width: 100%;
 }
 
-/* v-list-item's  default left/right padding (16px each side) stacks on
-   top of v-card-text's, pushing the sound effect card in from both edges
-   instead of it actually filling the full available width - confirmed as
-   the source of a visible gap past the card's right edge, same fix as
-   PlayerEditor.vue's identical .entry-list-item rule. */
-.entry-list-item {
-  padding-left: 0;
-  padding-right: 0;
-}
-
 /* Multi-column grid - narrower windows naturally fall back to one column
    per row once there's no room for a 360px-minimum card beside another. */
 .soundfx-list {
@@ -2006,24 +1932,6 @@ export default defineComponent({
   align-items: start;
 }
 
-/* overflow: visible added alongside the existing padding reset - Vuetify's
-   default "overflow: hidden" here (normally there to ellipsis-truncate
-   long list-item text, not relevant to a card filling this whole slot) was
-   clipping the selected card's 2px outline (see .soundfx-card-selected
-   - an outline draws outside the border edge, in the few pixels of this
-   parent's box the card doesn't otherwise use), a real reported bug.
-   min-width: 0 is needed ALONGSIDE that change (see MusicEditor.vue's
-   identical fix for the full explanation) - a flex item's min-width
-   defaults to "auto" (its content's intrinsic width) UNLESS overflow is
-   something other than visible, in which case the default is 0 instead;
-   switching to overflow: visible silently undid that, letting a card
-   refuse to shrink below its widest content instead of the tab's width. */
-.entry-list-item >>> .v-list-item__content {
-  padding: 0;
-  overflow: visible;
-  min-width: 0;
-}
-
 /* The "Show" select and Columns switch sit in the toolbar row, after the Play
    button - one 26px row tall like the icon buttons. */
 .soundfx-filter {
@@ -2050,7 +1958,6 @@ export default defineComponent({
   align-self: center;
 }
 
-
 /* Same sticky/full-bleed toolbar treatment as DataEditor.vue's
    .data-toolbar (see that file's comments for the full reasoning behind
    each piece - position: sticky, the bleed margin/padding trick, the
@@ -2063,62 +1970,14 @@ export default defineComponent({
 /* The folders stay at the top of the tab when it scrolls, across its full width like the toolbars of the other tabs (the tab's 16px of padding is
    cancelled and put back); the toolbar of the sounds sticks just under them. */
 .sound-folder-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background-color: #fff;
   /* Close under the intro text while it is not pinned (the toolbar under it no longer has this margin). */
   margin-top: -10px;
-  margin-left: -16px;
-  margin-right: -16px;
-  /* 2px above the folders (in padding: a margin of the bar would run into the negative margin above), so they are as far under the label of the tab as
-     the toolbar of the Playfield tab is. */
-  padding: 2px 16px 0;
-  --toolbar-bleed: 16px;
-}
-
-.sound-folder-toolbar >>> .card-folder-bar {
-  margin-top: 0;
-}
-
-/* Room above the folders when they are pinned: as far from the top of the tab as the Text tab's are. Not before, so they are as far under the label
-   of the tab as the toolbar of the Playfield tab is. */
-.sound-folder-toolbar.folder-toolbar-pinned {
-  padding-top: 10px;
-}
-
-/* As far from the line of the folders to the icons under it as from the icons to the line under them: the room is in the padding of the toolbar
-   under the folders, not a margin between the two (a margin let what scrolls behind show between them while they are pinned). */
-.sound-folder-toolbar + .soundfx-toolbar {
-  padding-top: 8px;
-}
-/* Pinned: the toolbar overlaps the folders by a pixel, so it has that pixel more above the icons: as far above them as below. */
-.sound-folder-toolbar + .soundfx-toolbar.soundfx-toolbar-scrolled {
-  padding-top: 11px;
-}
-
-.desaturate-app-colors .sound-folder-toolbar {
-  background-color: #e1e1e1;
 }
 
 .soundfx-toolbar {
-  position: sticky;
-  top: var(--sticky-toolbar-offset, 0px);
-  z-index: 2;
-  background-color: #fff;
-  padding-top: 4px;
-  padding-bottom: 4px;
-  /* Close under the intro text while it is not pinned. The intro paragraph's
-     16px bottom margin collapses with this one, so a positive value
-     here changes nothing - this negative one pulls the toolbar up to a 6px
-     gap (16px matched the graphic editor toolbar, but with the DIM controls
-     inside the toolbar it read as too large). */
+  /* Across the full width of the tab (the margins cancel its 16px padding; --toolbar-bleed tells the line inside it). */
   margin-left: -16px;
   margin-right: -16px;
-  padding-left: 16px;
-  padding-right: 16px;
-  transition: padding 0.15s ease;
-  /* For the lines inside it (see the Sprites tab's toolbar). */
   --toolbar-bleed: 16px;
 }
 
@@ -2138,20 +1997,8 @@ export default defineComponent({
   gap: 4px;
 }
 
-/* Zeroes .soundfx-icon-btn-size's margin: 0 1px (needed elsewhere on this
-   tab, where there's no shared flex gap doing the spacing) - same
-   reasoning as DataEditor.vue's .data-toolbar-row >>> .data-icon-btn-size. */
-.soundfx-toolbar-row >>> .soundfx-icon-btn-size {
-  margin: 0;
-}
-
 .soundfx-toolbar-divider {
   margin: 0;
-}
-
-/* The loop button's icon takes the theme color while looping is on, like the Music tab's. */
-.soundfx-loop-btn-active >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
 }
 
 /* The divider between the Columns switch and the Show select: the same 8px
@@ -2169,63 +2016,11 @@ export default defineComponent({
   display: none;
 }
 
-.soundfx-toolbar-scrolled {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-/* "Soft Colors" (see App.vue's desaturate-app-colors class/comment) -
-   matches the darker .editor-container this bar is pinned inside of once
-   that's on, instead of staying the plain white every other surface swaps
-   away from. */
-.desaturate-app-colors .soundfx-toolbar {
-  background-color: #e1e1e1;
-}
-
-
 /* Tightens the gap between the "Sound" title above and the DIM controls
    right below it - v-card-text's default 16px top padding read as too
    much space there. */
 .soundfx-dim-section {
   padding-top: 0;
-}
-
-
-/* Flat, transparent background (no default hover circle), fade-in-on-
-   hover/blue-on-press icon colour transitions - matching Project.vue's
-   .project-flat-icon-btn - now shared by every button in the tab's
-   top-level toolbar row (not just the two bank-level ones this class name
-   still refers to), since all of them sit in the same bar. margin-left
-   forced to 0 is redundant now that .soundfx-toolbar-row's gap/margin
-   fix handles spacing between every button here, but left in place rather
-   than risk a regression for the two sites that already relied on it. */
-.soundfx-bank-btn {
-  margin-left: 0 !important;
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-.soundfx-bank-btn::before {
-  display: none;
-}
-
-.soundfx-bank-btn >>> .v-icon {
-  color: rgba(0, 0, 0, 0.38) !important;
-  transition: color 0.15s ease;
-}
-
-/* Disabled: dimmed like the icons of the other tabs' toolbars (see GraphicEditorToolbar.vue). */
-.soundfx-bank-btn.v-btn--disabled >>> .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
-}
-
-.soundfx-bank-btn:hover >>> .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.soundfx-bank-btn:active >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
 }
 
 /* Single full-width column instead of the grid .soundfx-list defaults to
@@ -2260,19 +2055,6 @@ export default defineComponent({
    now, shared with MusicEditor.vue's identical .song-card treatment rather
    than duplicated per-tab - see its comment there. */
 
-/* Same reasoning/placement as TextEditor.vue's identical .text-drag-handle
-   rule (see hooks/drag-reorder.js's comment) - only this top strip is
-   actually draggable, so click-and-drag still selects text everywhere else
-   in the card. */
-.soundfx-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
-}
-
 /* Same two classes/reasoning as hooks/drag-reorder.js's  comment and
    TextEditor.vue's identical rules (its first use of this hook). */
 .drag-reorder-dragging {
@@ -2283,27 +2065,9 @@ export default defineComponent({
   border-top: 3px solid var(--v-primary-base, #1976d2) !important;
 }
 
-/* Same placement/style as the Text tab's "ID: N" badge (TextEditor.vue's
-   .text-id-badge) - sound effects are referenced by this same numeric id
-   (see findSoundEffectById in blocks/soundfx.js). Shifted right to clear
-   .soundfx-collapse-btn, which sits in the same row to its left. */
+/* The card's ID (App.vue .card-id-badge; the blocks name a sound by it), 2px lower on this tab. */
 .soundfx-id-badge {
-  position: absolute;
   top: 10px;
-  left: 32px;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.6;
-}
-
-/* Same top-edge fix as .soundfx-delete-btn, positioned at the opposite
-   corner - a smaller top offset than .soundfx-delete-btn's, since this one
-   has to line up against .soundfx-id-badge's text baseline right next to
-   it, not just sit inside the card. */
-.soundfx-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
 }
 
 /* Same 4px gap as the Music tab's .track-instrument-row, but flex-start
@@ -2347,7 +2111,7 @@ export default defineComponent({
    than being tinted when on). 30px roughly centers it against .soundfx-name-field's
    floating label/text (20px offset) - not a measured value, nudge if it
    doesn't quite line up. !important because this element also carries
-   .soundfx-icon-btn-size (defined later in this same file), whose
+   .flat-icon-btn (defined later in this same file), whose
    "margin: 0 1px" shorthand resets margin-top to 0 and would otherwise win
    on source order alone despite matching specificity - confirmed as the
    actual cause of this button rendering hard against the row's top
@@ -2355,23 +2119,7 @@ export default defineComponent({
 .soundfx-instrument-btn {
   flex: 0 0 auto;
   margin-top: 38px !important;
-  background-color: transparent !important;
-  box-shadow: none !important;
 }
-
-.soundfx-instrument-btn::before {
-  display: none;
-}
-
-.soundfx-instrument-btn >>> .v-icon {
-  color: rgba(0, 0, 0, 0.38) !important;
-  transition: color 0.15s ease;
-}
-
-.soundfx-instrument-btn:hover >>> .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
 
 /* Vuetify's v-menu renders its activator slot content as a SIBLING of its
    (empty, zero-size) root element, not nested inside it - a class on
@@ -2393,30 +2141,7 @@ export default defineComponent({
 .soundfx-stop-btn,
 .soundfx-play-btn {
   flex: 0 0 auto;
-  background-color: transparent !important;
-  box-shadow: none !important;
 }
-
-/* Vuetify paints its  grey hover/focus overlay here - removed in favor of
-   the icon colour transition below. */
-.soundfx-stop-btn::before,
-.soundfx-play-btn::before {
-  display: none;
-}
-
-.soundfx-stop-btn >>> .v-icon,
-.soundfx-play-btn >>> .v-icon {
-  color: rgba(0, 0, 0, 0.38) !important;
-  transition: color 0.15s ease;
-}
-
-.soundfx-stop-btn:hover >>> .v-icon,
-.soundfx-play-btn:hover >>> .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-/* .soundfx-icon-btn-size's size/icon-font-size rules - see App.vue's
-   shared, unscoped copy. */
 
 /* Split from the rest of the card's content (soundfx-fields-section) so the
    name field can stay visible while collapsed - v-card-text's default
@@ -2450,19 +2175,8 @@ export default defineComponent({
   padding-bottom: 19px;
 }
 
-/* Same top-right corner/offset as DataEditor.vue's .data-toolbar-top-
-   right - a real reported request ("move the delete button to the top
-   right of each card, like it is on data table cards. use the same
-   positioning"), replacing this card's previous spot at the bottom (a
-   plain in-flow row below every field, so it stayed reachable with the
-   card collapsed - that reasoning no longer applies now that this sits
-   outside the collapsible section entirely, same as .soundfx-collapse-btn
-   already does for the top-left corner). */
+/* The card's corner buttons (App.vue .card-corner-toolbar), as on the Data tab. */
 .soundfx-toolbar-top-right {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
   align-items: center;
   z-index: 1;
 }
@@ -2521,7 +2235,6 @@ export default defineComponent({
   padding: 0 10px !important;
   background-color: rgba(128, 128, 128, 0.18) !important;
 }
-
 
 .soundfx-waveform {
   /* The shape drawn on the card takes the card's whole width, on a line by itself. */
@@ -2730,10 +2443,6 @@ export default defineComponent({
    switch's label text sits right up against its edge. */
 .soundfx-arpeggio-switch, .soundfx-envelope-switch {
   margin-right: 0 !important;
-}
-
-.soundfx-arpeggio-btn.soundfx-arpeggio-btn-active >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
 }
 
 /* Grows (unlike .soundfx-number's fixed 90px, used for Volume/Duration

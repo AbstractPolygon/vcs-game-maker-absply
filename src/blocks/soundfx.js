@@ -427,7 +427,7 @@ Blockly.Blocks['soundfx_play'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SOUND_COLOR);
-    this.setTooltip('Plays a SoundFX tab preset. Ticked: it repeats each time it ends, until another sound takes its channel or a Stop sound block.');
+    this.setTooltip('Plays a sound from the Sound tab. Ticked: it repeats.');
   },
 };
 
@@ -455,6 +455,6 @@ Blockly.Blocks['soundfx_max_volume'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SOUND_COLOR);
-    this.setTooltip('Sets the loudest volume (0 to 15) any sound or music note can play at, on every channel. 15 is no limit.');
+    this.setTooltip('Sets the loudest volume any sound can play at (15 is no limit).');
   },
 };

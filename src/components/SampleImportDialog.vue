@@ -4,9 +4,7 @@
       <v-card-title>Import audio samples</v-card-title>
       <v-card-text class="sample-import-body">
         <p class="sample-import-note">
-          Each recording is fitted to the sound chips, keeping its length: the DPC+ chip with a waveform (up to 32 bars), pitch, volume and
-          envelope, the TIA with the closest of its tone and noise types, a divider, volume and envelope. Both only approximate the
-          recording: short, tonal and percussive sounds come out closest. {{ whereText }}
+          Each recording is fitted to the sound chips as closely as they allow. {{ whereText }}
         </p>
         <div class="sample-import-quality">
           <v-select
@@ -16,7 +14,7 @@
             dense
             hide-details
             class="sample-import-quality-select"
-            title="Longer fits are closer to the recording. Change it, then use the refit button on a sound."
+            title="Longer fits are closer to the recording."
           />
         </div>
         <div v-if="items.length > 1" class="sample-import-row sample-import-all">
@@ -58,7 +56,7 @@
             dense
             hide-details
             class="sample-import-replace"
-            title="A sound whose name is the name of a card of this project replaces that card (it keeps its place, folder and color) instead of becoming a new card"
+            title="Replace cards with the same name"
           />
         </div>
         <div v-for="item in items" :key="item.key" class="sample-import-row">
@@ -70,7 +68,7 @@
             dense
             hide-details
             class="sample-import-kind"
-            title="Where the sound is offered: a Play sound effect block, the Music tab's instruments, or the Music tab's Hit row"
+            title="Where the sound is offered"
           />
           <v-select
             v-if="dpcAvailable"
@@ -81,7 +79,7 @@
             hide-details
             class="sample-import-chip"
             :disabled="item.status === 'reading'"
-            title="The chip that plays the sound: the DPC+ sound chip (a 32 bar waveform) or the TIA (one of its tone and noise types, with a divider)"
+            title="The chip that plays the sound"
             @change="() => refit(item)"
           />
           <v-select
@@ -92,7 +90,7 @@
             hide-details
             class="sample-import-mode"
             :disabled="item.status === 'reading'"
-            title="A tone has a pitch that can move (a tom, a blip); a noise has none (a snare, a hat). Automatic decides from the recording."
+            title="Tone or noise. Automatic decides from the recording."
             @change="() => refit(item)"
           />
           <v-select
@@ -118,7 +116,7 @@
             <span v-else-if="item.status === 'error'" class="sample-import-error">{{ item.message }}</span>
             <template v-else-if="item.status === 'done'">
               <svg v-if="item.result && item.result.curve" class="sample-import-curve" viewBox="0 0 84 28" aria-hidden="true">
-                <title>How loud each frame is: the recording (grey), the DPC+ sound (blue) and the TIA sound (orange)</title>
+                <title>Loudness: recording (grey), DPC+ (blue), TIA (orange)</title>
                 <polyline class="sample-import-curve-wanted" :points="curvePoints(item.result.curve.wanted)" />
                 <polyline v-if="item.result.curve.played && item.chip !== 'tia'" class="sample-import-curve-played" :points="curvePoints(item.result.curve.played)" />
                 <polyline v-if="item.chip === 'tia' && item.result.curve.played" class="sample-import-curve-tia" :points="curvePoints(item.result.curve.played)" />

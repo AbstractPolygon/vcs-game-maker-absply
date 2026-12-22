@@ -4,16 +4,13 @@
       <v-card-title>Scene (alpha 0.4)</v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message scene-intro-paragraph">
-          Set up a stage, a level or a menu here: choose a playfield, then drag the sprites that the project has onto it
-          and give each its color, width and animation. Each scene is kept in a card on the Data tab, in a layout
-          that works for any kind of game. The "Set scene" block picks a scene from a list and puts it on the screen;
-          "Set scene by ID" does the same by the number of the scene's Data card.
+          Set up a level or menu: pick a playfield and drag sprites onto it. Show it with a "Set scene" block.
         </p>
 
         <!-- Acts on whichever card is selected, the same shared toolbar as the Data tab's. -->
         <!-- The folders are pinned above the toolbar (which sticks just under them), as on the Sprite and Playfield tabs. The scenes are cards of the
              Data tab, so the folders are the Data tab's. -->
-        <div ref="folderToolbar" class="scene-folder-toolbar tight-under-intro" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
+        <div ref="folderToolbar" class="scene-folder-toolbar tab-folder-toolbar tight-under-intro" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
           <card-folder-bar
             :folders="foldersOf()"
             :current="openFolderId()"
@@ -28,7 +25,7 @@
           />
         </div>
 
-        <div class="scene-toolbar" :class="{'scene-toolbar-scrolled': isToolbarScrolled}" @click.stop>
+        <div class="scene-toolbar tab-toolbar" :class="{'scene-toolbar-scrolled tab-toolbar-scrolled': isToolbarScrolled}" @click.stop>
           <div class="scene-toolbar-row">
             <editor-zoom v-model="zoom" />
             <pixel-grid-toggle v-model="showGrid" />
@@ -49,7 +46,7 @@
               title-off="Show the scenes in several columns"
             />
             <v-divider class="scene-outer-divider" vertical />
-            <div class="scene-tools">
+            <div class="scene-tools flat-icon-row">
               <v-btn icon small :title="UNDO_TITLE" :disabled="!(selectedScene && canUndoScene(selectedScene)) && !reorderCanUndo" @click="() => handleUndo(selectedScene)">
                 <v-icon>mdi-undo</v-icon>
               </v-btn>
@@ -68,50 +65,36 @@
         >
           <v-list-item class="entry-list-item" v-for="scene in visibleScenes()" v-bind:key="scene.table.id">
             <v-list-item-content>
-              <v-card
-                outlined
-                :ripple="false"
+              <entry-card
                 class="scene-card"
                 :class="[dragCardClass(tableIndex(scene)), {'scene-card-selected': selectedCardIds.includes(scene.table.id), 'scene-card-collapsed': isCollapsed(scene.table)}]"
                 v-on="dragTargetListeners(tableIndex(scene))"
-                @click.stop="(event) => selectCard(scene.table.id, event)"
+                noun="scene"
+                part="scene"
+                :collapsed="isCollapsed(scene.table)"
+                :handle-attrs="dragAttrs(tableIndex(scene))"
+                :handle-listeners="cardHandleListeners(tableIndex(scene))"
+                fold-stop
+                @select="(event) => selectCard(scene.table.id, event)"
+                @toggle="() => handleToggle(scene.table)"
               >
-                <div
-                  class="scene-drag-handle"
-                  title="Drag to reorder"
-                  v-bind="dragAttrs(tableIndex(scene))"
-                  v-on="cardHandleListeners(tableIndex(scene))"
-                />
-                <v-btn
-                  :title="isCollapsed(scene.table) ? 'Expand this scene' : 'Collapse this scene'"
-                  icon
-                  small
-                  absolute
-                  top
-                  left
-                  class="scene-collapse-btn"
-                  @click.stop="() => handleToggle(scene.table)"
-                >
-                  <v-icon>{{ isCollapsed(scene.table) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                </v-btn>
-                <div class="scene-id-badge"><span title="The ID for the Set scene by ID block">ID:{{ scene.table.id }}</span><graphic-bytes
+                <div class="scene-id-badge card-id-badge"><span title="The ID for the Set scene by ID block">ID:{{ scene.table.id }}</span><graphic-bytes
                   :measured="measuredGraphicBytes.data[scene.table.id]" :graphic="scene.table"
                   :estimate="console7800 ? null : dataTableBytesEstimate(scene.table)" :what="console7800 ? 'scene' : 'table'"
                   :estimate-title="DATA_BYTES_ESTIMATE_TITLE" /></div>
 
-                <div class="scene-toolbar-top-right">
+                <div class="scene-toolbar-top-right card-corner-toolbar flat-icon-row">
                   <confirm-delete-menu
                     :title="deleteQuestion(scene.table.id, 'scene')"
                     :selected="scene.table.id === selectedCardId && selectedCardIds.includes(scene.table.id)"
                     :activator-title="deleteQuestion(scene.table.id, 'scene').replace('?', '')"
-                    icon-btn-class="scene-icon-btn-size"
                     @confirm="handleDeleteScene(scene)"
                   />
                   <v-btn
                     icon
                     small
                     title="Duplicate this scene"
-                    class="titlescreen-play-btn scene-icon-btn-size"
+                    class="titlescreen-play-btn flat-icon-btn"
                     @click.stop="() => handleDuplicateScene(scene)"
                   >
                     <v-icon>mdi-content-duplicate</v-icon>
@@ -124,7 +107,7 @@
                     small
                     :disabled="buildInProgress && testingId !== scene.table.id"
                     :loading="testingId === scene.table.id"
-                    class="titlescreen-play-btn scene-icon-btn-size"
+                    class="titlescreen-play-btn flat-icon-btn"
                     @click.stop="() => handleTestScene(scene)"
                   >
                     <v-icon>mdi-play</v-icon>
@@ -173,7 +156,7 @@
                     </div>
                     <div class="scene-properties">
                       <!-- Add sprite, Add trigger, Add offset area and Add point as icon buttons (their names in the tooltips), styled as the toolbar's (scene-tools). -->
-                      <div class="scene-tools scene-add-buttons">
+                      <div class="scene-tools scene-add-buttons flat-icon-row">
                         <v-menu offset-y>
                           <template v-slot:activator="{on, attrs}">
                             <v-btn icon small title="Add sprite" :disabled="!freeObjects(scene).length" v-bind="attrs" v-on="on">
@@ -192,7 +175,7 @@
                         <v-btn icon small title="Add offset area: an area of the playfield whose pixels move" @click.stop="handleAddOffset(scene)">
                           <v-icon>mdi-arrow-left-right-bold</v-icon>
                         </v-btn>
-                        <v-btn icon small title="Add point: a place with a name that blocks read, and can move a sprite to when the scene is set" @click.stop="handleAddPoint(scene)">
+                        <v-btn icon small title="Add point: a named place blocks can read" @click.stop="handleAddPoint(scene)">
                           <v-icon>mdi-map-marker-plus</v-icon>
                         </v-btn>
                       </div>
@@ -314,7 +297,7 @@
                               :value="entry.point"
                               @change="(value) => handleTriggerEntry(scene, entryIndex, 'point', value)"
                             />
-                            <v-btn icon small title="Remove this sprite" class="titlescreen-play-btn" @click.stop="handleRemoveTriggerEntry(scene, entryIndex)">
+                            <v-btn icon small title="Remove this sprite" class="titlescreen-play-btn flat-icon-btn" @click.stop="handleRemoveTriggerEntry(scene, entryIndex)">
                               <v-icon small>mdi-minus</v-icon>
                             </v-btn>
                           </div>
@@ -356,7 +339,7 @@
                         </template>
                         <v-checkbox
                           label="Trigger function/subroutine"
-                          title="When a sprite sets this trigger off, it calls a Subroutine or a Function of the Blocks tab"
+                          title="Runs a subroutine or function when a sprite sets it off"
                           dense
                           hide-details
                           class="scene-check"
@@ -593,7 +576,7 @@
                         <!-- Shown only when a variable passes a test, set up as the scene is: otherwise hidden and moved off the picture. -->
                         <v-checkbox
                           label="Shown only when a variable passes a test"
-                          title="Tested when the scene is set: when the variable fails, the sprite is hidden and moved off the picture"
+                          title="When the scene is set and this fails, the sprite is hidden"
                           dense
                           hide-details
                           class="scene-check"
@@ -664,7 +647,7 @@
                     </div>
                   </div>
                 </v-card-text>
-              </v-card>
+              </entry-card>
             </v-list-item-content>
           </v-list-item>
         </v-list>
@@ -687,7 +670,9 @@
 </template>
 
 <script>
+import EntryCard from '../components/EntryCard.vue';
 import {computed, defineComponent, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch} from '@vue/composition-api';
+import {usePinnedFolders, useScrolledFlag} from '../hooks/pinned-toolbar';
 import {max} from 'lodash';
 import ColorSwatchPicker from '../components/ColorSwatchPicker.vue';
 import CardFolderBar from '../components/CardFolderBar.vue';
@@ -776,7 +761,7 @@ const PLAYER_WIDTH_LABELS = ['1 copy', '2 copies, close', '2 copies, medium', '3
   '3 copies, medium', 'Quad-sized'];
 
 export default defineComponent({
-  components: {CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, EditorZoom, GraphicBytes, PixelGridToggle},
+  components: {EntryCard, CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, EditorZoom, GraphicBytes, PixelGridToggle},
   setup() {
     const dataStorage = useDataTablesStorage();
     const configurationStorage = useConfigurationStorage();
@@ -1009,41 +994,8 @@ export default defineComponent({
     // The scenes in the open folder.
     const visibleScenes = () => scenes.value.filter(({table}) => folderOf(table) === openFolderId());
 
-    // How tall the pinned folders are: the toolbar under them sticks after them, not behind them (as on the Sprite tab).
-    const folderToolbar = ref(null);
-    const folderToolbarHeight = ref(0);
-    // Whether the folders are pinned at the top of the tab (scrolled): they get room above them then.
-    const folderToolbarPinned = ref(false);
-    let pinnedContainer = null;
-    // (One pixel less than it is, rounded down: the toolbar under it overlaps its edge instead of leaving a gap that shows what is behind.)
-    const pinnedHeight = (element) => Math.max(0, Math.floor(element.getBoundingClientRect().height) - 1);
-    const updatePinned = () => {
-      const element = folderToolbar.value;
-      if (!element || !pinnedContainer) return;
-      folderToolbarPinned.value = element.getBoundingClientRect().top <= pinnedContainer.getBoundingClientRect().top + 1;
-      folderToolbarHeight.value = pinnedHeight(element);
-    };
-    let folderToolbarObserver = null;
-    onMounted(() => {
-      const element = folderToolbar.value;
-      if (!element) return;
-      folderToolbarHeight.value = pinnedHeight(element);
-      pinnedContainer = element.closest('.editor-container');
-      if (pinnedContainer) {
-        pinnedContainer.addEventListener('scroll', updatePinned);
-        updatePinned();
-      }
-      if (typeof ResizeObserver !== 'undefined') {
-        folderToolbarObserver = new ResizeObserver(() => {
-          folderToolbarHeight.value = pinnedHeight(element);
-        });
-        folderToolbarObserver.observe(element, {box: 'border-box'});
-      }
-    });
-    onBeforeUnmount(() => {
-      if (folderToolbarObserver) folderToolbarObserver.disconnect();
-      if (pinnedContainer) pinnedContainer.removeEventListener('scroll', updatePinned);
-    });
+    // The pinned folders: the toolbar under them sticks after them (hooks/pinned-toolbar.js).
+    const {folderToolbar, folderToolbarHeight, folderToolbarPinned} = usePinnedFolders();
 
     const writeScene = (id, scene) => {
       lastChangedSceneId.value = id;
@@ -2036,13 +1988,9 @@ export default defineComponent({
       }
     };
 
-    // The toolbar grows and gains a line once the tab is scrolled, as the Data tab's does.
-    const isToolbarScrolled = ref(false);
-    let scrollContainer = null;
+    // The toolbar grows and gains a line once the tab is scrolled (hooks/pinned-toolbar.js).
+    const isToolbarScrolled = useScrolledFlag();
     let resizeObserver = null;
-    const handleScroll = (event) => {
-      isToolbarScrolled.value = event.target.scrollTop > 0;
-    };
     onMounted(() => {
       window.addEventListener('pointermove', handlePointerMove);
       window.addEventListener('pointerup', handlePointerUp);
@@ -2050,8 +1998,6 @@ export default defineComponent({
       window.addEventListener('keydown', handleArrowKeys);
       window.addEventListener('keydown', handleDeleteKey);
       window.addEventListener('resize', redraw);
-      scrollContainer = instance.proxy.$el.querySelector('.editor-container');
-      if (scrollContainer) scrollContainer.addEventListener('scroll', handleScroll);
       redraw();
     });
     onBeforeUnmount(() => {
@@ -2062,7 +2008,6 @@ export default defineComponent({
       window.removeEventListener('keydown', handleDeleteKey);
       window.removeEventListener('resize', redraw);
       if (resizeObserver) resizeObserver.disconnect();
-      if (scrollContainer) scrollContainer.removeEventListener('scroll', handleScroll);
     });
 
     // The ROM bytes of each scene's table (see utils/graphic-bytes.js), beside its ID; on the Atari 7800, where a scene is the code of its
@@ -2105,17 +2050,9 @@ export default defineComponent({
   width: 100%;
 }
 
-/* The same list and card layout as the Data tab's (see DataEditor.vue's comments on each rule). */
+/* A card fills the width of the list. */
 .entry-list-item {
-  padding-left: 0;
-  padding-right: 0;
   width: 100%;
-}
-
-.entry-list-item >>> .v-list-item__content {
-  padding: 0;
-  overflow: visible;
-  min-width: 0;
 }
 
 .scene-list {
@@ -2137,15 +2074,6 @@ export default defineComponent({
   width: 100%;
 }
 
-.scene-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
-}
-
 .drag-reorder-dragging {
   opacity: 0.4;
 }
@@ -2162,26 +2090,7 @@ export default defineComponent({
   border-top: 3px solid var(--v-primary-base, #1976d2) !important;
 }
 
-.scene-id-badge {
-  position: absolute;
-  top: 8px;
-  left: 32px;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.6;
-}
-
-.scene-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
-}
-
 .scene-toolbar-top-right {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
   align-items: center;
   z-index: 1;
 }
@@ -2412,51 +2321,10 @@ export default defineComponent({
 
 /* The shared toolbar: the same sticky bar, line and spacing as the Data tab's. */
 .scene-toolbar {
-  position: sticky;
-  top: var(--sticky-toolbar-offset, 0px);
-  z-index: 2;
-  background-color: #fff;
-  padding-top: 4px;
-  padding-bottom: 4px;
-  transition: padding 0.15s ease;
   margin-left: -16px;
   margin-right: -16px;
-  padding-left: 16px;
-  padding-right: 16px;
   /* For the line inside it (see the Sprite tab's toolbar). */
   --toolbar-bleed: 16px;
-}
-
-/* The folders stay at the top of the tab when it scrolls, across its full width like the toolbars of the other tabs (the tab's 16px of padding is
-   cancelled and put back); the toolbar under them sticks just under them. The same as the Sprite tab's. */
-.scene-folder-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background-color: #fff;
-  margin-left: -16px;
-  margin-right: -16px;
-  padding: 2px 16px 0;
-  --toolbar-bleed: 16px;
-}
-
-.scene-folder-toolbar >>> .card-folder-bar {
-  margin-top: 0;
-}
-
-.scene-folder-toolbar.folder-toolbar-pinned {
-  padding-top: 10px;
-}
-
-.scene-folder-toolbar + .scene-toolbar {
-  padding-top: 8px;
-}
-.scene-folder-toolbar + .scene-toolbar.scene-toolbar-scrolled {
-  padding-top: 11px;
-}
-
-.desaturate-app-colors .scene-folder-toolbar {
-  background-color: #e1e1e1;
 }
 
 .scene-divider {
@@ -2476,16 +2344,6 @@ export default defineComponent({
   min-height: 28px;
 }
 
-.desaturate-app-colors .scene-toolbar {
-  background-color: #e1e1e1;
-}
-
-.scene-toolbar-scrolled {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
   /* The line at the bottom of the pinned toolbar takes the place of the toolbar's last divider (no double line). */
 .scene-toolbar-scrolled .scene-divider {
   display: none;
@@ -2500,38 +2358,6 @@ export default defineComponent({
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.scene-tools >>> .v-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
-  min-width: 0;
-  height: 26px;
-  width: 26px;
-  margin: 0;
-}
-
-.scene-tools >>> .v-btn::before {
-  display: none;
-}
-
-.scene-tools >>> .v-btn .v-icon {
-  font-size: 19px;
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.scene-tools >>> .v-btn--disabled .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
-}
-
-.scene-tools >>> .v-btn:not(.v-btn--disabled):hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.scene-tools >>> .v-btn:not(.v-btn--disabled):active .v-icon {
-  transform: scale(0.82);
 }
 
 .add-scene-button {

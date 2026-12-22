@@ -78,9 +78,8 @@ Blockly.Blocks['speech_say_text'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Speaks the Text tab message whose ID is the value (number or variable). Every card goes in the ROM as speech, so it takes more room than picking the message by name. An ID no card has says nothing.' :
-      'Speaks a Text tab message through an AtariVox (a speech chip in the Player 2 controller port). English rules turn the text into speech: most plain words work, not all (numbers are said as words); for an exact phrase use "AtariVox say phonemes". Sent a byte a frame while the game goes on. Max 254 phrases in a project (each message, phrase of sounds, voice change and number word is one). The Player 2 joystick cannot be used with the AtariVox.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Speaks the Text tab message with this ID through an AtariVox.' :
+        'Speaks a Text tab message through an AtariVox.'));
   },
 };
 
@@ -96,7 +95,7 @@ Blockly.Blocks['speech_say'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Speaks a phrase of sounds through an AtariVox. Separate words with spaces: allophones (HE EH LE OWWW is "hello"), sound effects (R0-R9 robot, A0-A9 alarm, B0-B9 beeps, C0-C9 biological, D0-D11 tones, M0-M2 miscellaneous), PAUSE30, PAUSE60, PAUSE90, PAUSE200, PAUSE700, PAUSE100, FAST, SLOW, STRESS, RELAX, VOLUME n, SPEED n, PITCH n, BEND n (n 0 to 254), or #n for any byte. Sent a byte a frame while the game goes on. Max 254 phrases in a project (each message, phrase of sounds, voice change and number word is one). The Player 2 joystick cannot be used with the AtariVox.');
+    this.setTooltip('Speaks a phrase of SpeakJet sounds through an AtariVox.');
   },
 };
 
@@ -111,7 +110,7 @@ Blockly.Blocks['speech_effect'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Plays one of the 43 SpeakJet sound effects of the AtariVox (made by the chip, so almost no ROM). It joins the speech queue: "now" stops what is being sent and plays it, "after the current phrase" waits for the phrase being sent and the one waiting. Voice volume and bend change the effects; speed and pitch only in the emulators. Max 254 phrases in a project (each message, phrase of sounds, voice change and number word is one). The Player 2 joystick cannot be used with the AtariVox.');
+    this.setTooltip('Plays a SpeakJet sound effect through an AtariVox.');
   },
 };
 
@@ -131,9 +130,8 @@ Blockly.Blocks['speech_use_voice'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Sets the AtariVox voice whose ID (the "ID:n" on its card) is the value (number or variable), from the next phrase on. An ID no voice has does nothing. Every voice goes in the ROM.' :
-      'Sets the AtariVox voice from the Vox tab from the next phrase on, until another voice is set. Queued in order with the phrases.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Sets the AtariVox voice with this ID.' :
+        'Sets the AtariVox voice from the next phrase on.'));
   },
 };
 
@@ -147,7 +145,7 @@ Blockly.Blocks['speech_say_number'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Speaks a number from 0 to 255 (value or variable) as words. "now" stops what is being sent and says it, "after the current phrase" waits for the phrase being sent and the one waiting. The words take about 1 KB of ROM, once.');
+    this.setTooltip('Speaks a number from 0 to 255 as words.');
   },
 };
 
@@ -162,7 +160,7 @@ Blockly.Blocks['speech_voice'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Changes the AtariVox voice from the next phrase on: volume (default 96), speed (114, higher is faster), pitch (88), bend (5, deep to high). Queued in order with the phrases; stays until changed.');
+    this.setTooltip('Changes the AtariVox voice from the next phrase on.');
   },
 };
 
@@ -182,7 +180,7 @@ Blockly.Blocks['avox_memory_save'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Saves a byte (0 to 255) in a slot (0 to 255) of the AtariVox memory, kept when the console is off. Saving waits a few milliseconds and the picture can jump: do it between games. Does nothing with no AtariVox. Slots count from the first save file set on the Vox tab (file 65 by default).');
+    this.setTooltip('Saves a byte in a slot of the AtariVox memory. Do it between games.');
   },
 };
 
@@ -201,7 +199,7 @@ Blockly.Blocks['avox_memory_load'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Loads the byte in a slot (0 to 255) of the AtariVox memory into a variable. A never saved slot holds 255. With no AtariVox the variable is unchanged. Takes a few lines of the picture: do it once, not every frame. Slots count from the first save file set on the Vox tab (file 65 by default).');
+    this.setTooltip('Loads a byte from a slot of the AtariVox memory. Do it once, not every frame.');
   },
 };
 
@@ -214,7 +212,7 @@ Blockly.Blocks['avox_memory_check'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Sets the variable to 1 when a memory answers on the controller port (an AtariVox or SaveKey), else 0. Takes a few lines of the picture: do it once.');
+    this.setTooltip('Sets the variable to 1 when an AtariVox or SaveKey answers, else 0.');
   },
 };
 
@@ -228,7 +226,7 @@ Blockly.Blocks['avox_highscore_add'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Adds the game score to the table of the 10 best scores in the AtariVox memory and sets the variable to its place (1 to 10), or 0 if it is not among them or there is no memory. A tie goes below the older score. Saving takes tens of milliseconds and the picture can jump: do it once, when the game is over.');
+    this.setTooltip('Adds the score to the best scores table and sets the variable to its place (0: not in it).');
   },
 };
 
@@ -242,7 +240,7 @@ Blockly.Blocks['avox_highscore_get'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Puts the score at a place of the best scores table (1 is best) into the score, replacing the game score, so show it when the game is over. An empty place is 0. With no memory the score is unchanged.');
+    this.setTooltip('Puts a score from the best scores table (1 is best) into the score.');
   },
 };
 
@@ -259,15 +257,15 @@ Blockly.Blocks['avox_highscore_clear'] = {
 // Save game and Load game: the variables of the Options tab's Saved variables list, all at once (see generators/bbasic/avox-memory.js and
 // generators/b7800/blocks.js).
 const savedWhere = () => (projectIs7800() ?
-  'a SaveKey or AtariVox in the Player 2 port, or a High Score Cart (the game ID on the Options tab tells the games apart)' :
-  'the AtariVox memory (on the PXE kernel, the cartridge\'s save data): the last slots of the last save file of the Vox tab, one a variable');
+  'a SaveKey, AtariVox or High Score Cart' :
+  'the AtariVox memory');
 Blockly.Blocks['game_save'] = {
   init: function() {
     this.appendDummyInput().appendField('save game');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip(() => `Saves the variables of the Options tab's Saved variables list (up to 25) to ${savedWhere()}, kept when the console is off. Does nothing when there is nothing to save to. Takes a moment and the picture can jump: do it between games.`);
+    this.setTooltip(() => `Saves the Options tab's saved variables to ${savedWhere()}. Do it between games.`);
   },
 };
 
@@ -277,7 +275,7 @@ Blockly.Blocks['game_load'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip(() => `Loads the variables of the Options tab's Saved variables list from ${savedWhere()}. With nothing to load from, or nothing saved yet, the variables are unchanged. Takes a moment: do it once, not every frame.`);
+    this.setTooltip(() => `Loads the Options tab's saved variables from ${savedWhere()}.`);
   },
 };
 
@@ -287,7 +285,7 @@ Blockly.Blocks['speech_stop'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('Stops sending the phrase and empties the queue. What the chip already got (up to 64 bytes) is still spoken.');
+    this.setTooltip('Stops the phrase being sent and empties the queue.');
   },
 };
 
@@ -296,7 +294,7 @@ Blockly.Blocks['speech_busy'] = {
     this.appendDummyInput().appendField(`${SPEECH_ICON} AtariVox is still being sent a phrase`);
     this.setOutput(true, 'Boolean');
     this.setColour(SPEECH_COLOR);
-    this.setTooltip('True while a phrase is still being sent to the AtariVox or waits in the queue (the chip may speak a little longer). Use it to wait before the next thing.');
+    this.setTooltip('True while a phrase is being sent or waiting.');
   },
 };
 

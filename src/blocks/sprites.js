@@ -119,9 +119,8 @@ const buildAnimationSetBlock = ({icon, colour, storageFactory}) => {
       // sprite_player_animation_select's comment just above - VAR here is
       // an animation-list index too, never a "player0..."-prefixed name.
       Blockly.Extensions.apply('sprite_player_field_sync', this, false);
-      this.setTooltip(() => (isIdMode(this) ?
-        'Sets the animation by its list position (0-based, top to bottom). "restart": play from the first frame, else carry on from the current position. "loop" off plays it once and stays on the last frame.' :
-        '"restart": play from the first frame (or the frame number given; 1 is the first, past the last starts on the last), else carry on from the current position. "loop" off plays it once and stays on the last frame.'));
+      this.setTooltip(() => (isIdMode(this) ? 'Sets the animation by its list position (from 0).' :
+        'Sets the animation. Restart plays it from the start; loop off plays it once.'));
     },
   };
 };
@@ -143,7 +142,7 @@ const buildAnimationIdGetBlock = ({icon, colour}) => {
       this.setOutput(true, 'Number');
       this.setColour(colour);
       Blockly.Extensions.apply('sprite_player_field_sync', this, false);
-      this.setTooltip('The number of the playing animation: its list position (0-based, top to bottom).');
+      this.setTooltip('The number of the playing animation (from 0).');
     },
   };
 };
@@ -168,7 +167,7 @@ const buildAnimationFinishedBlock = ({icon, colour}) => {
       this.setNextStatement(true);
       this.setColour(colour);
       Blockly.Extensions.apply('sprite_player_field_sync', this, false);
-      this.setTooltip('Runs once when a non-looping animation reaches its last frame. Never runs for a looping animation.');
+      this.setTooltip('Runs once when an animation that does not loop reaches its last frame.');
     },
   };
 };
@@ -707,7 +706,7 @@ const buildCombinedPlayerVarBlocks = ({icon, colour}) => {
       'nextStatement': null,
       colour,
       'extensions': ['sprite_player_field_sync', 'sprite_player_set_loop_visibility_sync'],
-      'tooltip': 'Setting Visibility to hidden can also move the player to x 0, y 0 (the checkbox): a hidden sprite left on the rows of a shown one can make the shown one drop out every other frame. Animation has a "loop" checkbox: off plays it once and stays on the last frame.',
+      'tooltip': 'Sets a sprite property.',
     },
     // Block for adding to a variable in place.
     {
@@ -929,7 +928,7 @@ const buildCombinedMissileVarBlocks = ({icon, colour}) => {
       'nextStatement': null,
       colour,
       'extensions': ['sprite_missile_field_sync'],
-      'tooltip': 'With the DPC+ kernel the missile also has a Color, and a Height of 0 hides it while 1 draws it on every other line.',
+      'tooltip': 'Sets a missile property.',
     },
     // Block for adding to a variable in place.
     {
@@ -1027,10 +1026,11 @@ const MASK_PLAYER_OPTIONS = function() {
   return [...Array.from({length: count - 1}, (_, i) => [String(i + 1), String(i + 1)]), ...(count > 2 ? [['pool sprite', 'pool'], ['all pool sprites', 'poolall']] : [])];
 };
 
-// The players the rainbow colors blocks can color: Player 0 and 1, and under DPC+ the virtual sprites too (and the pool sprite).
+// The players the rainbow colors blocks can color: Player 0 and 1, and under DPC+ the virtual sprites too (and the pool sprite). On an
+// Atari 7800 project: every sprite, whatever the kernel setting.
 const RAINBOW_PLAYER_OPTIONS = function() {
   const config = ((useConfigurationStorage() || {}).value || {});
-  const count = config.kernel === 'dpcplus' ? playerCount(config) : 2;
+  const count = (config.kernel === 'dpcplus' || is7800(config)) ? playerCount(config) : 2;
   return [...Array.from({length: count}, (_, i) => [String(i), String(i)]), ...(count > 2 ? [['pool sprite', 'pool'], ['all pool sprites', 'poolall']] : [])];
 };
 
@@ -1076,7 +1076,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'previousStatement': null,
       'nextStatement': null,
       colour,
-      'tooltip': 'PXE kernel only: with masking on, a sprite past the left or right screen edge is cut off there instead of showing on the other side. Player 0 has no masking.',
+      'tooltip': 'PXE only: masking cuts a sprite off at the screen edge.',
     },
     // Block for pausing/resuming a player's animation.
     {
@@ -1146,7 +1146,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'nextStatement': null,
       colour,
       'extensions': ['sprite_player_field_sync'],
-      'tooltip': 'Shows raw ROM bytes (always from bank 1) as the player\'s graphic instead of its animation frames, until "stop ROM noise" is used, even over animation frames set later. Leave "offset" unplugged for a shimmering pattern (the frame counter), or plug in an expression. It does not affect width/quantity (NUSIZ).',
+      'tooltip': 'Shows ROM bytes as the sprite\'s graphic, until "stop ROM noise".',
     },
     // ROM noise (above) sets a runtime "active" flag that keeps overriding
     // this player's graphic pointer every single frame, forever, once
@@ -1208,7 +1208,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'nextStatement': null,
       colour,
       'extensions': ['sprite_player_field_sync', 'rainbow_legacy_hues'],
-      'tooltip': 'Gives the player a different color on each row, read from ROM like "display ROM noise"; works with any graphic. Leave "offset" unplugged for a shimmering pattern (the frame counter). "Colors from ... to" limits the colors to a range of values (0 to 255, may go round: 240 to 16), shown as a ramp; 16 values make a hue (0 to 15 gray, 16 to 31 gold, 32 to 47 orange...), ranges over 64 values are sampled, 0 to 255 leaves colors as they are. A saved span of hues is kept (shown after the numbers, and the numbers do not apply) until a hue is set to "any hue". Uses the matching missile (Missile 0 for Player 0, Missile 1 for Player 1), which then cannot be a sprite anywhere in the project, and for Player 0 paddle input becomes unavailable.',
+      'tooltip': 'Gives the sprite a different color on each row. Uses its missile.',
     },
     // Same "active flag only ever gets set, never cleared" gap as
     // sprite_player_rom_noise_stop above, for the rainbow-colors trigger
@@ -1239,7 +1239,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'nextStatement': null,
       colour,
       'extensions': ['sprite_player_field_sync'],
-      'tooltip': 'Stops "rainbow colors" for the player. With the Options tab\'s "Enable per-row sprite colors" on, it goes back to each frame\'s declared colors (or the default color); without it, the color pointer stays where rainbow colors left it.',
+      'tooltip': 'Stops "rainbow colors" for the sprite.',
     },
   ]);
 };
@@ -1388,7 +1388,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': 'purple',
-    'tooltip': 'Makes the first sprite follow the second, the given pixels right (X) and down (Y) of it (negative goes left or up), every frame until unlocked. When the second sprite is a player facing left (flipped), the first goes on the other side and flips too.',
+    'tooltip': 'Makes the first sprite follow the second at an offset, until unlocked.',
   },
   {
     'type': 'sprite_unlock',
@@ -1454,7 +1454,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync'],
-    'tooltip': 'Moves the object toward X/Y by up to "speed" pixels a frame, each axis separately, and stops exactly on arrival. It does not touch Height/visibility. Each run resets the target/speed, so put it behind a rate limiter (e.g. "every X frames") if that should not happen every frame. "throttle movement", directly inside an "every X frames" block, moves one step every X frames instead of every frame. "one axis at a time" moves along X to the target column, then along Y.',
+    'tooltip': 'Moves the object toward X and Y at up to this speed, and stops there.',
   },
   // A plain boolean value (plugs into an "if", same as collision_get/
   // background_fade_active elsewhere in this codebase - a bare 'output':
@@ -1480,7 +1480,7 @@ Blockly.defineBlocksWithJsonArray([
     'output': 'Boolean',
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync'],
-    'tooltip': 'True once a matching "Move" block (same object) reaches its target, until it is given a new target. False if no matching Move block runs.',
+    'tooltip': 'True once a "Move" block for this object reaches its target.',
   },
   // True once a Fire block's object has gone off the screen and stopped there.
   {
@@ -1496,7 +1496,7 @@ Blockly.defineBlocksWithJsonArray([
     'output': 'Boolean',
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync'],
-    'tooltip': 'True once an object a "Fire" block launched has gone off the screen edge and stopped (it is put at the top left corner), until a "Fire" block launches it again. Not true when "Stop fired" or a collision stopped it. False if no "Fire" block launches it, or while "Bounce off screen edges" keeps it in play.',
+    'tooltip': 'True once a fired object has gone off the screen.',
   },
   // Same "one block, OBJECT dropdown covers all 5 names" shape as object_
   // seek_to above, reusing the same SEEK_OBJECT_OPTIONS/object_seek_colour_
@@ -1526,7 +1526,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync'],
-    'tooltip': 'While on, every "Playfield scroll" block using Up/Down/Up (2x)/Down (2x) also shifts this object\'s Y by the same amount, so it keeps its place on the scrolling background. No effect on Left/Right scrolling. Accepts true/false or 1/0.',
+    'tooltip': 'While on, the object moves with the background\'s up and down scrolling.',
   },
   // Read-only companion to the setter above - same OBJECT dropdown/colour
   // extension, just reading the same runtime bit back instead of writing it.
@@ -1640,7 +1640,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync', 'sprite_inertia_accelerate_action_sync'],
-    'tooltip': 'Start: every frame the velocity moves "rate" closer to the direction, up to "max speed" per axis, until Stop. Direction is 0-7 (0=Up, 1=Up-Right, 2=Right, 3=Down-Right, 4=Down, 5=Down-Left, 6=Left, 7=Up-Left, same as "Fire"), or 0-15 with "16 directions" (the extra directions push the dominant axis at full rate and the other at half). Running Start again updates direction/rate/max speed without resetting velocity. Stop leaves the velocity as it is (the object keeps moving) unless "Decelerate" is on. "Fine": rate is a fraction of a pixel a frame (0-255, in 256ths); costs 2 extra bytes per axis, and cannot be used with 16 directions. Must match "Decelerate" on the same object. Any direction: 0-255 is a full turn (0 up, 64 right, 128 down, 192 left), the rate and the speed limit are split between x and y by the sine and cosine (uses Fine); 8 and 16 direction blocks of the same object are turned into a heading.',
+    'tooltip': 'Speeds the object up toward a direction, up to a max speed.',
   },
   {
     'type': 'sprite_inertia_decelerate',
@@ -1676,7 +1676,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync'],
-    'tooltip': 'Start: every frame the velocity moves "rate" closer to 0 per axis, never past it; turns itself off once both axes reach 0 (running Start again turns it on). Works with Accelerate at the same time, or alone to coast to a stop. "Fine": rate is a fraction of a pixel a frame (0-255, in 256ths) and movement slows through sub-pixel speeds; costs 2 extra bytes per axis. Must match "Accelerate" on the same object.',
+    'tooltip': 'Slows the object down to a stop.',
   },
   // Gravity for a fired object: it keeps its Fire movement and falls (or, after a Bounce, rises) on top of it, in a curve. The speed is the vertical
   // speed of the object's Fine inertia (see sprite_inertia_accelerate), so Bounce reflects it too.
@@ -1732,7 +1732,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync', 'object_gravity_defaults'],
-    'tooltip': 'Makes an object fall, or be pulled in a direction, faster and faster. Start/Stop: turns the gravity on, or off with the fall speed 0. Gravity: eighths of a pixel the fall speed grows each frame (1 to 16). Max fall speed: pixels a frame. Bounce keeps: how much of its speed a Bounce block leaves. Pull toward direction: a full turn of 256 (128 is down). Stop at playfield (down only): lands on the first lit pixel and stops falling. Use pixel width: the landing box is as wide as the lit pixels of the player, not 8 pixels.',
+    'tooltip': 'Makes an object fall, or be pulled in a direction, faster and faster.',
   },
   // Starts or stops the gravity of an object, with the numbers a Gravity block gave it (the Start and Stop of the Gravity block, without its numbers).
   {
@@ -1755,7 +1755,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync'],
-    'tooltip': 'Colliding sprite: inside a "When ... collide" block, the sprite whose collision started (with Any sprite, whichever one it was); nothing anywhere else. Start: turns the gravity of the object on again, with the speed up, max fall speed, bounce and direction a "Gravity" block with its numbers gave it (it starts falling from 0; in code that runs every frame it starts the gravity in the first frame only). Stop: the object stops falling at once (its fall speed is set to 0); Fire movement and other Inertia are not touched. No effect on an object no "Gravity" block uses.',
+    'tooltip': 'Starts or stops the gravity of an object.',
   },
   // One block, OBJECT dropdown covers all 5 names (same shape as
   // object_seek_to/the Inertia blocks above) - replaces the old, separate
@@ -1839,7 +1839,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync', 'object_bounce_manual_angle_sync', 'object_bounce_spread_prefill'],
-    'tooltip': 'Reflects the object off what it just collided with, guessing the surface: the first stuck frame mirrors as off a vertical wall; still stuck the next frame, a horizontal wall; still stuck after that, it reverses (a corner). Reflects Fire\'s direction (missile/ball only) and/or Inertia\'s velocity, whichever the object uses; no effect on an object using neither. Run it every frame the collision persists, behind whatever decides it should bounce (it detects nothing itself). With "off screen edges" ticked no collision is needed: place it where it runs every frame and it bounces the object at the left, right, top or bottom edge, puts it back on the edge, and keeps a fired missile or ball in play. "set angle manually" ticked: a fired missile or ball leaves at the angle given (0-7, 0-15 with 16 directions, 0-255 with any direction, clockwise from up); not for "off screen edges". "random angle spread" (missile/ball with Fire only): turns the leaving angle by a random 0 to the chosen steps (1-4, above 4 counts as 4; with any direction a step is 22.5 degrees) either way; applies to "off screen edges" too. The choice after "steps" keeps the angle in one half of the circle (top, bottom, left or right): an angle in the other half is mirrored over the line between them. A bounce off a wall facing away from the chosen half sends the object back into that wall, then the stuck-frame guesses apply.',
+    'tooltip': 'Bounces the object off what it hit, or off the screen edges.',
   },
   // Cancels what a Fire block started: the object stops moving where it is.
   // Same OBJECT dropdown and colour sync as object_bounce above.
@@ -1857,7 +1857,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': 'purple',
     'extensions': ['object_seek_colour_sync'],
-    'tooltip': 'Stops a missile or ball a "Fire" block launched, where it is. Height and visibility are not touched (use "Missile: set Height" to hide it). No effect on a player or on an object no "Fire" block launched.',
+    'tooltip': 'Stops a fired missile or ball where it is.',
   },
 ]);
 
@@ -1972,18 +1972,18 @@ const buildCombinedMissileFireBlock = ({icon, colour}) => {
           .appendField('throttle movement');
       // The values of the old checkbox stay: FALSE is 8 directions and TRUE is 16 (saved projects load as before).
       const directionsField = new Blockly.FieldDropdown([['8 directions', 'FALSE'], ['16 directions', 'TRUE'], ['any direction', 'ANY']]);
-      directionsField.setTooltip('8 or 16 directions, or any direction: the angle is 0-255, a full turn (0 up, 64 right, 128 down, 192 left), 255 is an angle like the rest and "default" is not used.');
+      directionsField.setTooltip('8, 16 or any direction (0 to 255).');
       this.appendDummyInput()
           .appendField(' ')
           .appendField(directionsField, 'DIRECTIONS16');
       const evenSpeedField = new Blockly.FieldCheckbox('FALSE');
-      evenSpeedField.setTooltip('Every direction moves at the same speed. Without it a diagonal (and a halfway angle) is about 1.4 times faster than straight. Ticked, a straight shot takes an extra pixel now and then to match. Costs one byte of memory for the object.');
+      evenSpeedField.setTooltip('The same speed in every direction. Costs a byte.');
       this.appendDummyInput('EVENSPEED_INPUT')
           .appendField(' ')
           .appendField(evenSpeedField, 'EVENSPEED')
           .appendField('same speed at every angle');
       const playfieldCheckField = new Blockly.FieldCheckbox('FALSE');
-      playfieldCheckField.setTooltip('Moves one pixel at a time and checks the playfield after each, stopping on the first lit pixel. Without it a fast object can jump over a thin playfield pixel. Costs a little extra time every frame it moves.');
+      playfieldCheckField.setTooltip('Stops on the first playfield pixel hit. Costs time.');
       this.appendDummyInput()
           .appendField(' ')
           .appendField(playfieldCheckField, 'PFCHECK')
@@ -2007,7 +2007,7 @@ const buildCombinedMissileFireBlock = ({icon, colour}) => {
         if (input && input.connection) input.connection.setShadowState({type: 'math_number', fields: {NUM: value}});
       });
       setupFireDefaultAngleSync(this);
-      this.setTooltip('Launches the missile from the given X/Y, moving it until it goes off-screen, where it stops. Height/visibility is never touched; use "Missile: set Height" to hide it. Angle is 0-7 (0=Up, 1=Up-Right, 2=Right, 3=Down-Right, 4=Down, 5=Down-Left, 6=Left, 7=Up-Left), 0-15 with "16 directions", or 0-255 with "any direction" (a full turn: 64 is right, 128 down; 255 is an angle, no default). 255 (or any value outside the range) means no direction (e.g. a centered joystick): "default" is used instead. Each run relaunches the missile from the given X/Y even if a shot is in flight, so put it behind a rate limiter (e.g. "every X frames"), not something true every frame. "throttle movement", directly inside an "every X frames" block, moves one step every X frames instead of every frame. "16 directions" doubles the angle resolution to 0-15; the extra directions move full speed on the dominant axis and half on the other. Picked values are translated onto the new scale when toggled.');
+      this.setTooltip('Fires the missile from X and Y in a direction, until it leaves the screen.');
     },
   };
 };
@@ -2090,7 +2090,7 @@ Blockly.Blocks['sprite_fire_angle_get'] = {
       this.setColour(colourFor(newValue));
       return newValue;
     });
-    this.setTooltip('The direction the missile or ball was last fired in by a "Fire" block: 0 Up, 1 Up-Right, 2 Right, 3 Down-Right, 4 Down, 5 Down-Left, 6 Left, 7 Up-Left (0-15 with "16 directions", 0-255 with "any direction"). Read it on a collision, before a "Bounce" block turns it around. Only meaningful for an object a Fire block launched.');
+    this.setTooltip('The direction the object was last fired in.');
   },
 };
 
@@ -2113,7 +2113,7 @@ Blockly.Blocks['sprite_fire_speed_set'] = {
       this.setColour(colourFor(newValue));
       return newValue;
     });
-    this.setTooltip('Changes the speed (pixels a frame, 0 to 7) of a missile or ball a "Fire" block launched, from the next frame, keeping its direction. 0 holds it still without cancelling the Fire ("Stop fired" cancels it). No effect on an object no "Fire" block launches.');
+    this.setTooltip('Changes the speed of a fired missile or ball.');
   },
 };
 
@@ -2148,7 +2148,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': PRIORITY_COLOUR,
-    'tooltip': `Chooses whether the playfield and ball are drawn in front of or behind all players and missiles. One switch for the whole screen, changeable at any time.`,
+    'tooltip': 'Draws the playfield and ball in front of or behind the sprites.',
   },
 ]);
 
@@ -2226,7 +2226,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': PLAYER_FADE_COLOUR,
     'extensions': ['sprite_player_fade_colour_sync'],
-    'tooltip': 'Fades the player\'s color toward the given color over about this many frames, in the same hue. Needs triggering only once; it keeps running every frame until it reaches the target. Also fades the player\'s missile (missile0 for Player 0, missile1 for Player 1); with the DPC+ kernel the missile has a separate color register (the Missile Color option) and the fade carries it along. A DPC+ player can only fade to a fixed color (a color block, not a calculated value).',
+    'tooltip': 'Fades the sprite\'s color toward a color over about this many frames.',
   },
 ]);
 
@@ -2245,7 +2245,7 @@ Blockly.Blocks['sprite_player_fade_finished'] = {
     this.setNextStatement(true);
     this.setColour(PLAYER_FADE_COLOUR);
     Blockly.Extensions.apply('sprite_player_fade_colour_sync', this, false);
-    this.setTooltip('Runs once when a matching "Fade" block (same player) reaches its target color. Does nothing if no matching fade runs.');
+    this.setTooltip('Runs once when a "Fade" for this sprite reaches its color.');
   },
 };
 

@@ -6,9 +6,7 @@ import {nameWorkspaceOf, pickFirstName, setNameDropdownValue} from './name-dropd
 // Lists: a row of numbers with a fixed length, an item picked by an index that can be a variable (see generators/bbasic/list.js). A "List" block
 // on the canvas names a list and says how many items it has; the item blocks pick the list from a dropdown of those names, as the Call block picks
 // a subroutine (see blocks/subroutine.js, whose notes on the dropdown's cache apply here word for word).
-export const LIST_STORAGE_NOTE = 'On DPC+ (127 playfield rows or fewer, no scrolling background) and PXE the items are in Display RAM; on the ' +
-  'standard kernel, and on DPC+ otherwise, they take variable letters next to each other (a list of 8 takes 8 letters). The index is not checked: ' +
-  'an index past the end reads or changes the byte after the list.';
+export const LIST_STORAGE_NOTE = 'The index is not checked.';
 
 Blockly.Blocks['list_define'] = {
   init: function() {
@@ -152,8 +150,7 @@ Blockly.Blocks['list_copy'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setStyle('variable_blocks');
-    this.setTooltip('Copies the items of a list into another list, item 0 into item 0 and so on. When one list is longer, only as many items as ' +
-      'the shorter one has are copied; the other items stay as they are.');
+    this.setTooltip('Copies the items of one list into another.');
     // (In the toolbox: the first list into the second, when there are two.)
     pickFirstName(this, 'FROM', definedListNames);
     pickFirstName(this, 'LIST', (workspace) => definedListNames(workspace).slice(1).concat(definedListNames(workspace)));

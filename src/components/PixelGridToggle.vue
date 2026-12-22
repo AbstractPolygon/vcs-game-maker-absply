@@ -51,7 +51,7 @@ export default {
 <style scoped>
 /* Same flat-icon, fade-in-on-hover/blue-when-active color pattern as every
    other icon button in the app (e.g. Project.vue's
-   .project-flat-icon-btn), and now (since this button sits right next to
+   .flat-icon-btn), and now (since this button sits right next to
    GraphicEditorToolbar.vue's tool icons and picked up a hotkey of its
    ) the exact same rest/hover/press treatment as those - transparent
    background, no ripple overlay, faint grey at rest, near-black on hover,

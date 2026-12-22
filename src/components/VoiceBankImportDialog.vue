@@ -5,8 +5,7 @@
       <v-card-text>
         <div v-if="single" class="text-subtitle-1">{{ entries[0].name }}</div>
         <p v-else class="v-messages theme--light v-messages__message">
-          Choose which voices to import. With "Replace existing" ticked, a name that matches an existing voice replaces its controls; anything else is added as a
-          new card.
+          Choose which voices to import.
         </p>
         <v-checkbox
           v-if="entries.some((entry) => entry.isExisting)"

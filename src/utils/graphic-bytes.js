@@ -447,8 +447,7 @@ export const soundEffectBytesEstimate = (sound, sounds = [sound], flat = true) =
   const envelope = all.some(hasEnvelope);
   return 20 + (all.some(changesPitch) ? 4 : 0) + (envelope ? (flat ? 4 : 8) : 0);
 };
-export const SOUND_BYTES_ESTIMATE_TITLE = 'About how many ROM bytes the code of one Play sound block takes for this sound (each block that plays it ' +
-  'has its code); a build measures every block that plays it';
+export const SOUND_BYTES_ESTIMATE_TITLE = 'About how many ROM bytes one Play sound block takes for this sound; a build measures it';
 
 /**
  * The bytes a data table takes, worked out from its values: one copy, with the 3 byte jump over it.
@@ -456,8 +455,7 @@ export const SOUND_BYTES_ESTIMATE_TITLE = 'About how many ROM bytes the code of 
  * @return {number}
  */
 export const dataTableBytesEstimate = (table) => ((table && table.values) || []).length + 3;
-export const DATA_BYTES_ESTIMATE_TITLE = 'About how many ROM bytes this table takes: its values and the jump over them, for one bank that reads it ' +
-  '(each bank that reads it has a copy); a build measures it';
+export const DATA_BYTES_ESTIMATE_TITLE = 'About how many ROM bytes this table takes; a build measures it';
 
 /**
  * The fingerprint of the whole title screen for its total: every page and card as they are now.
@@ -480,23 +478,19 @@ export const titleTotalFingerprint = (titleScreens, config) => graphicFingerprin
 export const graphicBytesLabel = (entry, graphic, config, estimate, what = 'graphic', estimateTitle = null) => {
   if (entry && entry.fingerprint === graphicFingerprint(graphic, config)) {
     if (entry.bytes === null) {
-      return {text: 'not in ROM', title: `The last build did not put this ${what} in the ROM: no block ${what === 'graphic' ? 'shows' : 'uses'} it`};
+      return {text: 'not in ROM', title: `Not in the last build: no block ${what === 'graphic' ? 'shows' : 'uses'} it`};
     }
     if (entry.note !== undefined) {
       return {text: `${entry.bytes} bytes`, title: `The ROM bytes of this ${what} in the last build` + (entry.note ? ` (${entry.note})` : '')};
     }
     if (entry.dataOnly) {
       return {text: `${entry.bytes} bytes`,
-        title: 'The ROM bytes of this graphic\'s data in the last build' +
-          (entry.ball ? ', with the code of its ball (its setup, and its loop unless an earlier graphic has the same tables)' : '') +
-          ' (a picture that an earlier graphic has too is kept once, with that one)'};
+        title: 'The ROM bytes of this graphic in the last build'};
     }
-    return {text: `${entry.bytes} bytes`, title: 'The ROM bytes of this graphic in the last build, with the code that shows it' +
-      (entry.copies > 1 ? ` (${entry.copies} players show it, each with its copy)` : '') +
-      (entry.title ? (entry.copies ? ', and its copy on the title screen\'s Player sprites card' : ': its copy on the title screen\'s Player sprites card') : '')};
+    return {text: `${entry.bytes} bytes`, title: 'The ROM bytes of this graphic in the last build' +
+      (entry.copies > 1 ? ` (${entry.copies} copies)` : '')};
   }
   if (estimate === null || estimate === undefined) return null;
   return {text: `≈${Math.round(estimate)} bytes`,
-    title: estimateTitle || 'About how many ROM bytes this graphic takes, worked out from the picture (an animation: for one player that shows it); ' +
-      'a build measures it exactly'};
+    title: estimateTitle || 'About how many ROM bytes this graphic takes; a build measures it'};
 };

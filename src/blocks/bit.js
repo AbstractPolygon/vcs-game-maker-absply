@@ -217,7 +217,7 @@ Blockly.Blocks['nibble_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setStyle('variable_blocks');
-    this.setTooltip('Sets half of a variable to a number from 0 to 15 (bits 0 to 3 or 4 to 7) and leaves the other half. Four 0s and 1s (like 0101) are read as the bits. A number above 15 is set to 15.');
+    this.setTooltip('Sets half of a variable (bits 0 to 3 or 4 to 7) to 0 to 15.');
     if (this.workspace) ensureBitVariableRenameListener(this.workspace);
   },
   // The number typed in the block, as it is kept: four 0s and 1s (0101) are the bits, turned into their number (5); above 15 is put back to
@@ -266,8 +266,7 @@ Blockly.Blocks['bitpair_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setStyle('variable_blocks');
-    this.setTooltip('Sets two bits of a variable to a number from 0 to 3 (bits 0 and 1, 2 and 3, 4 and 5, or 6 and 7) and leaves the other bits. ' +
-      'Two 0s and 1s (like 10) are read as the bits. A number above 3 is set to 3.');
+    this.setTooltip('Sets two bits of a variable to 0 to 3.');
     if (this.workspace) ensureBitVariableRenameListener(this.workspace);
   },
   // The number typed in the block, as it is kept: two 0s and 1s (10) are the bits, turned into their number (2); above 3 is put back to 3.
@@ -306,19 +305,13 @@ const carryBlock = (word, joiner, wraps, tooltip, bits = 8) => ({
 });
 
 Blockly.Blocks['carry_add'] = carryBlock('add', 'to', 'if it wraps past 255',
-    'Adds a number (0 to 255) to a variable. When the sum goes past 255 the variable wraps around (250 + 10 is 4) and the blocks inside run: ' +
-    'the 6502\'s carry flag. For counters, timers and coins that count on in another variable.');
+    'Adds to a variable; the blocks inside run when it wraps past 255.');
 Blockly.Blocks['carry_subtract'] = carryBlock('subtract', 'from', 'if it wraps below 0',
-    'Subtracts a number (0 to 255) from a variable. When it goes below 0 the variable wraps around (3 - 5 is 254) and the blocks inside run: ' +
-    'the 6502\'s borrow (its carry flag clear). For counters and timers that borrow from another variable.');
+    'Subtracts from a variable; the blocks inside run when it wraps below 0.');
 Blockly.Blocks['overflow_add'] = carryBlock('add', 'to', 'if it goes past 127',
-    'Adds a number (0 to 127) to a variable read as -128 to 127 (128 to 255 are -128 to -1). When the sum goes past 127 it comes out ' +
-    'negative (120 + 10 is -126) and the blocks inside run: the 6502\'s overflow flag. For speeds and offsets that go either way. ' +
-    'A worked out number is read as -128 to 127 too: adding a negative one runs the blocks when it goes below -128.', 7);
+    'Adds to a variable read as -128 to 127; the blocks inside run when it goes past 127.', 7);
 Blockly.Blocks['overflow_subtract'] = carryBlock('subtract', 'from', 'if it goes below -128',
-    'Subtracts a number (0 to 127) from a variable read as -128 to 127 (128 to 255 are -128 to -1). When it goes below -128 it comes out ' +
-    'positive (-120 - 10 is 126) and the blocks inside run: the 6502\'s overflow flag. For speeds and offsets that go either way. ' +
-    'A worked out number is read as -128 to 127 too: subtracting a negative one runs the blocks when it goes past 127.', 7);
+    'Subtracts from a variable read as -128 to 127; the blocks inside run when it goes below -128.', 7);
 
 // Whether a variable read as -128 to 127 is below 0: 128 to 255 (bit 7, the 6502's negative flag).
 Blockly.Blocks['variable_negative'] = {
@@ -329,8 +322,7 @@ Blockly.Blocks['variable_negative'] = {
         .appendField('is negative');
     this.setOutput(true, 'Boolean');
     this.setStyle('variable_blocks');
-    this.setTooltip('True when a variable read as -128 to 127 is below 0 (128 to 255 are -128 to -1): its bit 7, the 6502\'s negative flag. ' +
-      'For speeds and offsets that go either way, with the overflow add and subtract blocks.');
+    this.setTooltip('True when the variable is negative (128 to 255).');
   },
 };
 
@@ -356,10 +348,9 @@ const decimalStepBlock = (word, joiner, wraps, tooltip) => ({
 });
 
 Blockly.Blocks['decimal_add'] = decimalStepBlock('add', 'to', 'if it goes past 99',
-    'Adds 0 to 99 to a decimal counter (a variable that counts 00 to 99 in two digits, like the score). Past 99 it wraps around (95 + 10 is 05) ' +
-    'and the blocks inside run: the 6502\'s carry in decimal mode. Set the counter with "set decimal counter" first.');
+    'Adds to a decimal counter (00 to 99); the blocks inside run when it wraps past 99.');
 Blockly.Blocks['decimal_subtract'] = decimalStepBlock('subtract', 'from', 'if it goes below 00',
-    'Subtracts 0 to 99 from a decimal counter. Below 00 it wraps around (03 - 5 is 98) and the blocks inside run: the 6502\'s borrow in decimal mode.');
+    'Subtracts from a decimal counter; the blocks inside run when it wraps below 00.');
 
 Blockly.Blocks['decimal_set'] = {
   init: function() {
@@ -371,8 +362,7 @@ Blockly.Blocks['decimal_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setStyle('variable_blocks');
-    this.setTooltip('Sets a decimal counter (a variable that counts 00 to 99 in two digits, like the score) to 0 to 99. ' +
-      'Change it with the decimal add and subtract blocks, show it with "Score digits show decimal counter".');
+    this.setTooltip('Sets a decimal counter (00 to 99) to a number.');
   },
 };
 
@@ -384,7 +374,7 @@ Blockly.Blocks['decimal_get'] = {
         .appendField('as a number');
     this.setOutput(true, 'Number');
     this.setStyle('variable_blocks');
-    this.setTooltip('A decimal counter\'s value as an ordinary number, 0 to 99 (the counter 42 is the number 42), to compare or do math with.');
+    this.setTooltip('A decimal counter\'s value as a number.');
   },
 };
 
@@ -429,6 +419,6 @@ Blockly.Blocks['system_variable_get'] = {
         .appendField(new FieldBuiltInVariable(), 'VAR');
     this.setOutput(true, 'Number');
     this.setStyle('variable_blocks');
-    this.setTooltip('Reads a built-in batari Basic variable, e.g. "framecounter" (frames since power-on). Variables kept by other blocks of the project (Platform state and speed, a Seek target, ...) are listed while that block is in the project.');
+    this.setTooltip('Reads a built-in batari Basic variable.');
   },
 };

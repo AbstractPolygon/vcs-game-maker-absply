@@ -66,7 +66,7 @@
          shared across a whole tab (see GraphicEditorToolbar.vue) rather than
          a per-instance one - Clear is the one action still requested per
          card/frame, so it's the only thing left to render here. -->
-    <v-card-actions v-if="showClearButton" class="pixel-editor-tools">
+    <v-card-actions v-if="showClearButton" class="pixel-editor-tools flat-icon-row">
       <v-btn
         v-if="$slots.sidebar"
         icon
@@ -92,7 +92,7 @@
         v-if="$slots['sidebar-right']"
         icon
         small
-        title="Clear this graphic's background row colors only (leaves the drawing and the playfield row colors untouched)"
+        title="Clear the background row colors"
         class="pixel-editor-clear-colors-btn pixel-editor-clear-colors-btn-right"
         @click="$emit('clear-bk-colors')"
       >
@@ -209,6 +209,10 @@ export default {
     cellColorsCover: {type: Boolean, default: false},
     // The cells that are off shown as a dark gray checkerboard (the see-through pixels of a 7800 tile or sprite), where no backdrop color is given.
     offChecker: {type: Boolean, default: false},
+    // The checkerboard over the backdrop colors too (a 2600 graphic, whose off cells show the background color behind them).
+    offCheckerOver: {type: Boolean, default: false},
+    // A color shown in place of that checkerboard (the screen color, with the checkerboard turned off), null for the checkerboard.
+    offColor: {type: String, default: null},
     // The widths a row's cells may have (the title screen's ball: 1, 2, 4 or 8 cells), null for any: with it, the cells that are on in a row are
     // one run of one of these widths, and a stroke that leaves a row otherwise is made to (see snapRowRuns).
     rowRunWidths: {type: Array, default: null},
@@ -396,6 +400,12 @@ export default {
       this.$nextTick(() => this.setupBackdrop());
     },
     offChecker() {
+      this.$nextTick(() => this.setupBackdrop());
+    },
+    offColor() {
+      this.$nextTick(() => this.setupBackdrop());
+    },
+    offCheckerOver() {
       this.$nextTick(() => this.setupBackdrop());
     },
     rowBackdropKey() {
@@ -747,6 +757,7 @@ export default {
       const top = Math.round(px.y * cellHeight);
       const right = Math.round((px.x + 1) * cellWidth);
       const bottom = Math.round((px.y + 1) * cellHeight);
+      const checkerOver = off && this.offChecker && this.offCheckerOver;
       // A cell given a color in cellColors, whole or in halves (a cell that is off, or any with cellColorsCover).
       if (this.cellColors && (off || this.cellColorsCover)) {
         const parts = Math.max(1, Math.round(this.cellColors.length / rows));
@@ -755,13 +766,13 @@ export default {
           partColors.forEach((partColor, k) => {
             const partTop = top + Math.round((bottom - top) * k / parts);
             const partBottom = top + Math.round((bottom - top) * (k + 1) / parts);
-            ctx.fillStyle = partColor || color;
+            ctx.fillStyle = partColor || (checkerOver ? this.offColor || this.checkerPattern(ctx, canvas) : color);
             ctx.fillRect(left, partTop, right - left, partBottom - partTop);
           });
           return;
         }
       }
-      const fine = off ? this.rowBackdropFine : this.rowColorsFine;
+      const fine = off ? (checkerOver ? null : this.rowBackdropFine) : this.rowColorsFine;
       if (fine && fine.length && (off || px.color !== this.bgColor)) {
         // Each row of colors that the cell is in, from the top of the cell to the bottom, for the part of the cell it covers.
         const count = fine.length;
@@ -776,7 +787,7 @@ export default {
         }
         return;
       }
-      ctx.fillStyle = off && this.offChecker && color === this.bgColor ? this.checkerPattern(ctx, canvas) : color;
+      ctx.fillStyle = off && this.offChecker && (checkerOver || color === this.bgColor) ? (this.offColor || this.checkerPattern(ctx, canvas)) : color;
       ctx.fillRect(left, top, right - left, bottom - top);
     },
 
@@ -1096,8 +1107,9 @@ export default {
       const cellColors = new Map();
       this.editor.pixels.forEach((px) => {
         const off = px.color === this.bgColor;
-        const color = (off && ((this.rowBackdrop && this.rowBackdrop[px.y]) || (this.columnBackdrop && this.columnBackdrop[px.x]))) ||
-          px.color;
+        // (A cell under the checkerboard: its darker gray.)
+        const color = (off && this.offChecker && this.offCheckerOver && !this.offColor && '#333333') ||
+          (off && ((this.rowBackdrop && this.rowBackdrop[px.y]) || (this.columnBackdrop && this.columnBackdrop[px.x]))) || px.color;
         cellColors.set(`${px.x},${px.y}`, color);
       });
       const labelColors = new Map();
@@ -2281,40 +2293,6 @@ export default {
 }
 .proportion-wrapper-stretcher {
   width: 100%;
-}
-
-/* Flat icon buttons: no grey box, no elevation, and a hit area only a little
-   larger than the icon itself. */
-.pixel-editor-tools >>> .v-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
-  min-width: 0;
-  height: 26px;
-  width: 26px;
-  margin: 0;
-}
-
-/* Vuetify paints its  grey hover/focus overlay here, which is the box we
-   are removing; the states below replace it. */
-.pixel-editor-tools >>> .v-btn::before {
-  display: none;
-}
-
-/* Vuetify makes button icons inherit the button colour at a higher
-   specificity, so these need to be forced. */
-.pixel-editor-tools >>> .v-btn .v-icon {
-  font-size: 19px;
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.pixel-editor-tools >>> .v-btn:hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.pixel-editor-tools >>> .v-btn:active .v-icon {
-  transform: scale(0.82);
 }
 
 /* Sits under the color sidebar, not the canvas. Width matched to

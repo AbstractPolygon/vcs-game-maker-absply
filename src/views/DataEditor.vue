@@ -4,12 +4,7 @@
       <v-card-title>Data</v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message data-intro-paragraph">
-          Define read-only lookup tables here (0-255 byte values each), then read them at
-          runtime with the "Data table ID at index" block - useful for anything indexed by a
-          runtime variable, like per-scene stats or animation lookups. Each value can be typed
-          as plain decimal, binary, or hex, or toggled to a color/background/animation/sound/
-          song/text/data table picker instead for convenience - the byte actually stored is the same
-          either way.
+          Tables of values (0 to 255) to read with the "Data table" blocks.
         </p>
 
         <!-- Acts on whichever card is currently selected (selectedTable) -
@@ -27,7 +22,7 @@
              every click in here too, deselecting the very card these tools
              are supposed to act on. -->
         <!-- The folders are pinned above the toolbar (which sticks just under them), as on the Sprite, Sound and Text tabs. -->
-        <div ref="folderToolbar" class="data-folder-toolbar" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
+        <div ref="folderToolbar" class="data-folder-toolbar tab-folder-toolbar" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
           <card-folder-bar
             :folders="foldersOf()"
             :current="openFolderId()"
@@ -42,11 +37,11 @@
           />
         </div>
         <div
-          class="data-toolbar"
-          :class="{'data-toolbar-scrolled': isDataToolbarScrolled}"
+          class="data-toolbar tab-toolbar"
+          :class="{'data-toolbar-scrolled tab-toolbar-scrolled': isDataToolbarScrolled}"
           @click.stop
         >
-          <div class="data-toolbar-row">
+          <div class="data-toolbar-row flat-icon-row">
             <pixel-grid-toggle
               v-model="dataColumns"
               icon="mdi-view-column"
@@ -59,7 +54,7 @@
               icon
               small
               :title="UNDO_TITLE"
-              class="data-flat-icon-btn data-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!(selectedTable && canUndoTable(selectedTable)) && !reorderCanUndo"
               @click="() => handleUndoTable(selectedTable)"
             >
@@ -69,7 +64,7 @@
               icon
               small
               :title="REDO_TITLE"
-              class="data-flat-icon-btn data-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!(selectedTable && canRedoTable(selectedTable)) && !reorderCanRedo"
               @click="() => handleRedoTable(selectedTable)"
             >
@@ -80,7 +75,7 @@
               icon
               small
               title="Export to .CSV"
-              class="data-flat-icon-btn data-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!selectedTable"
               @click="() => handleExportCsv(selectedTable)"
             >
@@ -90,7 +85,7 @@
               icon
               small
               title="Import from .CSV"
-              class="data-flat-icon-btn data-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!selectedTable"
               @click="() => handleImportCsv(selectedTable)"
             >
@@ -101,7 +96,7 @@
               icon
               small
               title="Duplicate this table"
-              class="data-flat-icon-btn data-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!selectedTable"
               @click="() => handleDuplicateTable(selectedTable)"
             >
@@ -111,7 +106,7 @@
               icon
               small
               title="Copy this table's contents (values, columns, value formats, and value notes)"
-              class="data-flat-icon-btn data-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!selectedTable"
               @click="() => handleCopyTable(selectedTable)"
             >
@@ -122,7 +117,7 @@
               small
               :disabled="!selectedTable || !copiedTableData"
               title="Paste copied contents onto this table"
-              class="data-flat-icon-btn data-icon-btn-size"
+              class="flat-icon-btn"
               @click="() => handlePasteTable(selectedTable)"
             >
               <v-icon>mdi-content-paste</v-icon>
@@ -134,42 +129,27 @@
         <v-list class="data-list" :class="{'data-list--single-column': !dataColumns}">
           <v-list-item class="entry-list-item" v-for="{card: table, index} in visibleEntries()" v-bind:key="table.id">
             <v-list-item-content>
-              <v-card
-                outlined
-                :ripple="false"
+              <entry-card
                 class="data-card"
                 :class="[dragCardClass(index), {'data-card-selected': selectedCardIds.includes(table.id)}]"
                 v-on="dragTargetListeners(index)"
-                @click.stop="(event) => handleCardClick(table, event)"
+                noun="table"
+                part="data"
+                :collapsed="isCollapsed(table)"
+                :handle-attrs="dragAttrs(index)"
+                :handle-listeners="cardHandleListeners(index)"
+                @select="(event) => handleCardClick(table, event)"
+                @toggle="() => toggleCollapsed(table)"
               >
-                <div
-                  class="data-drag-handle"
-                  title="Drag to reorder"
-                  v-bind="dragAttrs(index)"
-                  v-on="cardHandleListeners(index)"
-                />
-                <v-btn
-                  :title="isCollapsed(table) ? 'Expand this table' : 'Collapse this table'"
-                  icon
-                  small
-                  absolute
-                  top
-                  left
-                  class="data-collapse-btn"
-                  @click="() => toggleCollapsed(table)"
-                >
-                  <v-icon>{{ isCollapsed(table) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                </v-btn>
-                <div class="data-id-badge">ID:{{ table.id }}<graphic-bytes :measured="measuredGraphicBytes.data[table.id]" :graphic="table"
+                <div class="data-id-badge card-id-badge">ID:{{ table.id }}<graphic-bytes :measured="measuredGraphicBytes.data[table.id]" :graphic="table"
                   :estimate="dataTableBytesEstimate(table)" what="table" :estimate-title="dataBytesTitle()" /></div>
 
-                <div class="data-toolbar-top-right">
+                <div class="data-toolbar-top-right card-corner-toolbar flat-icon-row">
                   <confirm-delete-menu
                     v-if="state.dataTables.length > 1"
                     :title="deleteQuestion(table.id, 'table')"
                     :selected="table.id === selectedCardId && selectedCardIds.includes(table.id)"
                     :activator-title="deleteQuestion(table.id, 'table').replace('?', '')"
-                    icon-btn-class="data-icon-btn-size"
                     @confirm="handleDeleteTable(table)"
                   />
                 </div>
@@ -194,7 +174,7 @@
                       dense
                       hide-details
                       label="Columns"
-                      title="The most value fields to show per row before wrapping to a new one - fewer show automatically if the window's too narrow to fit this many at a legible width"
+                      title="The most values shown in a row"
                       class="data-columns-field"
                     />
                   </div>
@@ -206,7 +186,7 @@
                     @input="(v) => handleNotesInput(table, v)"
                     @change="handleChildChange"
                     :label="noteLabel(table)"
-                    title="Shows the note for the value cell you last clicked (outlined in blue below); with no cell selected it is a note for the whole table"
+                    title="A note for the selected value, or the whole table"
                     outlined
                     rows="2"
                     hide-details
@@ -279,7 +259,7 @@
                           <v-btn
                             icon
                             :title="`${FORMAT_LABELS[valueFormat(table, index)]} entry - click to choose another`"
-                            class="data-format-toggle-btn data-flat-icon-btn"
+                            class="data-format-toggle-btn flat-icon-btn"
                             v-bind="attrs"
                             v-on="on"
                           >
@@ -343,7 +323,7 @@
                     Add value
                   </v-btn>
                 </v-card-text>
-              </v-card>
+              </entry-card>
             </v-list-item-content>
           </v-list-item>
         </v-list>
@@ -365,7 +345,9 @@
   </div>
 </template>
 <script>
+import EntryCard from '../components/EntryCard.vue';
 import {computed, defineComponent, getCurrentInstance, onBeforeUnmount, onMounted, ref} from '@vue/composition-api';
+import {usePinnedFolders, useScrolledFlag} from '../hooks/pinned-toolbar';
 import {watchDeep} from '../hooks/watch-deep';
 import {max} from 'lodash';
 import {saveAs} from 'file-saver';
@@ -460,7 +442,7 @@ const DATA_VALUE_CELL_MIN_PX = 120;
 const copiedTableData = ref(null);
 
 export default defineComponent({
-  components: {CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, GraphicBytes, PixelGridToggle},
+  components: {EntryCard, CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, GraphicBytes, PixelGridToggle},
   setup() {
     const dataTablesStorage = useDataTablesStorage();
     const dataColumns = useDataColumnsStorage();
@@ -705,42 +687,8 @@ export default defineComponent({
 
     const instance = getCurrentInstance();
 
-    // How tall the pinned folders are: the toolbar of the tables sticks under them, not behind them.
-    const folderToolbar = ref(null);
-    const folderToolbarHeight = ref(0);
-    // Whether the folders are pinned at the top of the tab (scrolled): they get room above them then.
-    const folderToolbarPinned = ref(false);
-    let pinnedContainer = null;
-    const updatePinned = () => {
-      const element = folderToolbar.value;
-      if (!element || !pinnedContainer) return;
-      folderToolbarPinned.value = element.getBoundingClientRect().top <= pinnedContainer.getBoundingClientRect().top + 1;
-      // (Pinned, it has more room above, so it is taller: the toolbar under it sticks after that.)
-      folderToolbarHeight.value = pinnedHeight(element);
-    };
-    // (One pixel less than it is, rounded down: the toolbar under it overlaps its edge instead of leaving a gap that shows what is behind.)
-    const pinnedHeight = (element) => Math.max(0, Math.floor(element.getBoundingClientRect().height) - 1);
-    let folderToolbarObserver = null;
-    onMounted(() => {
-      const element = folderToolbar.value;
-      if (!element) return;
-      folderToolbarHeight.value = pinnedHeight(element);
-      pinnedContainer = element.closest('.editor-container');
-      if (pinnedContainer) {
-        pinnedContainer.addEventListener('scroll', updatePinned);
-        updatePinned();
-      }
-      if (typeof ResizeObserver !== 'undefined') {
-        folderToolbarObserver = new ResizeObserver(() => {
-          folderToolbarHeight.value = pinnedHeight(element);
-        });
-        folderToolbarObserver.observe(element, {box: 'border-box'});
-      }
-    });
-    onBeforeUnmount(() => {
-      if (folderToolbarObserver) folderToolbarObserver.disconnect();
-      if (pinnedContainer) pinnedContainer.removeEventListener('scroll', updatePinned);
-    });
+    // The pinned folders: the toolbar under them sticks after them (hooks/pinned-toolbar.js).
+    const {folderToolbar, folderToolbarHeight, folderToolbarPinned} = usePinnedFolders();
 
     // Folders for the cards (see hooks/card-folders.js and components/CardFolderBar.vue): the tables keep their numbers and their place in the
     // one list, a folder is only for looking after them. The folders are `folders` of the storage, the folder a table is in its `folder`.
@@ -767,23 +715,8 @@ export default defineComponent({
     });
     const cardHandleListeners = wrapHandleListeners(dragHandleListeners);
 
-    // Same "growing padding + a bottom border once actually scrolled"
-    // treatment as GraphicEditorToolbar.vue's .graphic-editor-toolbar/
-    // isScrolled and MusicEditor.vue's .music-toolbar/
-    // isMusicToolbarScrolled (Composition API version, same reasoning as
-    // that file's comment on why this searches for .editor-container
-    // rather than reading $el directly).
-    const isDataToolbarScrolled = ref(false);
-    let dataToolbarScrollContainer = null;
-    const handleDataToolbarScroll = (event) => {
-      isDataToolbarScrolled.value = event.target.scrollTop > 0;
-    };
-    onMounted(() => {
-      dataToolbarScrollContainer = instance.proxy.$el.querySelector('.editor-container');
-      if (dataToolbarScrollContainer) {
-        dataToolbarScrollContainer.addEventListener('scroll', handleDataToolbarScroll);
-      }
-    });
+    // The toolbar grows and gains a line once the tab is scrolled (hooks/pinned-toolbar.js).
+    const isDataToolbarScrolled = useScrolledFlag();
     const handleHistoryHotkey = (event) => {
       const history = undoRedoKind(event);
       const table = selectedTable.value;
@@ -799,9 +732,6 @@ export default defineComponent({
     onMounted(() => window.addEventListener('keydown', handleHistoryHotkey));
     onBeforeUnmount(() => {
       window.removeEventListener('keydown', handleHistoryHotkey);
-      if (dataToolbarScrollContainer) {
-        dataToolbarScrollContainer.removeEventListener('scroll', handleDataToolbarScroll);
-      }
     });
 
     const handleAddTable = () => {
@@ -1416,16 +1346,6 @@ export default defineComponent({
   width: 100%;
 }
 
-/* v-list-item's  default 0 16px padding stacks on top of v-card-text's,
-   pushing the data table card in further than the Score tab's, which sits
-   directly in a v-card-text with no list-item wrapper. Zeroing both sides
-   (not just left, as this used to) keeps the card's right edge from sitting
-   16px further in than its left edge. */
-.entry-list-item {
-  padding-left: 0;
-  padding-right: 0;
-}
-
 /* Same fix, and matching 8px/12px values, as BackgroundEditor.vue's
    .background-list/.entry-list-item rules - v-list-item__content's default
    12px top/bottom padding was adding extra space between cards beyond
@@ -1477,38 +1397,12 @@ export default defineComponent({
   width: 100%;
 }
 
-/* overflow: visible added alongside the padding reset (see MusicEditor.vue's
-   identical fix) - stops this element's default "overflow: hidden" from
-   clipping a selected card's 2px outline - min-width: 0 has to come
-   with it (same comment there for the full explanation): overflow: visible
-   silently undoes a flex item's default 0 min-width, letting it refuse
-   to shrink below its widest content (a wide table) instead of the
-   tab's width. */
-.entry-list-item >>> .v-list-item__content {
-  padding: 0;
-  overflow: visible;
-  min-width: 0;
-}
-
 /* No max-width (used to cap at 640px) - a table with many columns needs the
    full width of the data area to keep them all visible at once without
    shrinking each one down too far (see .data-values/.data-value-field). */
 .data-card {
   position: relative;
   width: 100%;
-}
-
-/* Same reasoning/placement as TextEditor.vue's .text-drag-handle (see
-   hooks/drag-reorder.js's comment) - only this top strip is actually
-   draggable, so click-and-drag still selects text everywhere else in the
-   card. */
-.data-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
 }
 
 /* Same two classes/reasoning as hooks/drag-reorder.js's  comment and
@@ -1521,27 +1415,9 @@ export default defineComponent({
   border-top: 3px solid var(--v-primary-base, #1976d2) !important;
 }
 
-/* Same placement/style as the Text tab's "ID: N" badge (TextEditor.vue's
-   .text-id-badge) - data tables are referenced by this same numeric id
-   (see dataTableSymbolName in blocks/data.js). Shifted right to clear
-   .data-collapse-btn, which sits in the same row to its left. */
+/* The card's ID (App.vue .card-id-badge; the blocks name a table by it), 2px lower on this tab. */
 .data-id-badge {
-  position: absolute;
   top: 10px;
-  left: 32px;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.6;
-}
-
-/* Same top-edge fix as .data-delete-btn, positioned at the opposite corner -
-   a smaller top offset than .data-delete-btn's, since this one has to line
-   up against .data-id-badge's text baseline right next to it, not just
-   sit inside the card. */
-.data-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
 }
 
 /* Same 20px reserved below the badge as the SoundFX tab's
@@ -1608,85 +1484,15 @@ export default defineComponent({
 /* The folders stay at the top of the tab when it scrolls, across its full width like the toolbars of the other tabs (the tab's 16px of padding is
    cancelled and put back); the toolbar of the tables sticks just under them. */
 .data-folder-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background-color: #fff;
   /* Close under the intro text while it is not pinned (the toolbar under it no longer has this margin). */
   margin-top: -10px;
-  margin-left: -16px;
-  margin-right: -16px;
-  /* 2px above the folders (in padding: a margin of the bar would run into the negative margin above), so they are as far under the label of the tab as
-     the toolbar of the Playfield tab is. */
-  padding: 2px 16px 0;
-  --toolbar-bleed: 16px;
-}
-
-.data-folder-toolbar >>> .card-folder-bar {
-  margin-top: 0;
-}
-
-/* Room above the folders when they are pinned: as far from the top of the tab as the Text tab's are. Not before, so they are as far under the label
-   of the tab as the toolbar of the Playfield tab is. */
-.data-folder-toolbar.folder-toolbar-pinned {
-  padding-top: 10px;
-}
-
-/* As far from the line of the folders to the icons under it as from the icons to the line under them: the room is in the padding of the toolbar
-   under the folders, not a margin between the two (a margin let what scrolls behind show between them while they are pinned). */
-.data-folder-toolbar + .data-toolbar {
-  padding-top: 8px;
-}
-/* Pinned: the toolbar overlaps the folders by a pixel, so it has that pixel more above the icons: as far above them as below. */
-.data-folder-toolbar + .data-toolbar.data-toolbar-scrolled {
-  padding-top: 11px;
-}
-
-.desaturate-app-colors .data-folder-toolbar {
-  background-color: #e1e1e1;
 }
 
 .data-toolbar {
-  position: sticky;
-  top: var(--sticky-toolbar-offset, 0px);
-  z-index: 2;
-  background-color: #fff;
-  padding-top: 4px;
-  padding-bottom: 4px;
-  transition: padding 0.15s ease;
-  /* For the line inside it (see the Sprite tab's toolbar). */
-  --toolbar-bleed: 16px;
-  /* Matches GraphicEditorToolbar.vue's 16px gap above exactly (measured
-     live against its padding plus its neighbours' margins, not guessed) -
-     a real reported case of this not already matching ("the spacing seems
-     wrong under the columns tab, match spacing similar to graphics editor
-     toolbar above/below"). The intro paragraph (directly above) is a
-     different element than that toolbar's neighbour, so copying its
-     padding alone (already matched above) didn't reproduce the same gap -
-     margin here instead. The gap BELOW is fixed on .data-list's margin-top
-     instead of a negative margin-bottom here - a negative margin on this
-     element specifically caused a real reported bug (a selected card's top
-     border rendering hidden): this toolbar is position: sticky with a
-     raised z-index so it stays above the scrolled-under list, and a
-     negative margin-bottom pulls its box (that z-index layer included)
-     down over the list's top edge, painting over whatever's there rather
-     than just reducing visual distance the way a negative margin normally
-     reads. */
-  /* Same "full-bleed" trick as GraphicEditorToolbar.vue's bleedStyle
-     (margin cancels the parent v-card-text's 16px side padding so this
-     bar's background spans the full window width, padding re-adds the
-     same 16px so the icons inside still line up with everything else on
-     the tab) - a real reported case of this not happening here
-     ("the data tab toolbar show[uld] span the full width of the window...
-     right now it looks like there's padding on the left/right"). A plain
-     static 16px, not a prop-driven bleedStyle - this tab only ever sits in
-     one single 16px-padded v-card-text, unlike that shared component,
-     which has to support whatever padding each different caller's
-     container happens to use. */
+  /* Across the full width of the tab (the margins cancel its 16px padding; --toolbar-bleed tells the line inside it). */
   margin-left: -16px;
   margin-right: -16px;
-  padding-left: 16px;
-  padding-right: 16px;
+  --toolbar-bleed: 16px;
 }
 
 .data-divider {
@@ -1708,13 +1514,6 @@ export default defineComponent({
   min-height: 28px;
 }
 
-/* Zeroes .data-icon-btn-size's margin: 0 1px (needed elsewhere on this
-   tab, where there's no shared flex gap doing the spacing) - same reasoning
-   as MusicEditor.vue's .music-toolbar-row >>> .music-icon-btn-size. */
-.data-toolbar-row >>> .data-icon-btn-size {
-  margin: 0;
-}
-
 /* The wider gap the graphic editor toolbar leaves after its first group of controls. */
 .data-toolbar-outer-divider {
   /* The same space either side as the other dividers of the row (its gap). */
@@ -1729,27 +1528,6 @@ export default defineComponent({
   height: 26px;
 }
 
-/* The same icon states as GraphicEditorToolbar.vue's .get-tools: the shared
-   rest color, a dimmer color when disabled (Vuetify's default disabled color was
-   a visibly stronger grey), darker on hover only while enabled, and the same
-   small press-in. */
-.data-toolbar-row >>> .v-btn:not(.pixel-grid-toggle-btn) .v-icon {
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.data-toolbar-row >>> .v-btn--disabled:not(.pixel-grid-toggle-btn) .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
-}
-
-.data-toolbar-row >>> .v-btn:not(.v-btn--disabled):not(.pixel-grid-toggle-btn):hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.data-toolbar-row >>> .v-btn:not(.v-btn--disabled):not(.pixel-grid-toggle-btn):active .v-icon {
-  transform: scale(0.82);
-}
-
 /* Same "grows + gains a bottom border once actually scrolled" treatment as
    GraphicEditorToolbar.vue's .graphic-editor-toolbar-scrolled. */
 /* The line at the bottom of the pinned toolbar takes the place of its last divider (no double line). */
@@ -1757,129 +1535,75 @@ export default defineComponent({
   display: none;
 }
 
-.data-toolbar-scrolled {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-/* "Soft Colors" (see App.vue's desaturate-app-colors class/comment) -
-   matches the darker .editor-container this bar is pinned inside of once
-   that's on, instead of staying the plain white every other surface swaps
-   away from. */
-.desaturate-app-colors .data-toolbar {
-  background-color: #e1e1e1;
-}
-
-/* Groups just Delete into the card's top-right corner now (Undo/Redo/
-   Duplicate/Copy/Paste/Export/Import all moved into the shared toolbar
-   above, acting on whichever card is selected - a real reported request,
-   "move the buttons on data cards up into a unified toolbar... leave the
-   delete buttons on the cards"), same corner (and offset) .data-collapse-btn
-   uses for the top-left. */
+/* Delete in the card's corner (App.vue .card-corner-toolbar); the other buttons are in the tab's toolbar. */
 .data-toolbar-top-right {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
   align-items: center;
   z-index: 1;
 }
 
-/* .data-icon-btn-size's size/icon-font-size rules - see App.vue's
-   shared, unscoped copy (moved there once confirmed byte-identical to
-   SoundFXEditor.vue's .soundfx-icon-btn-size/MusicEditor.vue's
-   .music-icon-btn-size). Split out from .data-flat-icon-btn below so it can
-   also apply to the Delete button without pulling in that class's hover
-   colour, which would override .delete-icon-btn's red-on-hover convention. */
-
-/* Same flat icon-button treatment as the Player Sprite tab's Export/Import
-   image buttons (PixelEditor.vue's .pixel-editor-tools rules): no grey box,
-   no elevation, dim at rest and darker on hover instead of Vuetify's default
-   hover circle. Use this same treatment for any new (non-delete) icon
-   buttons added elsewhere going forward. */
-.data-flat-icon-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
-}
-
-.data-flat-icon-btn::before {
-  display: none;
-}
-
-.data-flat-icon-btn >>> .v-icon {
-  color: rgba(0, 0, 0, 0.38) !important;
-  transition: color 0.15s ease;
-}
-
-.data-flat-icon-btn:hover >>> .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
 /* Same red/blue/orange App.vue's .player-item/.background-item
    sidebar tabs use for their identical icons - overrides
-   .data-flat-icon-btn's dim grey above (both rest and hover) so this
+   .flat-icon-btn's dim grey above (both rest and hover) so this
    toggle button's icon reads as "Sprite animation"/"Background" by color
    the same way the sidebar already does, not just by title text on hover.
    Dimmed via opacity at rest, same as every other format icon here dims via
-   a lower rgba alpha (.data-flat-icon-btn's 0.38 rest / 0.87 hover,
+   a lower rgba alpha (.flat-icon-btn's 0.38 rest / 0.87 hover,
    above) - opacity is used instead of another rgba tint (which would just
    fade toward white/grey, not this icon's color) so it fades toward
    transparent instead, dimming without ever losing that color identity.
-   Selectors deliberately repeat .data-flat-icon-btn's full prefix
+   Selectors deliberately repeat .flat-icon-btn's full prefix
    (rather than a shorter, more "obvious" selector) so each stays a strict
    superset of - and so always wins specificity over - the plain .v-icon
    rules above, regardless of source order. A shorter selector here was
    tried first and confirmed to lose that fight, leaving these stuck on
-   .data-flat-icon-btn's dim grey no matter what color was set. */
-.data-flat-icon-btn >>> .v-icon.data-format-icon-background,
-.data-flat-icon-btn >>> .v-icon.data-format-icon-titlescreen,
-.data-flat-icon-btn >>> .v-icon.data-format-icon-player0,
-.data-flat-icon-btn >>> .v-icon.data-format-icon-sound,
-.data-flat-icon-btn >>> .v-icon.data-format-icon-text {
+   .flat-icon-btn's dim grey no matter what color was set. */
+.flat-icon-btn >>> .v-icon.data-format-icon-background,
+.flat-icon-btn >>> .v-icon.data-format-icon-titlescreen,
+.flat-icon-btn >>> .v-icon.data-format-icon-player0,
+.flat-icon-btn >>> .v-icon.data-format-icon-sound,
+.flat-icon-btn >>> .v-icon.data-format-icon-text {
   opacity: 0.4;
   color: rgb(244, 67, 54) !important;
 }
 
-.data-flat-icon-btn >>> .v-icon.data-format-icon-titlescreen {
+.flat-icon-btn >>> .v-icon.data-format-icon-titlescreen {
   color: rgb(103, 58, 183) !important;
 }
 
-.data-flat-icon-btn >>> .v-icon.data-format-icon-background {
+.flat-icon-btn >>> .v-icon.data-format-icon-background {
   color: rgb(255, 152, 0) !important;
 }
 
-.data-flat-icon-btn >>> .v-icon.data-format-icon-sound {
+.flat-icon-btn >>> .v-icon.data-format-icon-sound {
   color: rgb(156, 39, 176) !important;
 }
 
-.data-flat-icon-btn >>> .v-icon.data-format-icon-text {
+.flat-icon-btn >>> .v-icon.data-format-icon-text {
   color: rgb(233, 30, 99) !important;
 }
 
-.data-flat-icon-btn:hover >>> .v-icon.data-format-icon-background,
-.data-flat-icon-btn:hover >>> .v-icon.data-format-icon-titlescreen,
-.data-flat-icon-btn:hover >>> .v-icon.data-format-icon-player0,
-.data-flat-icon-btn:hover >>> .v-icon.data-format-icon-sound,
-.data-flat-icon-btn:hover >>> .v-icon.data-format-icon-text {
+.flat-icon-btn:hover >>> .v-icon.data-format-icon-background,
+.flat-icon-btn:hover >>> .v-icon.data-format-icon-titlescreen,
+.flat-icon-btn:hover >>> .v-icon.data-format-icon-player0,
+.flat-icon-btn:hover >>> .v-icon.data-format-icon-sound,
+.flat-icon-btn:hover >>> .v-icon.data-format-icon-text {
   opacity: 1;
   color: rgb(244, 67, 54) !important;
 }
 
-.data-flat-icon-btn:hover >>> .v-icon.data-format-icon-titlescreen {
+.flat-icon-btn:hover >>> .v-icon.data-format-icon-titlescreen {
   color: rgb(103, 58, 183) !important;
 }
 
-.data-flat-icon-btn:hover >>> .v-icon.data-format-icon-background {
+.flat-icon-btn:hover >>> .v-icon.data-format-icon-background {
   color: rgb(255, 152, 0) !important;
 }
 
-.data-flat-icon-btn:hover >>> .v-icon.data-format-icon-sound {
+.flat-icon-btn:hover >>> .v-icon.data-format-icon-sound {
   color: rgb(156, 39, 176) !important;
 }
 
-.data-flat-icon-btn:hover >>> .v-icon.data-format-icon-text {
+.flat-icon-btn:hover >>> .v-icon.data-format-icon-text {
   color: rgb(233, 30, 99) !important;
 }
 
@@ -1892,11 +1616,11 @@ export default defineComponent({
    (e.g. App.vue's sidebar tab icon rule), confirmed directly as a real
    reported gap ("check the full app for elements that may not be getting
    updated colors"). */
-.desaturate-app-colors .data-flat-icon-btn >>> .v-icon.data-format-icon-background,
-.desaturate-app-colors .data-flat-icon-btn >>> .v-icon.data-format-icon-titlescreen,
-.desaturate-app-colors .data-flat-icon-btn >>> .v-icon.data-format-icon-player0,
-.desaturate-app-colors .data-flat-icon-btn >>> .v-icon.data-format-icon-sound,
-.desaturate-app-colors .data-flat-icon-btn >>> .v-icon.data-format-icon-text {
+.desaturate-app-colors .flat-icon-btn >>> .v-icon.data-format-icon-background,
+.desaturate-app-colors .flat-icon-btn >>> .v-icon.data-format-icon-titlescreen,
+.desaturate-app-colors .flat-icon-btn >>> .v-icon.data-format-icon-player0,
+.desaturate-app-colors .flat-icon-btn >>> .v-icon.data-format-icon-sound,
+.desaturate-app-colors .flat-icon-btn >>> .v-icon.data-format-icon-text {
   filter: saturate(50%) brightness(0.85);
 }
 
@@ -2203,7 +1927,7 @@ export default defineComponent({
   border: none !important;
 }
 
-/* Same size/flat treatment as .data-icon-btn-size elsewhere in this app,
+/* Same size/flat treatment as .flat-icon-btn elsewhere in this app,
    just without that class's hover colour override (this button's
    default red-on-hover, from the "delete" styling below, should stay).
    Pushed to the right edge of the row (margin-left: auto) - the [index]

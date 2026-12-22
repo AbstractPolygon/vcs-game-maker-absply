@@ -127,7 +127,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': SPRITE_POOL_COLOUR,
     'extensions': ['sprite_pool_warning'],
-    'tooltip': 'Gives the players from the first to the last the id, so the other Sprite pool blocks only name the id. Put it once, anywhere (System start is a good place); it does nothing while the game runs. Two pools should not share a player.',
+    'tooltip': 'Makes the players from the first to the last a pool with this id. Put it once.',
   },
   {
     'type': 'sprite_pool_spawn',
@@ -143,7 +143,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': SPRITE_POOL_COLOUR,
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
-    'tooltip': 'Takes the first free (hidden) sprite of the pool, shows it and runs the blocks inside with it as the "pool sprite" (choose that in a Player block\'s player list). When every sprite is in use the blocks under "if no sprite is free" run instead. The blocks inside are built once for each sprite of the pool. Hide the pool at the start of the game with "Release all sprites in pool".',
+    'tooltip': 'Takes a free sprite of the pool and runs the blocks inside with it.',
   },
   {
     'type': 'sprite_pool_each',
@@ -157,7 +157,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': SPRITE_POOL_COLOUR,
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
-    'tooltip': 'Runs the blocks inside once for each shown sprite of the pool, with it as the "pool sprite" (choose that in a Player block\'s player list). The blocks inside are built once for each sprite of the pool.',
+    'tooltip': 'Runs the blocks inside for each shown sprite of the pool.',
   },
   {
     'type': 'sprite_pool_release',
@@ -166,7 +166,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': SPRITE_POOL_COLOUR,
-    'tooltip': 'Hides the pool sprite so the pool can hand it out again. Only inside a Sprite pool block. Move it away also puts it at y 200 on DPC+ (y 0 on PXE).',
+    'tooltip': 'Hides the pool sprite so it can be used again.',
   },
   {
     'type': 'sprite_pool_release_player',
@@ -180,7 +180,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': SPRITE_POOL_COLOUR,
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
-    'tooltip': 'Frees and hides one sprite of the pool, from anywhere (not only inside a Sprite pool block). The player has to be one of the players of the pool with that id. Move it away also puts it at y 200 on DPC+ (y 0 on PXE).',
+    'tooltip': 'Frees and hides one sprite of the pool.',
   },
   {
     'type': 'sprite_pool_release_all',
@@ -193,7 +193,7 @@ Blockly.defineBlocksWithJsonArray([
     'nextStatement': null,
     'colour': SPRITE_POOL_COLOUR,
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
-    'tooltip': 'Hides every sprite of the pool; use it at the start of the game. Move them away also puts them at y 200 on DPC+ (y 0 on PXE).',
+    'tooltip': 'Hides every sprite of the pool.',
   },
   {
     'type': 'sprite_pool_full',
@@ -215,7 +215,7 @@ Blockly.defineBlocksWithJsonArray([
     'output': 'Boolean',
     'colour': SPRITE_POOL_COLOUR,
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
-    'tooltip': 'True while at least one sprite of the pool is hidden. Use it in an If block to spawn only when there is room.',
+    'tooltip': 'True while the pool has a free sprite.',
   },
 ]);
 

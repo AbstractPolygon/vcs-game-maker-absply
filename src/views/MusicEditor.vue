@@ -4,19 +4,16 @@
       <v-card-title>Music (beta 1.5)</v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message music-intro-paragraph">
-          Compose songs here, then play one at runtime with a "Play song" block (Actions tab).
-          A song is a sequence of patterns (drag to reorder, or repeat one in a row); each
-          pattern holds one or more instrument tracks, note by note, with its tempo if it
-          needs one.
+          Compose songs from patterns. Play one with a "Play song" block.
         </p>
       </v-card-text>
-      <div class="music-toolbar" :class="{'music-toolbar-scrolled': isMusicToolbarScrolled}" v-if="activeSong()">
+      <div class="music-toolbar tab-toolbar" :class="{'music-toolbar-scrolled tab-toolbar-scrolled': isMusicToolbarScrolled}" v-if="activeSong()">
         <div class="music-toolbar-row">
           <v-btn
             icon
             small
             :title="UNDO_TITLE"
-            class="music-flat-icon-btn music-icon-btn-size"
+            class="flat-icon-btn"
             :disabled="!canToolbarHistory('undo')"
             @click="() => handleToolbarHistory('undo')"
           >
@@ -26,7 +23,7 @@
             icon
             small
             :title="REDO_TITLE"
-            class="music-flat-icon-btn music-icon-btn-size"
+            class="flat-icon-btn"
             :disabled="!canToolbarHistory('redo')"
             @click="() => handleToolbarHistory('redo')"
           >
@@ -36,8 +33,8 @@
           <v-btn
             icon
             small
-            title="Save every song in this project (with the instruments they use) to a single .JSON song bank file"
-            class="music-flat-icon-btn music-icon-btn-size"
+            title="Save all songs to a .JSON song bank"
+            class="flat-icon-btn"
             @click="handleExportSongBank"
           >
             <v-icon>mdi-database-export</v-icon>
@@ -45,8 +42,8 @@
           <v-btn
             icon
             small
-            title="Load a .JSON song bank file - a song whose name matches one already here has its contents replaced; every other song in the file is added"
-            class="music-flat-icon-btn music-icon-btn-size"
+            title="Load a .JSON song bank; songs with the same name are replaced"
+            class="flat-icon-btn"
             @click="handleImportSongBank"
           >
             <v-icon>mdi-database-import</v-icon>
@@ -56,7 +53,7 @@
             icon
             small
             title="Export song to .JSON file"
-            class="music-flat-icon-btn music-icon-btn-size"
+            class="flat-icon-btn"
             @click="() => handleExportSong(activeSong())"
           >
             <v-icon>mdi-export</v-icon>
@@ -65,7 +62,7 @@
             icon
             small
             title="Import song from .JSON file"
-            class="music-flat-icon-btn music-icon-btn-size"
+            class="flat-icon-btn"
             @click="() => handleImportSong(activeSong())"
           >
             <v-icon>mdi-import</v-icon>
@@ -74,7 +71,7 @@
             icon
             small
             title="Export song to a .MID file (a MIDI track for each channel, at the song's tempo)"
-            class="music-flat-icon-btn music-icon-btn-size"
+            class="flat-icon-btn"
             @click="() => handleExportSongMidi(activeSong())"
           >
             <v-icon>mdi-file-music-outline</v-icon>
@@ -82,8 +79,8 @@
           <v-btn
             icon
             small
-            title="Import a .MID file: as a new song or in place of this one (a dialog after the file is picked sets the channel and instrument of each of its tracks)"
-            class="music-flat-icon-btn music-icon-btn-size"
+            title="Import a .MID file"
+            class="flat-icon-btn"
             @click="handleImportSongMidi"
           >
             <v-icon>mdi-file-music</v-icon>
@@ -92,14 +89,14 @@
           <v-btn
             icon
             small
-            class="music-flat-icon-btn music-icon-btn-size"
-            :class="{'music-icon-btn-active': autoFollowPlayback}"
+            class="flat-icon-btn"
+            :class="{'flat-icon-btn-active': autoFollowPlayback}"
             :title="autoFollowPlayback ?
               'Auto-switch to whichever pattern is playing: on' :
               'Auto-switch to whichever pattern is playing: off'"
             @click="autoFollowPlayback = !autoFollowPlayback"
           >
-            <v-icon small>mdi-target</v-icon>
+            <v-icon>mdi-target</v-icon>
           </v-btn>
           <v-btn
             icon
@@ -107,16 +104,16 @@
             :title="activeSong().loop ?
               'Loop the song until stopped (on) - the same switch as the Sequencer\'s' :
               'Loop the song until stopped (off) - the same switch as the Sequencer\'s'"
-            :class="['music-flat-icon-btn', 'music-icon-btn-size', {'music-icon-btn-active': activeSong().loop}]"
+            :class="['flat-icon-btn', {'flat-icon-btn-active': activeSong().loop}]"
             @click="() => handleToggleLoopSong(activeSong())"
           >
-            <v-icon small>{{ activeSong().loop ? 'mdi-repeat' : 'mdi-repeat-off' }}</v-icon>
+            <v-icon>{{ activeSong().loop ? 'mdi-repeat' : 'mdi-repeat-off' }}</v-icon>
           </v-btn>
           <v-btn
             icon
             small
             title="Stop the song or pattern playing (Space)"
-            class="music-flat-icon-btn music-icon-btn-size"
+            class="flat-icon-btn"
             @click="handleStop"
           >
             <v-icon>mdi-stop</v-icon>
@@ -124,9 +121,8 @@
           <v-btn
             icon
             small
-            :title="playingSongId === activeSong().id ? 'Playing...' : 'Play the song: every lane of the Sequencer (Space)'"
-            :class="['music-flat-icon-btn', 'music-icon-btn-size',
-              {'music-icon-btn-active': playingSongId === activeSong().id}]"
+            :title="playingSongId === activeSong().id ? 'Playing...' : 'Play the song (Space)'"
+            :class="['flat-icon-btn', {'flat-icon-btn-active': playingSongId === activeSong().id}]"
             @click="() => handlePlaySong(activeSong())"
           >
             <v-icon>{{ playingSongId === activeSong().id ? 'mdi-volume-high' : 'mdi-play' }}</v-icon>
@@ -145,7 +141,7 @@
           >
                 <div class="music-id-badge">ID:{{ song.id }}<graphic-bytes :measured="measuredGraphicBytes.songs[song.id]" :graphic="song"
                   :estimate="songBytesEstimates[song.id]" what="song"
-                  estimate-title="About how many ROM bytes this song's note data takes: its patterns made into pages for each channel, a pattern played again counted once; a build measures it" /></div>
+                  estimate-title="About how many ROM bytes this song takes; a build measures it" /></div>
 
                 <v-card-text class="music-name-section pattern-name-row song-name-row">
                   <v-combobox
@@ -157,17 +153,16 @@
                     @change="(value) => handleSongFieldChange(value)"
                   />
                   <div class="pattern-actions-row">
-                    <v-btn icon small class="music-icon-btn-size" title="Add song" @click="handleAddSong">
-                      <v-icon small>mdi-plus</v-icon>
+                    <v-btn icon small class="flat-icon-btn" title="Add song" @click="handleAddSong">
+                      <v-icon>mdi-plus</v-icon>
                     </v-btn>
-                    <v-btn icon small class="music-icon-btn-size" title="Duplicate this song" @click="() => handleDuplicateSong(song)">
-                      <v-icon small>mdi-content-duplicate</v-icon>
+                    <v-btn icon small class="flat-icon-btn" title="Duplicate this song" @click="() => handleDuplicateSong(song)">
+                      <v-icon>mdi-content-duplicate</v-icon>
                     </v-btn>
                     <confirm-delete-menu
                       v-if="state.songs.length > 1"
                       title="Delete this song?"
                       activator-title="Delete this song"
-                      icon-btn-class="music-icon-btn-size"
                       @confirm="handleDeleteSong(song)"
                     />
                   </div>
@@ -183,12 +178,7 @@
                 </v-card-text>
 
                 <v-card-text class="music-sequence-section">
-                  <div class="option-section-header" @click="() => toggleSequenceCollapsed(song)">
-                    <v-btn icon small :title="isSequenceCollapsed(song) ? 'Show this song\'s sequence' : 'Hide this song\'s sequence'">
-                      <v-icon>{{ isSequenceCollapsed(song) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-                    </v-btn>
-                    <span class="text-subtitle-1">Sequencer</span>
-                  </div>
+                  <section-header label="Sequencer" :collapsed="isSequenceCollapsed(song)" expand-title="Show this song's sequence" collapse-title="Hide this song's sequence" @toggle="() => toggleSequenceCollapsed(song)" />
                   <div v-if="!isSequenceCollapsed(song)" class="playlist">
                     <div class="piano-roll-zoom-row sequencer-toolbar">
                       <div class="subdivision-controls">
@@ -196,43 +186,43 @@
                           icon
                           small
                           :title="UNDO_TITLE"
-                          class="music-flat-icon-btn music-icon-btn-size piano-roll-transport-btn"
+                          class="flat-icon-btn piano-roll-transport-btn"
                           :disabled="!reorderCanUndo"
                           @click="handleSequencerUndo"
                         >
-                          <v-icon small>mdi-undo</v-icon>
+                          <v-icon>mdi-undo</v-icon>
                         </v-btn>
                         <v-btn
                           icon
                           small
                           :title="REDO_TITLE"
-                          class="music-flat-icon-btn music-icon-btn-size piano-roll-transport-btn"
+                          class="flat-icon-btn piano-roll-transport-btn"
                           :disabled="!reorderCanRedo"
                           @click="handleSequencerRedo"
                         >
-                          <v-icon small>mdi-redo</v-icon>
+                          <v-icon>mdi-redo</v-icon>
                         </v-btn>
                         <v-divider class="music-toolbar-divider" vertical />
                         <v-btn
                           icon
                           small
-                          title="Move (drag a clip along its lane or to another lane; drag its right edge to repeat it)"
-                          class="music-flat-icon-btn music-icon-btn-size piano-roll-tool-btn music-icon-btn-active"
+                          title="Move clips"
+                          class="flat-icon-btn piano-roll-tool-btn flat-icon-btn-active"
                         >
-                          <v-icon small>mdi-cursor-move</v-icon>
+                          <v-icon>mdi-cursor-move</v-icon>
                         </v-btn>
                         <v-divider class="music-toolbar-divider" vertical />
                         <v-btn
                           icon
                           small
-                          class="music-flat-icon-btn music-icon-btn-size snap-toggle-btn"
-                          :class="{'music-icon-btn-active': sequencerSnapEnabled, 'snap-toggle-btn-off': !sequencerSnapEnabled}"
+                          class="flat-icon-btn snap-toggle-btn"
+                          :class="{'flat-icon-btn-active': sequencerSnapEnabled, 'snap-toggle-btn-off': !sequencerSnapEnabled}"
                           :title="sequencerSnapEnabled ?
                             'Disable clip snap (move clips freely, ignoring the slice count beside it)' :
                             'Enable clip snap (clips start on the slices of a step set beside it)'"
                           @click="() => { sequencerSnapEnabled = !sequencerSnapEnabled; }"
                         >
-                          <v-icon small>mdi-magnet</v-icon>
+                          <v-icon>mdi-magnet</v-icon>
                         </v-btn>
                         <v-select
                           dense
@@ -250,11 +240,11 @@
                               icon
                               small
                               title="Add pattern (at the end of the lane chosen beside it)"
-                              class="music-flat-icon-btn music-icon-btn-size"
+                              class="flat-icon-btn"
                               v-bind="attrs"
                               v-on="on"
                             >
-                              <v-icon small>mdi-playlist-plus</v-icon>
+                              <v-icon>mdi-playlist-plus</v-icon>
                             </v-btn>
                           </template>
                           <v-list dense>
@@ -279,13 +269,13 @@
                       </div>
                       <div class="piano-roll-zoom-and-playback">
                         <div class="piano-roll-zoom-controls">
-                          <v-btn icon small class="piano-roll-zoom-icon-btn music-flat-icon-btn music-icon-btn-size" title="Fit zoom to this song's clips"
+                          <v-btn icon small class="piano-roll-zoom-icon-btn flat-icon-btn" title="Fit zoom to this song's clips"
                             @click="() => handleFitSequencerZoom(song)">
-                            <v-icon small>mdi-backup-restore</v-icon>
+                            <v-icon>mdi-backup-restore</v-icon>
                           </v-btn>
                           <span class="piano-roll-zoom-label">{{ Math.round(sequencerZoom * 100) }}%</span>
-                          <v-btn icon small class="piano-roll-zoom-icon-btn music-flat-icon-btn music-icon-btn-size" title="Zoom out" @click="() => stepSequencerZoom(-1)">
-                            <v-icon small>mdi-magnify-minus-outline</v-icon>
+                          <v-btn icon small class="piano-roll-zoom-icon-btn flat-icon-btn" title="Zoom out" @click="() => stepSequencerZoom(-1)">
+                            <v-icon>mdi-magnify-minus-outline</v-icon>
                           </v-btn>
                           <v-slider
                             dense
@@ -296,8 +286,8 @@
                             :value="Math.round(sequencerZoom * 100)"
                             @input="(percent) => { sequencerZoom = percent / 100; }"
                           />
-                          <v-btn icon small class="piano-roll-zoom-icon-btn music-flat-icon-btn music-icon-btn-size" title="Zoom in" @click="() => stepSequencerZoom(1)">
-                            <v-icon small>mdi-magnify-plus-outline</v-icon>
+                          <v-btn icon small class="piano-roll-zoom-icon-btn flat-icon-btn" title="Zoom in" @click="() => stepSequencerZoom(1)">
+                            <v-icon>mdi-magnify-plus-outline</v-icon>
                           </v-btn>
                         </div>
                         <!-- (The song's loop, stop and play, as the Pattern Editor's toolbar has the pattern's; the same as the Music toolbar's.) -->
@@ -306,16 +296,16 @@
                             icon
                             small
                             :title="song.loop ? 'Loop the song until stopped (on)' : 'Loop the song until stopped (off)'"
-                            :class="['music-flat-icon-btn', 'music-icon-btn-size', {'music-icon-btn-active': song.loop}]"
+                            :class="['flat-icon-btn', {'flat-icon-btn-active': song.loop}]"
                             @click="() => handleToggleLoopSong(song)"
                           >
-                            <v-icon small>{{ song.loop ? 'mdi-repeat' : 'mdi-repeat-off' }}</v-icon>
+                            <v-icon>{{ song.loop ? 'mdi-repeat' : 'mdi-repeat-off' }}</v-icon>
                           </v-btn>
                           <v-btn
                             icon
                             small
                             title="Stop the song or pattern playing (Space)"
-                            class="music-flat-icon-btn music-icon-btn-size"
+                            class="flat-icon-btn"
                             @click="handleStop"
                           >
                             <v-icon>mdi-stop</v-icon>
@@ -323,8 +313,8 @@
                           <v-btn
                             icon
                             small
-                            :title="playingSongId === song.id ? 'Playing...' : 'Play the song: every lane of the Sequencer (Space)'"
-                            :class="['music-flat-icon-btn', 'music-icon-btn-size', {'music-icon-btn-active': playingSongId === song.id}]"
+                            :title="playingSongId === song.id ? 'Playing...' : 'Play the song (Space)'"
+                            :class="['flat-icon-btn', {'flat-icon-btn-active': playingSongId === song.id}]"
                             @click="() => handlePlaySong(song)"
                           >
                             <v-icon>{{ playingSongId === song.id ? 'mdi-volume-high' : 'mdi-play' }}</v-icon>
@@ -356,8 +346,7 @@
                           <div
                             class="piano-roll-label playlist-lane-label"
                             :style="{height: `${playlistLaneHeightOf(lane.value)}px`}"
-                            :title="`Lane of ${lane.text}: the instrument rows set to Any (lane) play on this channel. Double-click to expand or ` +
-                              'collapse it (expanded, its clips show their notes)'"
+                            :title="`Lane of ${lane.text}. Double-click to expand or collapse`"
                             @dblclick="() => togglePlaylistLane(lane.value)"
                           >{{ lane.text }}</div>
                           <div class="playlist-columns playlist-lane" :style="playlistTrackStyle(song)">
@@ -368,9 +357,7 @@
                                 class="playlist-clip"
                                 :class="{'playlist-clip-blocked': clipBlocked(song, clip), 'playlist-clip-playing': clipPlaying(song, clip)}"
                                 :style="clipStyle(song, clip)"
-                                :title="`Clip ${clip.index + 1} (its place among the song's clips, for the &quot;When sequence chip ... has finished ` +
-                                  'playing&quot; blocks). Click to edit this pattern; drag to move it (along the lane or to another); drag its right edge ' +
-                                  'to make it longer or shorter'"
+                                :title="`Clip ${clip.index + 1}: click to edit, drag to move`"
                                 @mousedown="(event) => handleClipPointerDown(song, clip, event)"
                               >
                                 <span class="sequence-chip-id-badge" title="The ID of this clip's pattern">ID:{{ clip.patternId }}</span>
@@ -391,7 +378,7 @@
                                 >×</span>
                                 <div
                                   class="playlist-clip-resize"
-                                  title="Drag to make this clip longer (the pattern repeats) or shorter (cut on the snap, also shorter than the pattern)"
+                                  title="Drag to make this clip longer or shorter"
                                   @mousedown="(event) => handleClipPointerDown(song, clip, event, 'repeat')"
                                 ></div>
                               </div>
@@ -409,22 +396,14 @@
                     </div>
                     <div
                       class="piano-roll-height-resize-handle"
-                      title="Drag to make the lanes taller or shorter (tall lanes show the notes of each clip's pattern)"
+                      title="Drag to resize the lanes"
                       @mousedown.prevent="startPlaylistResize"
                     />
                   </div>
 
                   <template v-if="activePattern(song)">
                   <v-divider class="my-2" />
-                  <div
-                    class="option-section-header"
-                    @click="() => togglePatternCollapsed(song, activePattern(song))"
-                  >
-                    <v-btn icon small :title="isPatternCollapsed(song, activePattern(song)) ? 'Expand this pattern' : 'Collapse this pattern'">
-                      <v-icon>{{ isPatternCollapsed(song, activePattern(song)) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-                    </v-btn>
-                    <span class="text-subtitle-1">Pattern Editor</span>
-                  </div>
+                  <section-header label="Pattern Editor" :collapsed="isPatternCollapsed(song, activePattern(song))" expand-title="Expand this pattern" collapse-title="Collapse this pattern" @toggle="() => togglePatternCollapsed(song, activePattern(song))" />
                   <div v-if="!isPatternCollapsed(song, activePattern(song))" class="option-section-content pattern-section-content">
                     <v-card-text class="music-name-section pattern-name-row">
                       <div class="music-id-badge option-section-pattern-id-badge">ID:{{ activePattern(song).id }}</div>
@@ -447,17 +426,16 @@
                         @change="() => handleStepCountChange(song, activePattern(song))"
                       />
                       <div class="pattern-actions-row">
-                        <v-btn icon small class="music-icon-btn-size" title="Add pattern" @click="() => handleAddPattern(song)">
-                          <v-icon small>mdi-plus</v-icon>
+                        <v-btn icon small class="flat-icon-btn" title="Add pattern" @click="() => handleAddPattern(song)">
+                          <v-icon>mdi-plus</v-icon>
                         </v-btn>
-                        <v-btn icon small class="music-icon-btn-size" title="Duplicate this pattern" @click="() => handleDuplicatePattern(song, activePattern(song))">
-                          <v-icon small>mdi-content-duplicate</v-icon>
+                        <v-btn icon small class="flat-icon-btn" title="Duplicate this pattern" @click="() => handleDuplicatePattern(song, activePattern(song))">
+                          <v-icon>mdi-content-duplicate</v-icon>
                         </v-btn>
                         <confirm-delete-menu
                           v-if="song.patterns.length > 1"
                           title="Delete this pattern?"
                           activator-title="Delete this pattern"
-                          icon-btn-class="music-icon-btn-size"
                           @confirm="handleDeletePattern(song, activePattern(song))"
                         />
                       </div>
@@ -540,7 +518,7 @@
                             class="track-channel-select"
                             :items="channelItemsFor(track)"
                             :disabled="isVoiceTrack(track)"
-                            :title="isVoiceTrack(track) ? 'A voice is spoken by the AtariVox, which says one phrase at a time: the music channel that keeps the time of its notes is chosen for you' : undefined"
+                            :title="isVoiceTrack(track) ? 'A voice is spoken by the AtariVox' : undefined"
                             :value="shownTrackChannel(track)"
                             @change="(value) => { track.channel = value; handleChildChange(); }"
                           />
@@ -548,67 +526,67 @@
                             <v-btn
                               icon
                               small
-                              class="music-flat-icon-btn music-icon-btn-size"
+                              class="flat-icon-btn"
                               :title="isTrackHidden(activePattern(song), track) ?
-                                'Show this instrument\'s notes in the piano roll' : 'Hide this instrument\'s notes in the piano roll'"
+                                'Show this instrument\'s notes' : 'Hide this instrument\'s notes'"
                               @click="() => handleToggleTrackVisibility(activePattern(song), track)"
                             >
-                              <v-icon small>{{ isTrackHidden(activePattern(song), track) ? 'mdi-eye-off' : 'mdi-eye' }}</v-icon>
+                              <v-icon>{{ isTrackHidden(activePattern(song), track) ? 'mdi-eye-off' : 'mdi-eye' }}</v-icon>
                             </v-btn>
                             <v-btn
                               icon
                               small
-                              class="music-flat-icon-btn music-icon-btn-size"
-                              :class="{'music-icon-btn-active': explicitlyMutedTrack(song, track)}"
+                              class="flat-icon-btn"
+                              :class="{'flat-icon-btn-active': explicitlyMutedTrack(song, track)}"
                               :title="explicitlyMutedTrack(song, track) ?
                                 'Unmute this instrument during playback (every pattern in this song)' :
                                 'Mute this instrument during playback (every pattern in this song)'"
                               @click="() => handleToggleTrackMute(song, activePattern(song), track)"
                             >
-                              <v-icon small>{{ explicitlyMutedTrack(song, track) ? 'mdi-alpha-m-box' : 'mdi-alpha-m-box-outline' }}</v-icon>
+                              <v-icon>{{ explicitlyMutedTrack(song, track) ? 'mdi-alpha-m-box' : 'mdi-alpha-m-box-outline' }}</v-icon>
                             </v-btn>
                             <v-btn
                               icon
                               small
-                              class="music-flat-icon-btn music-icon-btn-size"
-                              :class="{'music-icon-btn-active': isTrackSoloed(song, track)}"
+                              class="flat-icon-btn"
+                              :class="{'flat-icon-btn-active': isTrackSoloed(song, track)}"
                               :title="isTrackSoloed(song, track) ?
                                 'Unsolo this instrument' :
-                                'Solo this instrument (silences every other instrument in this song during playback)'"
+                                'Solo this instrument'"
                               @click="() => handleToggleTrackSolo(song, activePattern(song), track)"
                             >
-                              <v-icon small>{{ isTrackSoloed(song, track) ? 'mdi-alpha-s-box' : 'mdi-alpha-s-box-outline' }}</v-icon>
+                              <v-icon>{{ isTrackSoloed(song, track) ? 'mdi-alpha-s-box' : 'mdi-alpha-s-box-outline' }}</v-icon>
                             </v-btn>
                             <v-btn
                               icon
                               small
-                              class="music-flat-icon-btn music-icon-btn-size"
+                              class="flat-icon-btn"
                               title="Copy this instrument's notes"
                               @click="() => handleCopyTrack(track)"
                             >
-                              <v-icon small>mdi-content-copy</v-icon>
+                              <v-icon>mdi-content-copy</v-icon>
                             </v-btn>
                             <v-btn
                               icon
                               small
-                              class="music-flat-icon-btn music-icon-btn-size"
+                              class="flat-icon-btn"
                               :disabled="!copiedTrackNotes"
                               title="Paste copied notes onto this instrument"
                               @click="() => handlePasteTrack(track)"
                             >
-                              <v-icon small>mdi-content-paste</v-icon>
+                              <v-icon>mdi-content-paste</v-icon>
                             </v-btn>
                             <v-menu v-if="activePattern(song).tracks.length > 1" top>
                               <template v-slot:activator="{ on, attrs }">
                                 <v-btn
                                   icon
                                   small
-                                  class="music-flat-icon-btn music-icon-btn-size"
+                                  class="flat-icon-btn"
                                   title="Remove this instrument row"
                                   v-bind="attrs"
                                   v-on="on"
                                 >
-                                  <v-icon small>mdi-delete</v-icon>
+                                  <v-icon>mdi-delete</v-icon>
                                 </v-btn>
                               </template>
                               <v-card>
@@ -663,59 +641,59 @@
                             icon
                             small
                             :title="UNDO_TITLE"
-                            class="music-flat-icon-btn music-icon-btn-size piano-roll-transport-btn"
+                            class="flat-icon-btn piano-roll-transport-btn"
                             :disabled="!canUndoPattern(song, activePattern(song)) && !reorderCanUndo"
                             @click="() => handleUndoPattern(song, activePattern(song))"
                           >
-                            <v-icon small>mdi-undo</v-icon>
+                            <v-icon>mdi-undo</v-icon>
                           </v-btn>
                           <v-btn
                             icon
                             small
                             :title="REDO_TITLE"
-                            class="music-flat-icon-btn music-icon-btn-size piano-roll-transport-btn"
+                            class="flat-icon-btn piano-roll-transport-btn"
                             :disabled="!canRedoPattern(song, activePattern(song)) && !reorderCanRedo"
                             @click="() => handleRedoPattern(song, activePattern(song))"
                           >
-                            <v-icon small>mdi-redo</v-icon>
+                            <v-icon>mdi-redo</v-icon>
                           </v-btn>
                           <v-divider class="music-toolbar-divider" vertical />
                           <v-btn
                             icon
                             small
                             title="Move (V, drag a placed note to a different pitch/step)"
-                            class="music-flat-icon-btn music-icon-btn-size piano-roll-tool-btn"
-                            :class="{'music-icon-btn-active': pianoRollTool === 'move'}"
+                            class="flat-icon-btn piano-roll-tool-btn"
+                            :class="{'flat-icon-btn-active': pianoRollTool === 'move'}"
                             @click="() => setPianoRollTool('move')"
                           >
-                            <v-icon small>mdi-cursor-move</v-icon>
+                            <v-icon>mdi-cursor-move</v-icon>
                           </v-btn>
                           <v-btn
                             icon
                             small
                             title="Draw (B, click to place a note)"
-                            class="music-flat-icon-btn music-icon-btn-size piano-roll-tool-btn"
-                            :class="{'music-icon-btn-active': pianoRollTool === 'draw'}"
+                            class="flat-icon-btn piano-roll-tool-btn"
+                            :class="{'flat-icon-btn-active': pianoRollTool === 'draw'}"
                             @click="() => setPianoRollTool('draw')"
                           >
-                            <v-icon small>mdi-pencil</v-icon>
+                            <v-icon>mdi-pencil</v-icon>
                           </v-btn>
                           <v-btn
                             icon
                             small
                             title="Erase (E, click a placed note to remove it)"
-                            class="music-flat-icon-btn music-icon-btn-size piano-roll-tool-btn"
-                            :class="{'music-icon-btn-active': pianoRollTool === 'erase'}"
+                            class="flat-icon-btn piano-roll-tool-btn"
+                            :class="{'flat-icon-btn-active': pianoRollTool === 'erase'}"
                             @click="() => setPianoRollTool('erase')"
                           >
-                            <v-icon small>mdi-eraser</v-icon>
+                            <v-icon>mdi-eraser</v-icon>
                           </v-btn>
                           <v-btn
                             icon
                             small
                             title="Rectangle select (M, drag to select multiple notes - use Move to drag them together)"
-                            class="music-flat-icon-btn music-icon-btn-size piano-roll-tool-btn"
-                            :class="{'music-icon-btn-active': pianoRollTool === 'select'}"
+                            class="flat-icon-btn piano-roll-tool-btn"
+                            :class="{'flat-icon-btn-active': pianoRollTool === 'select'}"
                             @click="() => setPianoRollTool('select')"
                           >
                             <svg class="v-icon piano-roll-marquee-icon" viewBox="0 0 24 24">
@@ -726,14 +704,14 @@
                           <v-btn
                             icon
                             small
-                            class="music-flat-icon-btn music-icon-btn-size snap-toggle-btn"
-                            :class="{'music-icon-btn-active': snapEnabled, 'snap-toggle-btn-off': !snapEnabled}"
+                            class="flat-icon-btn snap-toggle-btn"
+                            :class="{'flat-icon-btn-active': snapEnabled, 'snap-toggle-btn-off': !snapEnabled}"
                             :title="snapEnabled ?
-                              'Disable note duration snap (place/resize notes freely, ignoring the slice count below)' :
+                              'Turn off note snap' :
                               'Enable note duration snap (place/resize notes snapped to the slice count below)'"
                             @click="handleToggleSnap"
                           >
-                            <v-icon small>mdi-magnet</v-icon>
+                            <v-icon>mdi-magnet</v-icon>
                           </v-btn>
                           <v-select
                             dense
@@ -751,48 +729,48 @@
                             small
                             :title="midiTitle()"
                             :disabled="!midiAvailable"
-                            class="music-flat-icon-btn music-icon-btn-size"
-                            :class="{'music-icon-btn-active': midiOn}"
+                            class="flat-icon-btn"
+                            :class="{'flat-icon-btn-active': midiOn}"
                             @click="handleToggleMidi"
                           >
-                            <v-icon small>mdi-piano</v-icon>
+                            <v-icon>mdi-piano</v-icon>
                           </v-btn>
                           <v-btn
                             icon
                             small
                             :title="midiRecord ?
-                              'Record from the MIDI keyboard (on): while the pattern plays, each key held writes its note at the playhead' :
-                              'Record from the MIDI keyboard (off): plays the pattern, and each key held writes its note at the playhead'"
+                              'Record from the MIDI keyboard (on)' :
+                              'Record from the MIDI keyboard (off)'"
                             :disabled="!midiAvailable"
-                            class="music-flat-icon-btn music-icon-btn-size midi-record-btn"
-                            :class="{'music-icon-btn-active': midiRecord, 'midi-record-btn-on': midiRecord}"
+                            class="flat-icon-btn midi-record-btn"
+                            :class="{'flat-icon-btn-active': midiRecord, 'midi-record-btn-on': midiRecord}"
                             @click="() => handleToggleMidiRecord(song)"
                           >
-                            <v-icon small>mdi-record</v-icon>
+                            <v-icon>mdi-record</v-icon>
                           </v-btn>
                           <v-btn
                             icon
                             small
                             :title="midiStepMode ?
-                              'Step by step from the MIDI keyboard (on): each key writes its note at the cursor and moves it on (Left / Right move the cursor a step)' :
-                              'Step by step from the MIDI keyboard (off): each key writes its note at the cursor and moves it on (Left / Right move the cursor a step)'"
+                              'Step entry from the MIDI keyboard (on)' :
+                              'Step entry from the MIDI keyboard (off)'"
                             :disabled="!midiAvailable"
-                            class="music-flat-icon-btn music-icon-btn-size"
-                            :class="{'music-icon-btn-active': midiStepMode}"
+                            class="flat-icon-btn"
+                            :class="{'flat-icon-btn-active': midiStepMode}"
                             @click="() => handleToggleMidiStepMode(song)"
                           >
-                            <v-icon small>mdi-debug-step-over</v-icon>
+                            <v-icon>mdi-debug-step-over</v-icon>
                           </v-btn>
                         </div>
                         <div class="piano-roll-zoom-and-playback">
                           <div class="piano-roll-zoom-controls">
-                            <v-btn icon small class="piano-roll-zoom-icon-btn music-flat-icon-btn music-icon-btn-size" title="Fit zoom to this pattern's length"
+                            <v-btn icon small class="piano-roll-zoom-icon-btn flat-icon-btn" title="Fit zoom to this pattern's length"
                               @click="() => handleFitZoom(song, activePattern(song))">
-                              <v-icon small>mdi-backup-restore</v-icon>
+                              <v-icon>mdi-backup-restore</v-icon>
                             </v-btn>
                             <span class="piano-roll-zoom-label">{{ Math.round(pianoRollZoom * 100) }}%</span>
-                            <v-btn icon small class="piano-roll-zoom-icon-btn music-flat-icon-btn music-icon-btn-size" title="Zoom out" @click="() => stepPianoRollZoom(-1)">
-                              <v-icon small>mdi-magnify-minus-outline</v-icon>
+                            <v-btn icon small class="piano-roll-zoom-icon-btn flat-icon-btn" title="Zoom out" @click="() => stepPianoRollZoom(-1)">
+                              <v-icon>mdi-magnify-minus-outline</v-icon>
                             </v-btn>
                             <v-slider
                               dense
@@ -803,8 +781,8 @@
                               :value="Math.round(pianoRollZoom * 100)"
                               @input="(percent) => { pianoRollZoom = percent / 100; }"
                             />
-                            <v-btn icon small class="piano-roll-zoom-icon-btn music-flat-icon-btn music-icon-btn-size" title="Zoom in" @click="() => stepPianoRollZoom(1)">
-                              <v-icon small>mdi-magnify-plus-outline</v-icon>
+                            <v-btn icon small class="piano-roll-zoom-icon-btn flat-icon-btn" title="Zoom in" @click="() => stepPianoRollZoom(1)">
+                              <v-icon>mdi-magnify-plus-outline</v-icon>
                             </v-btn>
                           </div>
                           <div class="pattern-playback-controls">
@@ -812,7 +790,7 @@
                               icon
                               small
                               title="Export pattern to .JSON file (Shift+E)"
-                              class="music-flat-icon-btn music-icon-btn-size"
+                              class="flat-icon-btn"
                               @click="() => handleExportPattern(activePattern(song))"
                             >
                               <v-icon>mdi-export</v-icon>
@@ -821,7 +799,7 @@
                               icon
                               small
                               title="Import pattern from .JSON file (Shift+I)"
-                              class="music-flat-icon-btn music-icon-btn-size"
+                              class="flat-icon-btn"
                               @click="() => handleImportPattern(song, activePattern(song))"
                             >
                               <v-icon>mdi-import</v-icon>
@@ -832,17 +810,16 @@
                               :title="song.patternPreviewLoop ?
                                 'Loop the pattern until stopped (on) - for every pattern of this song' :
                                 'Loop the pattern until stopped (off) - for every pattern of this song'"
-                              :class="['music-flat-icon-btn', 'music-icon-btn-size',
-                                {'music-icon-btn-active': song.patternPreviewLoop}]"
+                              :class="['flat-icon-btn', {'flat-icon-btn-active': song.patternPreviewLoop}]"
                               @click="() => handleToggleLoopPattern(song)"
                             >
-                              <v-icon small>{{ song.patternPreviewLoop ? 'mdi-repeat' : 'mdi-repeat-off' }}</v-icon>
+                              <v-icon>{{ song.patternPreviewLoop ? 'mdi-repeat' : 'mdi-repeat-off' }}</v-icon>
                             </v-btn>
                             <v-btn
                               icon
                               small
                               title="Stop the song or pattern playing (Shift+Space)"
-                              class="music-flat-icon-btn music-icon-btn-size"
+                              class="flat-icon-btn"
                               @click="handleStop"
                             >
                               <v-icon>mdi-stop</v-icon>
@@ -850,9 +827,8 @@
                             <v-btn
                               icon
                               small
-                              :title="playingPatternId === activePattern(song).id ? 'Playing...' : 'Play only this pattern, every instrument of it (Shift+Space)'"
-                              :class="['music-flat-icon-btn', 'music-icon-btn-size',
-                                {'music-icon-btn-active': playingPatternId === activePattern(song).id}]"
+                              :title="playingPatternId === activePattern(song).id ? 'Playing...' : 'Play this pattern (Shift+Space)'"
+                              :class="['flat-icon-btn', {'flat-icon-btn-active': playingPatternId === activePattern(song).id}]"
                               @click="() => handlePlayPattern(song, activePattern(song))"
                             >
                               <v-icon>{{ playingPatternId === activePattern(song).id ? 'mdi-volume-high' : 'mdi-play' }}</v-icon>
@@ -1040,8 +1016,7 @@
               <v-radio label="Replace the current song" value="replace" :disabled="!activeSong()" />
             </v-radio-group>
             <div class="midi-import-info">
-              Tempo {{ Math.round(midiImport.tempo) }} BPM. A channel plays one note at a time: where notes sound together the highest is kept. A note an
-              instrument cannot play is moved an octave (or to its nearest note); the notes go on the note duration snap.
+              Tempo {{ Math.round(midiImport.tempo) }} BPM. A channel plays one note at a time.
             </div>
             <div v-for="source in midiImport.sources" :key="source.key" class="midi-import-row">
               <div class="midi-import-name" :title="`Track ${source.track + 1}, MIDI channel ${source.channel + 1}`">
@@ -1123,6 +1098,9 @@ import {
   computed, defineComponent, getCurrentInstance, nextTick, onBeforeMount, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, watch,
 } from '@vue/composition-api';
 import Vue from 'vue';
+import SectionHeader from '../components/SectionHeader.vue';
+import {useScrolledFlag} from '../hooks/pinned-toolbar';
+import {clampPianoRollZoom, usePianoRollSize} from '../hooks/piano-roll-size';
 import {saveAs} from 'file-saver';
 import {songToMidi, parseMidi, midiSongParts} from '../utils/midi-file';
 import {max} from 'lodash';
@@ -1156,8 +1134,9 @@ import {processSoundEffectsStorageDefaults} from '../blocks/soundfx';
 import {channelOptions} from '../blocks/sound';
 import {getDateInfix} from '../utils/date';
 import {openFileDialog} from '../utils/file';
-import {audfByMidiForAudc, getCanonicalNoteRows, noteAudv, soundHasTunableNotes, RAW_FREQUENCY_ROWS,
-  rawFrequencyOf, voiceNoteRows, VOICE_NOTE_MIN_MIDI, VOICE_NOTE_MAX_MIDI} from '../utils/music-notes';
+import {audfByMidiForAudc, noteAudv, soundHasTunableNotes, rawFrequencyOf, VOICE_NOTE_MIN_MIDI, VOICE_NOTE_MAX_MIDI} from '../utils/music-notes';
+import {currentSharedNoteRows, middleCRowIndex, PIANO_ROLL_CELL_WIDTH_BASE, PIANO_ROLL_LABEL_WIDTH, PIANO_ROLL_ROW_HEIGHT_PX, ROLL_EXTRA_ROWS,
+  setVoiceRowsWanted} from '../utils/piano-roll-rows';
 import {effectiveTempo, getPlaybackHead, getSongPlaybackStep, playPattern, playSequence, previewPatternNote, setTrackMuted,
   stopPatternPlayback, stopPreviewNote} from '../utils/music-playback';
 import {getAudioContext, peekAudioContext} from '../utils/sound-preview';
@@ -1169,44 +1148,6 @@ import {fileSafeName, readMusicFile, remapTrackInstruments, saveMusicFile, sound
 import {dpcSettings} from '../utils/chip-settings';
 import {channelIsTia, soundChipOf} from '../utils/sound-chip';
 
-// The piano roll's  zoom range (25%-1600%) goes well past the shared
-// hooks/zoom.js's  discrete ZOOM_LEVELS (used by the sprite/background/
-// score editors, capped at 400%) - a plain continuous slider here instead,
-// stored separately so it doesn't disturb those editors'  zoom levels.
-const PIANO_ROLL_ZOOM_KEY = 'vcs-game-maker.zoom.music-piano-roll';
-const clampPianoRollZoom = (value) => (Number.isFinite(value) ? Math.min(16, Math.max(0.25, value)) : 1);
-
-// The volume row's  height (see .piano-roll-volume-cell) - draggable via
-// its  resize handle (handleVolumeRowResizeMove below), same idea as the
-// piano roll's  horizontal zoom just above, just for this row's vertical
-// size instead. Stored separately (shared-across-every-song
-// scope) rather than folded into pianoRollZoom - zooming the pitch grid and
-// resizing this row are independent adjustments, a project with a lot of
-// fine per-note volume automation wants this tall regardless of whatever
-// horizontal zoom the pitch grid above it happens to be at right now.
-// 64 (the old fixed CSS height) is the default floor; the max is generous
-// enough for fine per-note volume work without letting one drag make the
-// row absurdly, unusably tall.
-const VOLUME_ROW_HEIGHT_KEY = 'vcs-game-maker.music-piano-roll.volume-row-height';
-const VOLUME_ROW_HEIGHT_MIN = 64;
-const VOLUME_ROW_HEIGHT_MAX = 320;
-const clampVolumeRowHeight = (value) =>
-  (Number.isFinite(value) ? Math.min(VOLUME_ROW_HEIGHT_MAX, Math.max(VOLUME_ROW_HEIGHT_MIN, value)) :
-    VOLUME_ROW_HEIGHT_MIN);
-
-// Same idea as VOLUME_ROW_HEIGHT_KEY just above, for the pitch grid's
-// height instead - previously a flat, un-resizable 340px (.piano-roll-
-// scroll's old max-height). 340 is kept as the default so existing
-// projects/sessions open at the exact same height as before until the user
-// actually drags the new handle between it and the volume row.
-const PIANO_ROLL_HEIGHT_KEY = 'vcs-game-maker.music-piano-roll.pitch-grid-height';
-const PIANO_ROLL_HEIGHT_MIN = 120;
-const PIANO_ROLL_HEIGHT_MAX = 800;
-const PIANO_ROLL_HEIGHT_DEFAULT = 340;
-const clampPianoRollHeight = (value) =>
-  (Number.isFinite(value) ? Math.min(PIANO_ROLL_HEIGHT_MAX, Math.max(PIANO_ROLL_HEIGHT_MIN, value)) :
-    PIANO_ROLL_HEIGHT_DEFAULT);
-
 // Which instrument rows are muted/soloed for pattern/song preview playback -
 // a view preference (see mutedTrackIds/soloedTrackIds below), but one that
 // should survive navigating away to another tab and back, not just reset
@@ -1214,59 +1155,6 @@ const clampPianoRollHeight = (value) =>
 // now live in hooks/project.js, shared with generators/bbasic/music.js so
 // the compiled ROM honors the exact same mute/solo state as this tab's
 // preview - see isMusicTrackMuted's  comment there.
-
-// The only "row" an untunable instrument (see utils/music-notes.js) ever
-// gets - it has no clean pitch to offer a real piano roll for, just an
-// on/off hit per note event.
-const HIT_ROW = [{midi: 'hit', label: 'Hit'}];
-// Below the Hit row: a row for each frequency (see RAW_FREQUENCY_ROWS in utils/music-notes.js), for a sound type with no in-tune notes.
-const FREQUENCY_ROWS = RAW_FREQUENCY_ROWS;
-
-// Every row of the piano roll (the rows drawn are taken from it, see
-// shownNoteRows) - hoisted to module scope so the Move tool's
-// drag logic can look up a row by index/offset too, not just render them.
-// The pitched rows depend on the kernel (see getCanonicalNoteRows), so this is read when needed, not kept.
-let sharedNoteRowsCache = {source: null, rows: [...HIT_ROW, ...FREQUENCY_ROWS]};
-// The rows of a voice instrument (see voiceNoteRows) are among them while the project has one (set by the editor, see shownNoteRows below).
-let voiceRowsWanted = false;
-const currentSharedNoteRows = () => {
-  const canonical = getCanonicalNoteRows();
-  const key = voiceRowsWanted ? 'voice' : '';
-  if (sharedNoteRowsCache.source !== canonical || sharedNoteRowsCache.key !== key) {
-    let source = canonical;
-    if (voiceRowsWanted) {
-      const have = new Set(canonical.map((row) => row.midi));
-      source = [...canonical, ...voiceNoteRows().filter((row) => !have.has(row.midi))].sort((a, b) => b.midi - a.midi);
-    }
-    sharedNoteRowsCache = {source: canonical, key, rows: [...source, ...HIT_ROW, ...FREQUENCY_ROWS]};
-  }
-  return sharedNoteRowsCache.rows;
-};
-// .piano-roll-cell's fixed CSS height (see its rule further down) -
-// duplicated here as a named constant (not read from the DOM) since the
-// Move tool's vertical drag needs to convert a pixel Y-delta into a row
-// count entirely in JS, and this value never actually changes (unlike the
-// pattern's per-step width, which DOES scale with pianoRollZoom and so
-// has to come from cellWidthPx() instead).
-const PIANO_ROLL_ROW_HEIGHT_PX = 20;
-
-// The piano roll only zooms horizontally (steps get wider) - there's no
-// vertical zoom, so this is the step width at 100% zoom; multiply by the
-// current zoom factor (see pianoRollZoom below) to get the actual width.
-const PIANO_ROLL_CELL_WIDTH_BASE = 28;
-// Matches .piano-roll-label-spacer/.piano-roll-label's  flex-basis -
-// the row-label column's width doesn't scale with zoom, so it has to be
-// subtracted before dividing the remaining space among this pattern's
-// steps (see handleFitZoom). Wide enough for a black-key row's  combined
-// "C#4/Db4"-style label (see noteLabel in utils/music-notes.js) - a natural
-// note's  shorter single-name label ("C4") fits with room to spare.
-// Sized generously past the widest real label (measured ~50px) rather than
-// exactly to it - flex-shrink:0 on both rules means actual content wider
-// than this basis would grow the column anyway (each .piano-roll-row is its
-// independent flex container, so a mix of over- and under-width rows
-// breaks the grid's  column alignment down the page - a real, visible
-// bug this fixes).
-const PIANO_ROLL_LABEL_WIDTH = 58;
 
 // Every new instrument row plays on the channel of the playlist lane its pattern's clip is on (Any (lane)), so where a pattern plays is
 // set by its clip; its Channel dropdown can still set a channel for the row.
@@ -1277,29 +1165,9 @@ const emptyTrack = (id, soundEffectId, channel = LANE_CHANNEL) => ({
   notes: [],
 });
 
-// The piano roll opens with middle C (C4, or the shown row nearest to it) in the middle of its view. It opened at its top row (B8), far
-// above the notes of most songs.
-const MIDDLE_C = 60;
-const middleCRowIndex = (rows) => {
-  let nearest = -1;
-  let nearestDistance = Infinity;
-  rows.forEach((row, index) => {
-    if (typeof row.midi !== 'number') return;
-    const distance = Math.abs(row.midi - MIDDLE_C);
-    if (distance < nearestDistance) {
-      nearest = index;
-      nearestDistance = distance;
-    }
-  });
-  return Math.max(0, nearest);
-};
-// The piano roll draws the rows in its view and this many above and below (the rest are space of the same height): a pattern of 64 steps
-// has over a hundred rows, 6500 cells, and drawing them all made the Pattern Editor slow to open and every redraw slow. The rows drawn
-// change when the view is scrolled past them.
-const ROLL_EXTRA_ROWS = 16;
 
 export default defineComponent({
-  components: {ConfirmDeleteMenu, DimControls, GraphicBytes},
+  components: {SectionHeader, ConfirmDeleteMenu, DimControls, GraphicBytes},
   directives: {
     // On the piano roll's scrolling box: the function given runs each time one is put in the page (the Pattern Editor opened, another
     // song shown), straight away: it is in the page with its size, and the check of the rows drawn after the render (see onUpdated) then
@@ -1315,101 +1183,11 @@ export default defineComponent({
     const darkModeStorage = useDarkModeStorage();
     const soundEffectsStorage = useSoundEffectsStorage();
     const configurationStorage = useConfigurationStorage();
-    const pianoRollZoomStored = ref(clampPianoRollZoom(parseFloat(localStorage.getItem(PIANO_ROLL_ZOOM_KEY))));
-    const pianoRollZoom = computed({
-      get: () => pianoRollZoomStored.value,
-      set(value) {
-        const zoom = clampPianoRollZoom(value);
-        pianoRollZoomStored.value = zoom;
-        localStorage.setItem(PIANO_ROLL_ZOOM_KEY, String(zoom));
-      },
-    });
-
-    const volumeRowHeightStored = ref(
-        clampVolumeRowHeight(parseFloat(localStorage.getItem(VOLUME_ROW_HEIGHT_KEY))));
-    const volumeRowHeight = computed({
-      get: () => volumeRowHeightStored.value,
-      set(value) {
-        const height = clampVolumeRowHeight(value);
-        volumeRowHeightStored.value = height;
-        localStorage.setItem(VOLUME_ROW_HEIGHT_KEY, String(height));
-      },
-    });
-
-    // Drag-to-resize for the volume row's  handle (see
-    // .piano-roll-volume-resize-handle in the template) - same
-    // mousedown/mousemove/mouseup-on-window shape as startResize/
-    // handleResizeMove below (a note's  length handle), just tracking
-    // one ref instead of mutating a note, and with no "overlapping note"
-    // concerns to speak of.
-    const volumeRowResizing = ref(null);
-    const handleVolumeRowResizeMove = (event) => {
-      if (!volumeRowResizing.value) return;
-      const {startClientY, startHeight} = volumeRowResizing.value;
-      volumeRowHeight.value = startHeight + (event.clientY - startClientY);
-    };
-    const stopVolumeRowResize = () => {
-      volumeRowResizing.value = null;
-      window.removeEventListener('mousemove', handleVolumeRowResizeMove);
-      window.removeEventListener('mouseup', stopVolumeRowResize);
-    };
-    const startVolumeRowResize = (event) => {
-      volumeRowResizing.value = {startClientY: event.clientY, startHeight: volumeRowHeight.value};
-      window.addEventListener('mousemove', handleVolumeRowResizeMove);
-      window.addEventListener('mouseup', stopVolumeRowResize);
-    };
-
-    const pianoRollHeightStored = ref(
-        clampPianoRollHeight(parseFloat(localStorage.getItem(PIANO_ROLL_HEIGHT_KEY))));
-    const pianoRollHeight = computed({
-      get: () => pianoRollHeightStored.value,
-      set(value) {
-        const height = clampPianoRollHeight(value);
-        pianoRollHeightStored.value = height;
-        localStorage.setItem(PIANO_ROLL_HEIGHT_KEY, String(height));
-      },
-    });
-
-    // Drag-to-resize for the pitch grid's handle, sitting on the same
-    // boundary line as the volume row's handle just above (the top edge of
-    // the volume row IS the bottom edge of the pitch grid) - same shape as
-    // startVolumeRowResize/handleVolumeRowResizeMove, just growing the
-    // pitch grid instead of the volume row when dragged down.
-    const pianoRollResizing = ref(null);
-    const handlePianoRollResizeMove = (event) => {
-      if (!pianoRollResizing.value) return;
-      const {startClientY, startHeight, sign} = pianoRollResizing.value;
-      pianoRollHeight.value = startHeight + sign * (event.clientY - startClientY);
-    };
-    const stopPianoRollResize = () => {
-      pianoRollResizing.value = null;
-      window.removeEventListener('mousemove', handlePianoRollResizeMove);
-      window.removeEventListener('mouseup', stopPianoRollResize);
-    };
-    const startPianoRollResize = (event) => {
-      pianoRollResizing.value = {startClientY: event.clientY, startHeight: pianoRollHeight.value, sign: 1};
-      window.addEventListener('mousemove', handlePianoRollResizeMove);
-      window.addEventListener('mouseup', stopPianoRollResize);
-    };
-    // Same drag, from the grid's TOP edge instead of its bottom one - sign
-    // is flipped (dragging UP, a negative clientY delta, has to GROW the
-    // grid here, the opposite of the bottom handle) since this handle sits
-    // above the content instead of below it.
-    const startPianoRollResizeTop = (event) => {
-      pianoRollResizing.value = {startClientY: event.clientY, startHeight: pianoRollHeight.value, sign: -1};
-      window.addEventListener('mousemove', handlePianoRollResizeMove);
-      window.addEventListener('mouseup', stopPianoRollResize);
-    };
-
-    // A fixed multiplicative step (not a fixed percentage-point step, the
-    // way hooks/zoom.js's  discrete ZOOM_LEVELS effectively are) - this
-    // slider's  range (25%-1600%, a 64x span, see clampPianoRollZoom)
-    // is far too wide for a flat +25-point step to feel usable at either
-    // end: fine-grained down near 25%, but would take dozens of clicks to
-    // reach 1600%. Clamped by pianoRollZoom's  setter above either way.
-    const stepPianoRollZoom = (direction) => {
-      pianoRollZoom.value = direction > 0 ? pianoRollZoom.value * 1.25 : pianoRollZoom.value / 1.25;
-    };
+    // The piano roll's zoom and heights, and its height handles (hooks/piano-roll-size.js).
+    const {
+      pianoRollZoom, stepPianoRollZoom, volumeRowHeight, startVolumeRowResize, pianoRollHeight, startPianoRollResize,
+      startPianoRollResizeTop,
+    } = usePianoRollSize();
     // The step width 100% zoom itself means - always recalibrated (see
     // recalculateFitBaseWidth) to whatever width makes the CURRENT pattern's
     // steps exactly fill the visible area, so 100% always reads as "fit
@@ -1465,7 +1243,7 @@ export default defineComponent({
       if (!rows) {
         // (The rows of a voice instrument are among them while the project has one; read here, in the render, so a new voice instrument
         // draws them.)
-        voiceRowsWanted = soundEffects().some(isVoiceInstrument);
+        setVoiceRowsWanted(soundEffects().some(isVoiceInstrument));
         rows = currentSharedNoteRows().filter((row) => !rowHiddenForVoice(pattern, row));
         renderCache.shownRows.set(pattern, rows);
       }
@@ -1551,7 +1329,6 @@ export default defineComponent({
       };
       nextTick(() => requestAnimationFrame(attempt));
     };
-
 
     const state = computed({
       get() {
@@ -1780,18 +1557,8 @@ export default defineComponent({
     const instance = getCurrentInstance();
     const forceUpdate = () => instance.proxy.$forceUpdate();
 
-    // Same "growing padding + a bottom border once actually scrolled"
-    // treatment as GraphicEditorToolbar.vue's .graphic-editor-toolbar/
-    // isScrolled - that component finds its .editor-container ancestor
-    // in an Options API mounted() hook; this is the Composition API
-    // equivalent, using instance.proxy.$el (this component's root is
-    // itself .editor-container's PARENT div, not that element, so this has
-    // to search for it rather than just reading $el directly).
-    const isMusicToolbarScrolled = ref(false);
-    let musicToolbarScrollContainer = null;
-    const handleMusicToolbarScroll = (event) => {
-      isMusicToolbarScrolled.value = event.target.scrollTop > 0;
-    };
+    // The toolbar grows and gains a line once the tab is scrolled (hooks/pinned-toolbar.js).
+    const isMusicToolbarScrolled = useScrolledFlag();
     // The piano roll's toolbar (.piano-roll-zoom-row) is ALSO sticky (see
     // its CSS) and needs to stack directly below this one rather than
     // overlapping it - but .music-toolbar's height isn't a fixed constant:
@@ -1807,10 +1574,6 @@ export default defineComponent({
     let musicToolbarResizeObserver = null;
 
     onMounted(() => {
-      musicToolbarScrollContainer = instance.proxy.$el.querySelector('.editor-container');
-      if (musicToolbarScrollContainer) {
-        musicToolbarScrollContainer.addEventListener('scroll', handleMusicToolbarScroll);
-      }
       const musicToolbarEl = instance.proxy.$el.querySelector('.music-toolbar');
       if (musicToolbarEl && window.ResizeObserver) {
         musicToolbarResizeObserver = new ResizeObserver(() => {
@@ -1820,9 +1583,6 @@ export default defineComponent({
       }
     });
     onBeforeUnmount(() => {
-      if (musicToolbarScrollContainer) {
-        musicToolbarScrollContainer.removeEventListener('scroll', handleMusicToolbarScroll);
-      }
       if (musicToolbarResizeObserver) {
         musicToolbarResizeObserver.disconnect();
       }
@@ -4654,8 +4414,6 @@ export default defineComponent({
       window.removeEventListener('mousemove', handleVolumeBarMove);
       window.removeEventListener('mouseup', stopVolumeDrag);
       window.removeEventListener('resize', handleWindowResize);
-      window.removeEventListener('mousemove', handlePianoRollResizeMove);
-      window.removeEventListener('mouseup', stopPianoRollResize);
       window.removeEventListener('mousemove', handleNoteDragMove);
       window.removeEventListener('mouseup', stopNoteDrag);
       window.removeEventListener('mousemove', handleMarqueeSelectMove);
@@ -4827,9 +4585,8 @@ export default defineComponent({
     const midiTitle = () => {
       if (!midiAvailable) return 'MIDI keyboard: this browser has no Web MIDI';
       if (midiError.value) return `MIDI keyboard: could not start (${midiError.value}). Click to try again`;
-      if (!midiOn.value) return 'MIDI keyboard (off): click to play the instrument being edited from a MIDI keyboard';
-      return `MIDI keyboard (on, ${midiInputCount.value} ${midiInputCount.value === 1 ? 'input' : 'inputs'}): ` +
-        'keys play the instrument being edited; a key it cannot play flashes its row red. Click to turn off';
+      if (!midiOn.value) return 'MIDI keyboard (off): click to turn on';
+      return `MIDI keyboard (on, ${midiInputCount.value} ${midiInputCount.value === 1 ? 'input' : 'inputs'}): click to turn off`;
     };
     const handleToggleMidiRecord = async (song) => {
       if (midiRecord.value) {
@@ -5035,1785 +4792,4 @@ export default defineComponent({
   },
 });
 </script>
-<style scoped>
-/* .alpha-notice - see App.vue's shared, unscoped rule. */
-
-.editor-container {
-  position: absolute;
-  overflow: auto;
-  top: 0;
-  bottom: 0;
-  width: 100%;
-}
-
-/* Left/right zeroed too - .song-card is a plain div now (no border/padding
- - see its comment), so this v-card-text's default 16px
-   side padding used to stack with the inner v-card-text sections'
-   (.music-name-section etc.) default 16px, reading as double-wide
-   padding down the left/right edges compared to the rest of the tab. Those
-   inner sections' padding is what actually insets the content now. */
-.song-list-section {
-  /* 8px, not 0 - matches the content inset every other tab's card list
-     naturally has (Vuetify's default v-list padding-top, left unoverridden
-     on PlayerEditor.vue's .animation-list/DataEditor.vue's .data-list/
-     SoundFXEditor.vue's .soundfx-list), on top of .music-toolbar's 4px
-     margin-bottom - 4 + 8 = 12px toolbar-to-card-content, matching
-     GraphicEditorToolbar.vue's measured gap exactly instead of the
-     flat 4px this used to read as (a real reported case: "spacing below
-     music toolbar and music cards looks too close, matching spacing from
-     graphic editor toolbar and sprite card"... "yes use same padding
-     everywhere for consistency"). This section is a plain v-card-text
-     (not a v-list, unlike every other tab's card container), so it
-     never had that default to rely on - explicit here instead. */
-  padding-top: 8px;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-/* Narrow - the options themselves (1/2/4/8/16) are at most 2 characters,
-   room for up to 3 is plenty; this used to be a full-width field up top
-   with a long label, before moving next to each card's
-   zoom control (see .piano-roll-zoom-row). flex-shrink: 0 keeps it from
-   being squeezed by .piano-roll-zoom-controls' claim on space (see its
-   comment); the deep selectors strip Vuetify's default input
-   padding/min-width, which otherwise renders wider than 56px regardless of
-   this flex-basis, the same fix DataEditor.vue's .data-value-field uses. */
-/* Replaces the select's  floating "Snap" label (removed) - a magnet icon
-   reads as "snap" without needing text, and sitting outside the select's
-   56px-wide box (rather than Vuetify's built-in prepend-icon, which would
-   have squeezed into that same tight box alongside the value) leaves room
-   for both. align-items: center on the parent .piano-roll-zoom-row lines
-   this up on the same baseline as the reset-zoom button on the row's other
-   side. */
-.subdivision-controls {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* MDI has no dedicated "magnet-off" glyph (unlike mdi-repeat/mdi-repeat-off,
-   which the loop button swaps between) - a diagonal line drawn over the
-   plain magnet icon fakes that same "struck through" off-state look
-   instead. Sized/positioned to cross the icon itself, not this button's
-   whole 26px click-target box. */
-.snap-toggle-btn {
-  position: relative;
-}
-
-.snap-toggle-btn-off::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 18px;
-  height: 2px;
-  background-color: currentColor;
-  transform: translate(-50%, -50%) rotate(-45deg);
-  pointer-events: none;
-}
-
-/* Vuetify's  default (non-outlined) text-field/select style still
-   reserves some top padding for where a floating label would normally sit,
-   even with single-line - forcing the slot/control down to a 26px min-height
-   alone wasn't enough to cancel that out, so the field kept sitting visibly
-   lower than its 26px-tall neighbors (the snap toggle button, the
-   reset-zoom button). The negative margin-top pulls the whole field's box up to
-   compensate directly. */
-.subdivision-select {
-  flex: 0 0 56px;
-  margin-top: -6px;
-}
-
-.subdivision-select >>> .v-input__slot {
-  padding: 0 4px !important;
-  min-height: 26px !important;
-}
-
-.subdivision-select >>> .v-input__control {
-  min-height: 26px !important;
-}
-
-.subdivision-select >>> .v-select__selection {
-  margin: 0;
-}
-
-/* No card chrome (border/shadow/margin) - this is the single
-   editor now, not one card among several needing visual separation from
-   its neighbors. position: relative is still needed regardless (not
-   decorative) - .music-id-badge inside is absolutely positioned against
-   it. */
-.song-card {
-  position: relative;
-  width: 100%;
-}
-
-/* .music-id-badge's shared left offset (below) exists to clear the pattern
-   card's collapse button, still present there - the song card no
-   longer has an equivalent button (there's nothing left to collapse when
-   only one song is ever shown at a time), so its badge alone sits closer
-   to the edge, matching the toolbar buttons/fields around it. */
-/* Matches the Song name field's left edge below it (this v-card-text's
-   default 16px padding - unlike the Pattern section's fields, this
-   row's padding was never zeroed, see .pattern-section-content's
-   comment) - same alignment the Pattern ID badge now gets by just being a
-   plain flex sibling name field, with nothing extra reaching in
-   from the side to clear. */
-.song-card > .music-id-badge {
-  left: 16px;
-}
-
-.music-id-badge {
-  position: absolute;
-  top: 12px;
-  left: 32px;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.6;
-  /* Without an explicit value, this inherits whatever line-height its
-     surrounding context happens to resolve to - which isn't the same
-     everywhere this badge is used: the song card's badge sits in a
-     context that resolves to a tight ~13px, but the pattern card's
-     (nested one level deeper) resolves to Vuetify's default ~22px
-     instead, visibly pushing the id text down within that taller line
-     box even though top: 10px itself was identical in both. A fixed,
-     tight value keeps this badge's text position independent of
-     wherever it's placed. */
-  line-height: 1;
-}
-
-/* Same monospace/tight-line-height idea as .music-id-badge just above, but
-   lives INSIDE the chip (see the template) rather than floating over/beside
-   it. No explicit color here - the chip itself always carries Vuetify's
-   "dark" prop (white text), regardless of the chip's actual background
-   lightness/darkness (see .sequence-chip's "dark" in the template), so
-   this just inherits that same white rather than computing its
-   brightness-based color against patternSequenceColor - which looked
-   inconsistent (the pattern name and count staying white while the id badge
-   independently switched to black) since the two were following different
-   rules for text that's supposed to read as one unit. */
-.sequence-chip-id-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.75;
-  line-height: 1;
-  vertical-align: middle;
-  margin-right: 4px;
-}
-
-/* Export/Import/playback controls row, above the song editor's full-
-   width divider - same background/padding as GraphicEditorToolbar.vue's
-   .graphic-editor-toolbar (that component itself isn't reused here -
-   it's built entirely around a PixelEditor instance's tools, nothing
-   this tab has - but the visual treatment is copied so it reads as the
-   same kind of toolbar). */
-/* Sticks to the top of the tab's scrolling ancestor as everything below it
-   scrolls past - same position: sticky pattern as
-   GraphicEditorToolbar.vue's .graphic-editor-toolbar. z-index keeps it
-   above the scrolled-under song/pattern content (piano roll cells etc.). */
-.music-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background-color: #fff;
-  /* 4px/4px top/bottom (was 4px/16px) and an explicit margin-top (was
-     none) - a real reported case of this tab's toolbar being the
-     actual odd one out across the app's toolbars ("space above/below
-     sound tab toolbar still isn't consistent with other toolbars... stop
-     and play look even farther apart now on the sound tab AND music
-     toolbar" - DataEditor.vue's/SoundFXEditor.vue's toolbars had already
-     been matched to GraphicEditorToolbar.vue's measured 16px-above/4px-
-     below exactly; this one, still at its original 0px-above/16px-bottom-
-     padding, was the mismatch being compared against, not the other way
-     around).
-     margin-top is -10px: close under the intro text while the toolbar is not
-     pinned. The intro paragraph's 16px bottom margin collapses with this
-     one, so a positive value changes nothing - this negative one pulls the
-     toolbar up to a 6px gap (the DIM controls that used to sit above are in
-     the toolbar now, and a 16px gap read as too much). */
-  padding: 4px 16px;
-  margin-top: -10px;
-  /* Also removed the plain, always-visible <v-divider> this used to have
-     right after it in the template - sandwiched between this toolbar's
-     padding-bottom and .song-list-section's zero padding-top, it left
-     literally 0px of breathing room on either side of that divider line,
-     reading as cramped compared to every other toolbar's clean gap (a
-     real reported case: "space above/below music toolbar now looks
-     wrong"). An explicit margin-bottom instead, matching
-     GraphicEditorToolbar.vue's measured 4px gap below its toolbar - that
-     component has no such divider either, relying on the scrolled-state
-     border-bottom (.music-toolbar-scrolled, already matched to it) to
-     show a line only once actually scrolled, the same way this toolbar
-     already does now that the redundant static one is gone. */
-  /* Negative: the first thing in the song (its ID) is as far under the line as the sides of the tab are from the edge. */
-  margin-bottom: -8px;
-  transition: padding 0.15s ease;
-  /* For the line inside it (see the Sprites tab's toolbar). */
-  --toolbar-bleed: 16px;
-}
-
-.music-divider {
-  margin: 8px -16px 0;
-  max-width: none;
-}
-
-/* Same "grows + gains a bottom border once actually scrolled" treatment as
-   GraphicEditorToolbar.vue's .graphic-editor-toolbar-scrolled, matched
-   exactly (10px/10px). */
-.music-toolbar-scrolled {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-  /* The line at the bottom of the pinned toolbar takes the place of the toolbar's last divider (no double line). */
-.music-toolbar-scrolled .music-divider {
-  display: none;
-}
-
-/* Same "Soft Colors" override as GraphicEditorToolbar.vue's
-   .desaturate-app-colors .graphic-editor-toolbar rule. */
-.desaturate-app-colors .music-toolbar {
-  background-color: #e1e1e1;
-}
-
-/* Same 4px gap-based spacing as GraphicEditorToolbar.vue's .get-tools -
-   see that component's comment on why gap (not per-button margins) is
-   what actually guarantees every icon/divider gap here matches exactly. */
-.music-toolbar-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  /* As tall as the Sound tab's row (its columns button is 28px), and the first icon in the same place as that tab's. */
-  min-height: 28px;
-}
-
-/* Zeroes .music-icon-btn-size's margin: 0 1px (needed elsewhere on
-   this tab, e.g. track rows, where there's no shared flex gap doing the
-   spacing) - left as-is here, it stacked with this row's 4px gap for a
-   6px total gap between icons, not the clean 4px GraphicEditorToolbar.vue
-   achieves by relying on gap alone with zero button margin. */
-.music-toolbar-row >>> .music-icon-btn-size {
-  margin: 0;
-}
-
-.music-toolbar-divider {
-  margin: 0;
-}
-
-/* .music-flat-icon-btn's background/shadow/before/rest-hover-color
-   rules - see App.vue's shared, unscoped copy (moved there once confirmed
-   byte-identical to TitleScreenEditor.vue's .titlescreen-play-btn, see
-   that file's comment). border: none kept local rather than folded
-   into that shared rule - GraphicEditorToolbar.vue's .get-tools >>>
-   .v-btn has it, and this tab's buttons were specifically asked to match
-   that toolbar's buttons in every state, but TitleScreenEditor.vue's
-   button was never reported as needing it (Vuetify's "icon" v-btn has no
-   border by default anyway, so this is a no-op there either way - just
-   kept scoped to what was actually asked). */
-.music-flat-icon-btn {
-  border: none !important;
-}
-
-/* Momentary press feedback - a shrink, not a color change, matching
-   GraphicEditorToolbar.vue's .get-tools >>> .v-btn:not(.v-btn--disabled):active
-   rule exactly (per an explicit request to match that toolbar's buttons in
-   every state) - color is reserved for the PERSISTENT "currently on/
-   playing" tint below instead, so a one-shot action button (Undo, zoom
-   reset, etc.) with no ongoing state to show doesn't read as
-   if it just turned "on". :not(.v-btn--disabled), same as Graphic's
-   rule - a disabled button shouldn't visibly react to a click it can't
-   actually receive in the first place. */
-.music-flat-icon-btn:not(.v-btn--disabled):active >>> .v-icon {
-  transform: scale(0.82);
-}
-
-/* Disabled dimming, matching GraphicEditorToolbar.vue's
-   .get-tools >>> .v-btn--disabled .v-icon rule exactly - icon color, not
-   button opacity (the shared .player-icon-btn-size-style tabs elsewhere in
-   this app use opacity instead - see App.vue's comment - left as-is
-   there; only this tab's buttons were asked to match Graphic's specific
-   treatment). Needed at all because the rest-color rule just above
-   (App.vue's shared .music-flat-icon-btn >>> .v-icon) already forces
-   rgba(0,0,0,0.38) with !important, which would otherwise block Vuetify's
-   default disabled dimming from ever showing through - a disabled
-   button would read as identically clickable to an enabled, unhovered one. */
-.music-flat-icon-btn.v-btn--disabled >>> .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
-}
-
-/* "This is currently on/playing" tint for any .music-flat-icon-btn toggle -
-   the pattern loop button when looping is on, and the pattern/song Play
-   buttons while their playback is active. Same blue as the piano roll's
-   playhead/zoom slider (Vuetify's default theme "primary", #1976D2 - no
-   custom theme colors are set, see plugins/vuetify.js). Needs the extra
-   .music-flat-icon-btn specificity to win over that class's blanket
-   !important color rule above - a plain :color="primary" prop on the v-icon
-   itself loses to it silently. */
-.music-flat-icon-btn.music-icon-btn-active >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
-}
-
-/* .music-icon-btn-size's size/icon-font-size rules - see App.vue's
-   shared, unscoped copy. */
-
-/* Same plain-inline-SVG dotted marquee icon as GraphicEditorToolbar.vue's
-   Rectangle select button (.get-shape-icon/.get-marquee-icon there) -
-   duplicated rather than shared across components since GraphicEditorToolbar's
-   copy is reached via its >>> deep combinator, not exposed for
-   reuse. fill: none + stroke: currentColor is what lets this same button's
-   .v-icon color rules just above (rest/hover/active tint) reach a plain SVG
-   the same way they reach a real MDI glyph's font colour; width/height
-   stand in for font-size, which has no effect on an SVG. !important + the
-   same >>> .music-icon-btn-size specificity every other icon-sizing rule in
-   this file already uses - confirmed as a real reported bug otherwise
-   ("the marquee icon looks too big") - Vuetify's .v-icon.v-icon rule
-   sets width/height off ITS font-size with a specificity this plain
-   class alone couldn't out-rank. */
-.music-icon-btn-size >>> .piano-roll-marquee-icon {
-  width: 19px !important;
-  height: 19px !important;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 0.1 4.5;
-}
-
-/* Matches GraphicEditorToolbar.vue's Undo/Redo spacing/press-feedback
-   exactly, per a direct request to align the two. .music-icon-btn-size's
-   margin: 0 1px (needed elsewhere - see that class's comment)
-   would otherwise stack with .subdivision-controls' 4px gap for an uneven
-   6px gap between these two buttons, unlike the graphic toolbar's clean
-   4px (gap alone, zero button margin - see GraphicEditorToolbar.vue's
-   .get-tools comment). Overrides .music-flat-icon-btn:active's shared blue
-   tint (right above) with a scale-down instead - the graphic toolbar's
-   one-shot-action press feedback, rather than the "currently on" color this
-   tab otherwise reserves for toggles/playback. */
-.subdivision-controls >>> .piano-roll-transport-btn {
-  margin: 0;
-}
-
-.subdivision-controls >>> .piano-roll-transport-btn:active .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-  transform: scale(0.82);
-}
-
-.music-name-field {
-  margin-top: 12px;
-}
-
-/* This class is shared with plain text fields too (e.g. Song name), which
-   have no dropdown icon at all - harmless no-op there. The Pattern name
-   field is a v-combobox (editable text AND a dropdown - see
-   handlePatternFieldChange), so Vuetify gives it its dropdown arrow
-   icon; without this, that icon inherited the field's text-input
-   cursor (a text I-beam) instead of a pointer, reading as if clicking the
-   arrow wouldn't do anything even though it does open the dropdown. */
-.music-name-field >>> .v-input__append-inner {
-  cursor: pointer;
-}
-
-.music-name-section {
-  padding-bottom: 0;
-}
-
-/* Extra clearance from the song card's ID badge (absolutely
-   positioned so it doesn't take up flow space by itself) sitting above
-   this row - on top of .music-name-field's existing 12px margin-top
-   (rather than setting padding-top directly, which would override - and
-   shrink - this v-card-text's larger Vuetify default padding instead of
-   adding to it). The pattern section's equivalent row doesn't need this:
-   its
-   toolbar was moved down next to the piano roll's zoom controls (see
-   .pattern-playback-controls), so nothing sits above it to clear. */
-.song-name-row .music-name-field,
-.song-name-row .tempo-field {
-  /* Was bumped to 20px to also clear a collapse-toggle button that used
-     to sit over this same top-left corner (back when every song had its
-     card in a list); the song card no longer has one (there's only
-     ever one song shown at a time now, nothing left to collapse), so this
-     reverts to the smaller value that was already enough to clear just
-     the top-right toolbar alone. */
-  margin-top: 16px;
-}
-
-.music-sequence-section {
-  padding-top: 0;
-  /* Zeroed (was 6px): the playlist's bottom padding sets the gap down to the pattern sub-card below. */
-  padding-bottom: 0;
-  /* Pulls this section up closer to the Song name/Tempo row above it -
-     that row's v-text-fields reserve space for a hint/error line even
-     though hide-details isn't set on them, which read as a bigger gap
-     (measured at 22px) than padding-top: 0 alone accounts for. -10 (not
-     -12) leaves 2px of breathing room instead of pulling flush against it. */
-  margin-top: -10px;
-}
-
-/* The pattern sub-section's collapse toggle used to sit absolutely
-   positioned over this row's top-left corner, needing enough padding-top
-   to clear it - now that it lives in its header row above (see
-   .option-section-header, matching TextFontEditor.vue's "Text Minikernel
-   Font Editor" section), the only thing left to clear is the top-right
-   Delete button, back to this smaller value. */
-.pattern-section-content .music-name-section {
-  padding-top: 6px;
-}
-
-/* flex-wrap lets .pattern-length-tempo-group (tempo-checkbox/Tempo)
-   drop to its line under the Pattern name field when both don't fit
-   side by side - same "two atomic blocks" pattern as
-   .piano-roll-zoom-and-playback/.track-instrument-row (see their
-   comments). Also shared by the song card's name row (.song-name-row),
-   which only ever has two fields and so rarely needs to wrap at all - this
-   doesn't change its normal single-line layout. */
-.pattern-name-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-/* Scoped to .pattern-section-content specifically, NOT .pattern-name-row -
-   the song card's name row (see the template) carries BOTH .song-name-row
-   AND .pattern-name-row (they share layout, just not this spacing), so a
-   .pattern-name-row-scoped rule here would win the specificity tie
-   against .song-name-row's 16px override above (same specificity,
-   later in the file) and wrongly flatten the song row's spacing down to
-   this pattern-only value too - confirmed directly as the cause of the
-   song row suddenly looking too cramped right after this was added.
-   .pattern-section-content only ever wraps the pattern sub-section's row.
-   Also covers .steps-field (Length (steps)) now - its base rule below
-   sets a flat 12px unconditionally, which left it sitting visibly lower
-   than this row's other fields once they were pulled up to 8px here
-   without it. */
-.pattern-section-content .music-name-field,
-.pattern-section-content .tempo-field,
-.pattern-section-content .steps-field {
-  margin-top: 8px;
-}
-
-/* Capped to the same 360px as the Song name field (see
-   .song-name-row .music-name-field) instead of growing to fill all
-   leftover row space - .pattern-length-tempo-group's margin-left:auto
-   below is what now pushes the tempo checkbox/Tempo to the row's right edge
-   (in line with the song's Tempo field) instead, while Length (steps) sits
-   beside the Pattern name's buttons on the left. */
-.pattern-name-row .music-name-field {
-  flex: 0 1 360px;
-  max-width: 360px;
-}
-
-.pattern-length-tempo-group {
-  margin-left: auto;
-}
-
-/* The song card's .music-sequence-section (which wraps this) has its
-   padding-bottom zeroed out (see that class's comment), so this margin is
-   the ONLY thing separating the pattern section's bottom edge from the
-   song card's bottom edge below it. */
-.pattern-section-content {
-  margin-bottom: 20px;
-}
-
-/* Overrides the flex: 1 1 auto (grow to fill) rule just above - unlike the
-   Pattern name field (which shares this row's layout class), the Song name
-   field doesn't need to stretch across all the leftover space next to the
-   Tempo field/Add/Duplicate buttons; a fixed, shorter width reads better
-   for what's usually a short title. Placed after that rule (not merged
-   into it) so it wins the same-specificity tie via source order. */
-.song-name-row .music-name-field {
-  /* Wide when there is room, down to 120px before Tempo has to drop to the next line: the basis is what decides when a flex row wraps. */
-  flex: 1 1 120px;
-  min-width: 120px;
-  /* flex-grow: 0 alone isn't enough to actually cap this - Vuetify's
-     .v-input rules set their width, which wins over the flex item's
-     basis. max-width is what actually enforces the cap. */
-  max-width: 360px;
-}
-
-/* No flex-wrap (unlike .pattern-name-row) - tempo-checkbox/
-   Tempo always move as one block, matching the "atomic group" pattern used
-   elsewhere on this tab. */
-.pattern-length-tempo-group {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  flex: 0 0 auto;
-}
-
-/* Add/Duplicate/Delete pattern - tight gap (not this row's  12px,
-   meant for spacing separate FIELDS apart, not a group of icon buttons
-   next to each other) and a margin-top nudge to line these up against
-   the combobox's input line/underline rather than Vuetify's default
-   icon-button margin, which read as sitting noticeably higher and
-   further apart than the field beside them. */
-.pattern-actions-row {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex: 0 0 auto;
-  margin-top: 22px;
-}
-
-/* The Song name row's fields sit at margin-top: 16px (see
-   .song-name-row .music-name-field/.tempo-field above), 8px more than the
-   Pattern row's fields (margin-top: 8px, see .pattern-section-content's
-   rule) that .pattern-actions-row's flat 22px was tuned against -
-   without a matching +8px here, the Song row's Add/Duplicate buttons sat
-   noticeably higher than its Song name/Tempo fields' input line. */
-.song-name-row .pattern-actions-row {
-  margin-top: 30px;
-}
-
-.tempo-field {
-  flex: 0 0 110px;
-  margin-top: 12px;
-}
-
-/* Pins Tempo to the row's right edge - the Pattern name field (sharing
-   this same row layout) grows to fill the leftover space by itself (see
-   .pattern-name-row .music-name-field's flex: 1 1 auto), which already
-   pushes Tempo to the end; the Song name field next to it is now a fixed,
-   capped width instead (see .song-name-row .music-name-field above), so
-   without this Tempo just sat wherever it landed right after the
-   Add/Duplicate buttons instead of at the row's far edge. */
-.song-name-row .tempo-field {
-  margin-left: auto;
-}
-
-/* Same margin-top override as SoundFXEditor's .dim-switch -
-   Vuetify's selection-control margin-top (meant for stacking below other
-   fields) otherwise pushes this out of line with the text field next to it. */
-.use-song-tempo-checkbox {
-  flex: 0 0 auto;
-  margin-top: 20px !important;
-  margin-right: -8px;
-}
-
-/* Vuetify's default selection-control ripple (a circular hover/focus
-   background) removed in favor of the same plain icon-darkening hover as
-   the Stop/Play buttons (.music-flat-icon-btn) elsewhere on this card. */
-.use-song-tempo-checkbox >>> .v-input--selection-controls__ripple {
-  display: none;
-}
-
-.use-song-tempo-checkbox:hover >>> .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.steps-field {
-  flex: 0 0 130px;
-  margin-top: 12px;
-}
-
-/* Matches a Vuetify field's  floated label exactly (e.g. "Editing
-   pattern" below) - that's rendered at 16px scaled down by the fixed 0.75
-   Vuetify itself applies to a floated label, so 12px is the real equivalent
-   here, not a separate scale. */
-.music-section-label {
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.6);
-  margin-bottom: 4px;
-  /* Without an explicit value, this inherits the ambient body line-height
-     (~1.43x), which reads as noticeably taller than the 12px text itself -
-     align-items: center on the row centers that whole taller box, not the
-     glyphs within it, leaving the actual text sitting visibly below the
-     chevron button beside it (same root cause .music-id-badge's
-     line-height: 1 already fixes for that badge). */
-  line-height: 1;
-}
-
-.instruments-label-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-/* Vuetify keeps a much taller invisible click-target box around even an
-   x-small icon button (same issue .piano-roll-zoom-icon-btn's comment
-   describes) - .instruments-label-row's align-items: center was
-   centering that whole oversized box against the "Instruments" text
-   next to it, which visibly reads as the chevron itself sitting too low
-   against the text's baseline. A fixed, tight height/width (matching
-   this row's 12px label line-height) fixes that the same way
-   .piano-roll-zoom-icon-btn does for the zoom row's icon buttons. */
-.instruments-collapse-btn {
-  margin-left: -4px;
-  margin-top: -6px;
-  min-width: 0;
-  height: 16px !important;
-  width: 16px !important;
-}
-
-/* Same "same width/height, no shadow" treatment as the other flat icon
-   buttons on this tab (.music-flat-icon-btn/.music-icon-btn-size), just a
-   step smaller (x-small) to match this row's 12px label text instead
-   of dwarfing it. */
-.instruments-collapse-btn.v-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-/* Shown instead of the Instruments list/Add instrument button while that
-   section is collapsed (see isInstrumentsCollapsed) - one small chip per
-   track, colored the same way each track's note color dot is
-   (instrumentColor) so a glance still identifies which instruments this
-   pattern uses without expanding it back out. */
-.instruments-collapsed-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-  margin-bottom: 16px;
-}
-
-.instruments-collapsed-summary .v-chip {
-  cursor: pointer;
-}
-
-/* Same white-then-primary double ring as .sequence-chip-playing (see its
-   comment on why a single white ring alone isn't visible against this
-   tab's white card background) - marks which track clicking a chip here
-   last selected as active, mirroring the radio-button highlight the
-   expanded Instruments list gives the same track (see isActiveTrack). */
-.instrument-summary-chip-active {
-  box-shadow: 0 0 0 2px white, 0 0 0 4px var(--v-primary-base, #1976d2);
-}
-
-.sequence-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-
-/* The playlist: drawn by the piano roll's classes (its step header, labels, rows with every other one tinted, cells with every other
-   column tinted and their lines), so the two grids look the same; only what differs is here: the label column wide enough for the lane names,
-   a column a step (or a ruler mark's steps zoomed out, see playlistRulerMarks) with a number every 16 steps when a cell is too narrow for
-   one each, the cells going on to the frame's right edge (contain: their width does not widen the row; the song's width is the least), the
-   clips on a layer over the cells. Taller lanes (the drag handle under them, or a double-click on a label) show the clips' notes. */
-.playlist-scroll {
-  overflow-x: auto;
-  border: 1px solid rgba(0, 0, 0, 0.24);
-  border-radius: 2px;
-  user-select: none;
-}
-.playlist-header,
-.playlist-row {
-  min-width: 100%;
-  width: max-content;
-}
-.piano-roll-label-spacer.playlist-label-spacer,
-.piano-roll-label.playlist-lane-label {
-  flex-basis: 84px;
-}
-.playlist-lane-label {
-  white-space: nowrap;
-}
-.playlist-columns {
-  display: flex;
-  flex: 1 0 auto;
-  contain: inline-size;
-  overflow: hidden;
-}
-.playlist-lane {
-  position: relative;
-}
-.playlist-step-number,
-.playlist-cell {
-  cursor: default;
-}
-.playlist-step-number-narrow {
-  text-align: left;
-  padding-left: 3px;
-  overflow: visible;
-  white-space: nowrap;
-}
-/* The playhead (see placeSequencerPlayhead): the piano roll's playhead colour; its segment in the ruler's columns and in each lane, under
-   the sticky labels when the lanes scroll. */
-.playlist-header .playlist-columns {
-  position: relative;
-}
-.playlist-playhead {
-  display: none;
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 2px;
-  z-index: 1;
-  background-color: rgba(25, 118, 210, 0.85);
-  pointer-events: none;
-}
-.midi-import-info {
-  margin: 8px 0;
-  font-size: 12px;
-  opacity: 0.8;
-}
-.midi-import-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 6px;
-}
-.midi-import-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.midi-import-count {
-  opacity: 0.7;
-  font-size: 12px;
-}
-.midi-import-channel {
-  flex: 0 0 110px;
-}
-.midi-import-instrument {
-  flex: 0 0 190px;
-}
-.midi-import-error {
-  margin-top: 8px;
-  color: #e53935;
-}
-.playlist-clips {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 1;
-  pointer-events: none;
-}
-.playlist-clips > .playlist-clip {
-  pointer-events: auto;
-}
-.playlist-clip-note {
-  position: absolute;
-  border-radius: 1px;
-  background-color: rgba(255, 255, 255, 0.85);
-  pointer-events: none;
-}
-/* (The pattern's ID and name in the clip's top left corner, at any lane height.) */
-.playlist-clip {
-  position: absolute;
-  top: 1px;
-  bottom: 1px;
-  display: flex;
-  align-items: flex-start;
-  overflow: hidden;
-  border-radius: 4px;
-  padding: 1px 14px 0 4px;
-  line-height: 16px;
-  color: #fff;
-  font-size: 0.75rem;
-  white-space: nowrap;
-  cursor: grab;
-  user-select: none;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
-}
-.playlist-clip .sequence-chip-id-badge {
-  line-height: 16px;
-}
-.playlist-clip-playing {
-  box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px rgba(0, 0, 0, 0.5);
-}
-.playlist-clip-blocked {
-  opacity: 0.45;
-  outline: 2px dashed #f44336;
-}
-.playlist-clip-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.playlist-clip-remove {
-  position: absolute;
-  right: 8px;
-  top: 0;
-  padding: 0 2px;
-  cursor: pointer;
-  font-weight: bold;
-}
-.playlist-clip-resize {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: ew-resize;
-  background: rgba(255, 255, 255, 0.35);
-}
-/* The Sequencer's toolbar: the Pattern Editor's row (.piano-roll-zoom-row), not kept at the top while the page scrolls as that one is; the
-   lane dropdown of Add pattern as wide as its longest name (Ch0 voice 3). */
-.sequencer-toolbar {
-  position: relative;
-}
-.playlist-add-lane {
-  flex: 0 0 104px;
-}
-
-/* "Add instrument"'s gap down to the divider below it. */
-.track-section .add-track-button {
-  margin-bottom: 8px;
-}
-
-.sequence-chip-wrap {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  cursor: grab;
-}
-
-/* Same reasoning as hooks/drag-reorder.js's  CSS_CLASS_DRAGGING/
-   CSS_CLASS_DRAG_OVER (see sequenceChipListeners' comment on why this
-   is a separate, hand-rolled drag implementation instead of that shared
-   hook) - a left/right border rather than that hook's top border, since
-   this list is laid out horizontally (see .sequence-row), not as stacked
-   cards. Which side shows (see sequenceDragOverSide/dragOverSideFor)
-   reflects which half of THIS chip the pointer is actually over, so the
-   highlight always marks where the dragged chip would really land -
-   before this one, or after it - instead of always marking "before". */
-.sequence-chip-dragging {
-  opacity: 0.4;
-}
-
-.sequence-chip-drag-over-before {
-  border-left: 3px solid var(--v-primary-base, #1976d2);
-}
-
-.sequence-chip-drag-over-after {
-  border-right: 3px solid var(--v-primary-base, #1976d2);
-}
-
-/* A double ring (white, then the app's  primary color) rather than
-   swapping the chip's (per-pattern) color, so it reads as "this one's
-   playing right now" without fighting/hiding the color that identifies
-   WHICH pattern it is - see patternSequenceColor. A single white ring
-   alone (this rule's previous version) turned out to be invisible in
-   practice: .song-card's background is white/near-white, so a white
-   ring around a chip sitting on it had no contrast against the card at
-   all, only against the chip's (usually darker/saturated) color -
-   confirmed as the reason this looked like it was never implemented, even
-   though the class WAS being applied correctly the whole time. The
-   primary-color outer ring is what actually shows up against the card;
-   the white ring is kept as an inner separator so the two don't blend
-   into the chip's color either, on a light or dark chip color alike.
-   Applied to the WHOLE wrap (chip + its resize handle together, see
-   .sequence-chip-wrap), not just the chip by itself - confirmed directly
-   as a real bug otherwise: once the resize handle became a visually fused
-   part of the same chip (flush edges, matching height - see
-   .sequence-chip-resize-handle), a ring drawn around the chip ALONE
-   stopped short of the handle, reading as a highlight that didn't match
-   the shape of the control it was supposedly outlining. Rounded to match
-   the combined shape's corners (the chip's rounded left end, the
-   handle's rounded right end). */
-.sequence-chip-wrap-playing {
-  border-radius: 12px;
-  box-shadow: 0 0 0 2px white, 0 0 0 4px var(--v-primary-base, #1976d2);
-}
-
-/* Label stays pinned to the left edge and the close (x) icon to the right
-   edge even once the chip is stretched wider than its content (see
-   sequenceGroupChipStyle's minWidth, for a chip repeating more than once) -
-   Vuetify's .v-chip__content only ever sizes to its content by
-   default, so a wider outer chip otherwise left both floating together in
-   the middle instead of spreading to the chip's full width. */
-.sequence-chip >>> .v-chip__content {
-  width: 100%;
-  justify-content: space-between;
-}
-
-/* No gap between the chip and its  resize handle (see
-   .sequence-chip-wrap below) and no rounding on the chip's right
-   corners, where the handle sits flush against it - together with the
-   handle's matching left corners (0) and matching height, this reads
-   as ONE pill-shaped control (chip + handle) rather than two separate
-   controls sitting side by side. */
-.sequence-chip {
-  border-top-right-radius: 0 !important;
-  border-bottom-right-radius: 0 !important;
-  /* Vuetify's  default right padding leaves noticeable empty space
-     between the close (x) icon and the chip's right edge - tightened
-     here so it sits closer to that edge, same reasoning as the icon's
-     already-tight left-side spacing. Left padding untouched (the text
-     label's spacing is unaffected). */
-  padding-right: 8px !important;
-}
-
-/* A grip fused onto a sequence chip's  right edge (see .sequence-chip
-   above) - dragging it repeats the chip's pattern more (or fewer)
-   times in a row (see handleSequenceResizeStart), snapped to whole
-   repeats. Same height as the chip itself (a "small" v-chip's fixed
-   24px) and rounded only by itself outer (right) corners, matching the
-   chip's pill shape on that side, so the combined shape reads as one
-   continuous capsule. Its background color (see
-   sequenceGroupHandleStyle) is a lighter tint of the chip's color, not
-   a fixed grey, for the same "part of the same chip" reason. ew-resize
-   (not the wrap's grab cursor) signals this is a horizontal resize,
-   not a reorder drag, even though both live in the same small area. */
-.sequence-chip-resize-handle {
-  /* At least as wide as its  12px corner radius (matching the chip's
-     left-edge radius - see .sequence-chip) - CSS scales corner radii
-     DOWN to fit when they'd otherwise exceed the box's width, so a
-     narrower handle wouldn't actually render at the full matching 12px it
-     was given, despite the value itself being identical. */
-  width: 14px;
-  height: 24px;
-  border-radius: 0 12px 12px 0;
-  cursor: ew-resize;
-  flex: 0 0 auto;
-}
-
-.sequence-chip-resize-handle:hover {
-  filter: brightness(0.92);
-}
-
-/* Not a card anymore (see the template's comment on this section) -
-   just a plain collapsible region, matching TextFontEditor.vue's "Text
-   Minikernel Font Editor" section (.option-section-header/-content). */
-/* Only adds click affordance on top of .instruments-label-row's
-   layout (also carried on this element - see the template) - the Sequence
-   header uses that same class un-clickable-styled (its chevron button
-   is the only click target there), but the Pattern header's whole row
-   toggles on click, same as this tab's other collapsible sections. */
-.option-section-header {
-  cursor: pointer;
-  user-select: none;
-}
-
-.option-section-content {
-  padding-left: 4px;
-  /* position: relative - not decorative, the Delete button inside is
-     absolutely positioned against this. */
-  position: relative;
-}
-
-/* No left indent for the pattern section specifically (overrides the 4px
-   above) - unlike Text Minikernel's single always-narrow glyph grid, this
-   section's piano roll/track grid should use the full width available,
-   flush with the Sequence chips/Song name row above it rather than sitting
-   slightly indented under the collapse arrow. */
-.pattern-section-content {
-  padding-left: 0;
-}
-
-/* Zeroes the inner v-card-text elements' default 16px left/right
-   padding - .music-sequence-section (the outer v-card-text this whole
-   pattern section sits inside) already provides that same 16px inset once;
-   these inner v-card-texts stacking their 16px on top of it left
-   Pattern name/Length/Tempo and the Instruments grid/piano roll sitting a
-   full 32px in from the edge, visibly further indented than the Sequence
-   chips right above them (which sit directly in .music-sequence-section,
-   only ever getting that single 16px). */
-.pattern-section-content .music-name-section,
-.pattern-section-content .track-section {
-  padding-left: 0;
-  padding-right: 0;
-}
-
-/* The Pattern header's ID badge (see the template) - .music-id-badge's
-   shared position: absolute/top/left (tuned for sitting inside a card,
-   see its comment) doesn't apply in this plain flex header row, and
-   this needs its left margin (no button/collapse-arrow clearance to
-   rely on here, since the chevron is a normal flex sibling now, not an
-   absolutely positioned overlay). */
-/* flex-basis: 100% forces this onto its line, above the Pattern name
-   field beside it in the same flex-wrap row (see .pattern-name-row), even
-   though it's the field's flex sibling, not a separate block ancestor. */
-.option-section-pattern-id-badge {
-  position: static;
-  flex-basis: 100%;
-  /* Pulls the Pattern name field below it closer - .pattern-name-row's
-     12px gap (needed for its actual side-by-side fields) otherwise left a
-     bigger gap under this badge than it needs by itself. */
-  margin-bottom: -10px;
-}
-
-.track-section {
-  padding-top: 0;
-  /* Same reserved-hint-space gap as .music-sequence-section's  comment,
-     between this section and the Pattern name/Length/Tempo row above it. */
-  margin-top: -12px;
-}
-
-/* One column per instrument up to minmax's  floor (440px - roughly what
-   one .track-instrument-row needs to lay out its radio/swatch/selects/icon
-   group without squeezing), auto-filling however many fit the current
-   width and wrapping the rest onto new rows - no JS-measured column count
-   needed, and grid's gap (not each item's individual margin) keeps
-   items from ever butting up against each other in either direction,
-   including the last item in a row that doesn't reach a following column. */
-.track-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
-  gap: 24px 16px;
-  /* .music-section-label's  margin-bottom (4px) wasn't enough room for
-     the first row's "Instrument" field label - a dense Vuetify select's
-     floating label sits right at the top box, so with only 4px
-     between them the two labels read as crowded/almost touching instead of
-     as two clearly separate rows. */
-  margin-top: 12px;
-}
-
-/* Enough vertical padding (no divider line) that dense v-selects' floating
-   labels - which sit slightly above their box - can't read as
-   overlapping the row above/below - handled by .track-grid's row gap
-   now that instruments can sit side by side, not just this row's
-   top/bottom padding (which would otherwise double up with that gap). */
-.track-row {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.add-track-button {
-  margin-top: 8px;
-  margin-bottom: 12px;
-}
-
-/* The plus icon sits a couple pixels low against the button's  text
-   baseline otherwise - Vuetify centers a v-icon against the button's full
-   line-height box, not the text glyphs' visual baseline. */
-.add-track-button .v-icon {
-  vertical-align: 4px;
-}
-
-/* Matches .track-section .add-track-button's  margin-bottom above it
-   (see that rule's comment) - the same 4px gap on both sides of the line. */
-.instruments-piano-divider {
-  margin-bottom: 4px;
-}
-
-/* flex-start (not space-between, its old value from before this row could
-   wrap) - space-between computes its gap relative to whichever LINE each
-   group ends up on once this row wraps, which put .piano-roll-zoom-controls/
-   .pattern-playback-controls in an inconsistent spot (sometimes flush
-   right, sometimes not) depending on exactly how much room
-   .subdivision-controls left on line 1 - confirmed directly as a real bug,
-   traced to .pattern-playback-controls' old margin-left: 8px (fixed
-   there instead, see its comment) and .pattern-delete-btn's old
-   margin-left: auto (also fixed at its source). space-between itself
-   turned out not to be the culprit - it already does the right thing on
-   its: pins .subdivision-controls to the left and
-   .piano-roll-zoom-and-playback to the right when both fit on one line,
-   but falls back to flex-start (left-aligned) for a lone item once that
-   group wraps onto its line with nothing left to space "between". */
-/* Sticky, same as .music-toolbar above - "top" is bound to that toolbar's
-   live-measured height (musicToolbarHeight, see the comment on it in
-   setup()) so this stacks directly below it with no gap/overlap as that
-   toolbar's height changes between its scrolled/unscrolled padding.
-   z-index 1 (not 2, .music-toolbar's) so that toolbar stays visually on
-   top at the point where they're both pinned and something else scrolls
-   underneath both. Opaque background for the same "scrolled content
-   shouldn't show through" reason as every other sticky toolbar here. */
-.piano-roll-zoom-row {
-  position: sticky;
-  z-index: 1;
-  background-color: #fff;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  padding: 4px 0;
-  margin-bottom: 4px;
-}
-
-/* Same "Soft Colors" override as .music-toolbar's
-   .desaturate-app-colors rule just above. */
-.desaturate-app-colors .piano-roll-zoom-row {
-  background-color: #e1e1e1;
-}
-
-/* Groups the zoom controls with the pattern preview play/stop/loop buttons
-   (moved in here from the pattern card's top-right toolbar) so they sit
-   immediately next to each other. flex-wrap here lets
-   .pattern-playback-controls drop to its line UNDER
-   .piano-roll-zoom-controls when both don't fit side by side - but neither
-   of those two groups ever splits apart internally (see their
-   flex: 0 0 auto, no wrap), so it's always "zoom tools" and
-   "playback buttons" wrapping as two whole blocks, never individual icons
-   scattering onto separate lines.
-   flex: 0 1 auto (flex-grow: 0, NOT 1) + min-width: 0 - this group has to
-   be able to SHRINK down to whatever width it lands on (its wrapped
-   line, once .subdivision-controls has taken the rest of line 1) before its
-   internal flex-wrap has anything to trigger against, but must NOT
-   grow past its content's natural width either: flex-grow: 1 let
-   .piano-roll-zoom-row's space-between stretch this group's outer box
-   to fill the row's full remaining width, while its children (with no
-   justify-content: flex-end) stayed put at the group's LEFT
-   edge - visually reading as "not right-aligned" even though the group's
-   (empty, oversized) box really was flush against the row's right
-   edge. flex-grow: 0 keeps this box exactly as wide as its content, so
-   space-between has an accurately-sized item to push flush right. */
-.piano-roll-zoom-and-playback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-/* flex-shrink: 0 keeps this group (button/slider/label) at its  natural
-   width instead of getting squeezed by .subdivision-select sharing the row
-   with it now - confirmed directly as the cause of the slider rendering
-   far narrower than its 200px flex-basis once the select moved in. */
-.piano-roll-zoom-controls {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex: 0 0 auto;
-}
-
-/* No left margin (used to have one) - a margin here stayed
-   attached to this group even when .piano-roll-zoom-and-playback's
-   flex-wrap moved it down onto its line under .piano-roll-zoom-controls,
-   leaving a stray gap before Export/Import that made the wrapped line
-   look NOT left-aligned - confirmed directly as a real bug. The visual
-   separation from the zoom icons (a slightly bigger gap than between the
-   zoom icons themselves) now comes from .piano-roll-zoom-and-playback's
-   gap instead, which only ever applies BETWEEN items on the same line
-   (or between wrapped lines), never as leading space before the first item
-   of a line. */
-.pattern-playback-controls {
-  display: flex;
-  align-items: center;
-}
-
-/* Vuetify's icon buttons keep a 36px+ click target around the icon itself
-   even at "small" size, so a plain small gap between them still reads as a
-   wide visual gap - shrinking the buttons themselves (same approach as
-   .player-icon-btn-size/.text-icon-btn-size elsewhere in the app) pulls the
-   reset/zoom-out/zoom-in icons visibly closer to the slider and each other. */
-.piano-roll-zoom-icon-btn {
-  min-width: 0;
-  height: 26px !important;
-  width: 26px !important;
-  margin: 0;
-}
-
-.piano-roll-zoom-slider {
-  flex: 0 1 200px;
-  min-width: 100px;
-  margin: 0 2px;
-}
-
-/* flex: 0 0 auto (not the fixed 3.5em box this used to be) - that fixed
-   width, combined with right-aligned text, left a wide gap of empty box
-   BEFORE the actual digits for any value under 5 characters (e.g. "100%"
-   in a box sized for "1600%") between this and the zoom-in button right
-   before it, since there's nothing after this label for the fixed width
-   to keep aligned against. tabular-nums still keeps digit-for-digit width
-   consistent, so this only ever shifts by roughly one character's width
-   between the shortest and longest possible readouts (100%-1600%), not
-   worth a fixed box to prevent. */
-.piano-roll-zoom-label {
-  flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.85em;
-  margin-left: 2px;
-  /* Sits between the reset (Fit zoom) and zoom-out buttons (moved there
-     per request), not at either end of the row - needs its right-hand
-     clearance too, since .piano-roll-zoom-controls' gap: 0 relies on
-     each child's margin for spacing, and .piano-roll-zoom-icon-btn
-     (zoom-out, right after this) has none. */
-  margin-right: 2px;
-}
-
-/* flex-end (not center) - the row mixes a 28px radio button with dense
-   selects and a 14px swatch, all different heights; bottom-aligning them
-   matches each field's text baseline far more consistently than
-   centering against each element's full (very different) box height. No
-   flex-wrap - the radio button/color dot/Instrument/Channel fields/icon
-   buttons all stay together on one row, shrinking (see
-   .track-instrument-select's min-width: 0) rather than wrapping apart
-   from each other, so the icon buttons never end up looking detached from
-   the instrument they belong to. */
-.track-instrument-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-}
-
-/* Show/hide, mute, solo, copy, paste, delete - grouped tighter together
-   than the rest of the row (which needs the breathing room for its
-   dropdowns), since they're all just small icon actions for this one
-   instrument. */
-.track-icon-group {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 0;
-}
-
-/* Matches this row's  note color in the piano roll below (see
-   instrumentColor in the script) - a quick visual legend for which color
-   belongs to which instrument. Read-only here - set it via the color picker
-   on this instrument's Sound tab card instead. */
-.instrument-color-dot {
-  flex: 0 0 14px;
-  width: 14px;
-  height: 14px;
-  margin-bottom: 7px;
-  border-radius: 2px;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-}
-
-/* flex-basis dropped from 200px, and no min-width floor at all (0, not
-   60px) - this shrinks as far as the pattern card's available width
-   needs it to, rather than forcing .track-channel-select right beside it
-   to wrap away onto its line. Per request, Instrument/Channel stay on
-   one row together even if that means a very narrow Instrument box. */
-.track-instrument-select {
-  flex: 1 1 80px;
-  min-width: 0;
-  max-width: 240px;
-}
-
-.track-channel-select {
-  flex: 0 0 110px;
-}
-
-
-/* Piano-roll: a fixed-width note-name column on the left plus one column per
-   step, styled after onlinesequencer.net's grid editor - click a cell to
-   place/remove a note, drag a held note's right edge to change its length.
-
-   ONE element (this one) owns both scroll axes, capped to a fixed size, so
-   both its scrollbars sit at fixed spots along ITS edges - always in
-   view - rather than trailing off after however many rows/steps of content
-   (which is what happened when vertical and horizontal scroll were split
-   across two nested elements instead). The step header and the row labels
-   stay in view while scrolling via position: sticky (top and left
-   respectively) instead of living outside the scrollable area, since they
-   still need to scroll WITH their axis (a header has to track
-   horizontal scroll, just not vertical; a row label has to track vertical
-   scroll, just not horizontal).
-
-   The volume row (see .piano-roll-volume-scroll below) is deliberately NOT
-   a child of this element any more, despite otherwise wanting to scroll
-   horizontally in lockstep with it (see handlePianoRollScroll) - if it
-   were still nested in here, this element's native horizontal
-   scrollbar would render at the very bottom of EVERYTHING (below the
-   volume row too), rather than sitting right above it, right where the
-   pitch rows actually end - confirmed directly as a real complaint once
-   the volume row was first added inside here. max-height bumped up
-   (284px -> 340px) to compensate for the volume row now taking its
-   extra space below this, rather than shrinking the pitch-row area to fit
-   it in. */
-.piano-roll-scroll {
-  /* max-height is now set inline (:style, bound to pianoRollHeight) -
-     draggable via .piano-roll-height-resize-handle, see
-     startPianoRollResize. */
-  overflow: auto;
-  /* Matches App.vue's darkened .v-sheet--outlined-equivalent card border
-     color (see its comment) rather than Vuetify's default
-     rgba(0, 0, 0, 0.12) - the piano roll's frame reads better a bit darker
-     regardless of the surrounding (now border-less) pattern section. */
-  border: 1px solid rgba(0, 0, 0, 0.24);
-  border-radius: 2px;
-  /* Dragging a Move/Select gesture across the grid otherwise also runs the
-     browser's native text-selection drag underneath it, highlighting the
-     row labels' note names (and the step ruler's numbers) blue - the
-     mousedown-side event.preventDefault() in handleCellMouseDown already
-     stops this for drags that start on a cell, but this covers every other
-     starting point (e.g. a drag that starts on a label or the ruler) too. */
-  user-select: none;
-}
-
-/* Groups the (scrollable) pitch-row grid with the (horizontally-mirrored,
-   never independently scrolled) volume row right below it - see
-   .piano-roll-scroll's comment for why they're siblings, not nested,
-   despite visually reading as one continuous piece. */
-.piano-roll-wrapper {
-  display: flex;
-  flex-direction: column;
-}
-
-/* overflow: hidden (not auto/scroll) - this never shows its  scrollbar
-   or accepts direct dragging; its horizontal scroll position is only ever
-   set programmatically, by handlePianoRollScroll mirroring
-   .piano-roll-scroll's scrollLeft on every scroll event. */
-.piano-roll-volume-scroll {
-  overflow: hidden;
-  /* Matches .piano-roll-scroll's  darkened border above - these two
-     read as one continuous frame, so their shared edges have to match. */
-  border: 1px solid rgba(0, 0, 0, 0.24);
-  border-top: none;
-  border-radius: 0 0 2px 2px;
-}
-
-.piano-roll-step-header {
-  display: flex;
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background-color: #fff;
-}
-
-.piano-roll-label-spacer {
-  flex: 0 0 58px;
-  position: sticky;
-  left: 0;
-  z-index: 3;
-  background-color: #fff;
-}
-
-/* "Soft Colors" (see App.vue's desaturate-app-colors class/comment) -
-   matches the darker card tier this ruler/spacer sit on top of once that's
-   on, instead of staying the plain white every other surface swaps away
-   from. */
-.desaturate-app-colors .piano-roll-step-header,
-.desaturate-app-colors .piano-roll-label-spacer {
-  background-color: #ebebeb;
-}
-
-/* flex-basis is set inline (see cellWidthPx), matching .piano-roll-cell's
-   width so the header stays aligned with the grid below it. */
-.piano-roll-step-number {
-  text-align: center;
-  font-size: 0.7rem;
-  opacity: 0.6;
-  cursor: pointer;
-  /* Echoes .piano-roll-cell's  step-edge border-left, fainter (0.12 vs
-     0.22) so the ruler's step divisions read as a quiet reference
-     rather than competing with the piano roll's, more prominent grid -
-     see headerSliceGridImage's comment for its slice-line counterpart. */
-  border-left: 1px solid rgba(0, 0, 0, 0.12);
-}
-
-/* Steps beyond the pattern's current Length - visible so raising Length is
-   discoverable, but visibly locked out until then (see the disabled-guard
-   by itself @click, which skips seeking there entirely). */
-.piano-roll-step-number-disabled {
-  opacity: 0.25;
-  cursor: default;
-}
-
-.piano-roll {
-  width: fit-content;
-  position: relative;
-}
-
-/* Where a click would put (or take away) a note: one box over the rows, not painted in the cells. */
-.piano-roll-hover-preview {
-  position: absolute;
-  z-index: 1;
-  display: none;
-  pointer-events: none;
-}
-
-.piano-roll-row {
-  display: flex;
-  align-items: stretch;
-}
-
-.piano-roll-row:nth-child(odd) {
-  background-color: rgba(0, 0, 0, 0.035);
-}
-
-.piano-roll-label {
-  flex: 0 0 58px;
-  z-index: 2;
-  /* A row is as tall as its cells (20px, PIANO_ROLL_ROW_HEIGHT_PX): the page's 22px line height made the label, and so the row, 2px taller, and
-     that gap under the cells showed as a thick line between the rows. */
-  line-height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding-right: 6px;
-  font-family: monospace;
-  font-size: 0.7rem;
-  opacity: 0.7;
-  background-color: rgba(0, 0, 0, 0.04);
-  position: sticky;
-  left: 0;
-}
-
-/* A black key on a real piano (see isBlackKeyRow) - dark background/light
-   text, like an actual black key with its note name printed on it,
-   instead of the plain light .piano-roll-label above (a white key's
-   look). opacity reset to 1 (not the plain label's 0.7) - dimming a
-   light color reads as "muted", but dimming this dark one just makes the
-   light text harder to read against it for no benefit. */
-.piano-roll-label-black-key {
-  opacity: 1;
-  background-color: #6b6b6b;
-  color: #fff;
-}
-
-/* Same "not available to the currently active track" treatment as
-   .piano-roll-cell-row-unavailable, extended to the row's label too
-   (see labelRowUnavailable) - the exact same literal background color
-   (not a filter over whatever was already there) so an unavailable row's
-   label actually matches its cells' grey instead of landing on some
-   other shade - !important to win over .piano-roll-label-black-key's
-   dark background when a black-key row is also unavailable. */
-/* A key of the MIDI keyboard the instrument cannot play (see flashMidiMiss). */
-.piano-roll-label.piano-roll-label-midi-miss,
-.dark-mode.v-application .piano-roll-label.piano-roll-label-midi-miss {
-  background-color: #e53935 !important;
-  color: #fff !important;
-}
-.midi-record-btn.midi-record-btn-on .v-icon {
-  color: #e53935 !important;
-}
-.piano-roll-label-row-unavailable {
-  background-color: rgba(0, 0, 0, 0.18) !important;
-  color: initial;
-  cursor: not-allowed;
-}
-
-/* flex-basis is set inline (see cellWidthPx) - it scales with the piano
-   roll's horizontal zoom control, so it can't be a fixed value here. */
-/* The words of a note of a voice: drawn from the start of the note, over the cells after it. */
-.piano-roll-note-text {
-  position: absolute;
-  top: 0;
-  z-index: 2;
-  max-width: 400px;
-  padding: 0 3px;
-  font-size: 11px;
-  line-height: 19px;
-  white-space: nowrap;
-  color: #fff;
-  pointer-events: none;
-}
-
-.note-text-commands {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-top: 12px;
-}
-
-.note-text-commands-label {
-  flex: 0 0 100%;
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.6);
-}
-
-.note-text-command {
-  padding: 0 8px !important;
-}
-
-.note-text-info {
-  margin-top: 8px;
-  font-size: 12px;
-  opacity: 0.8;
-}
-
-.piano-roll-cell {
-  position: relative;
-  height: 20px;
-  border-left: 1px solid rgba(0, 0, 0, 0.22);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-  cursor: pointer;
-}
-
-/* The Move tool drags a note rather than placing/erasing one on a plain
-   click - a move cursor reads as "drag this" at a glance, the same reason
-   PixelEditor.vue's Move tool swaps its cursor this way. */
-.piano-roll-cell-move-cursor {
-  cursor: move;
-}
-
-/* The Select tool drags a marquee box rather than placing/moving/erasing a
-   note on a plain click - crosshair reads as "drag to select" the same way
-   GraphicEditorToolbar.vue's marquee select tools already do. */
-.piano-roll-cell-select-cursor {
-  cursor: crosshair;
-}
-
-/* Fixed (not absolute) - sized directly off the drag's raw viewport
-   clientX/clientY corners (see the template's :style binding), so it
-   needs no container-relative offset math at all, unlike every other
-   positioned element on this grid (which all measure against the
-   scrolling .piano-roll-scroll instead). pointer-events: none so the drag
-   this box is PREVIEWING (window-level mousemove/mouseup, not anything on
-   the box itself) is never accidentally intercepted by it. */
-.piano-roll-marquee-box {
-  position: fixed;
-  border: 1px solid rgba(33, 150, 243, 0.95);
-  background-color: rgba(33, 150, 243, 0.15);
-  pointer-events: none;
-  z-index: 20;
-}
-
-/* A faint alternating tint per step column (odd-numbered steps only - the
-   row's first child is .piano-roll-label, so every OTHER .piano-roll-
-   cell lands on an even nth-child position), the same "helps you count
-   steps at a glance" trick FL Studio's piano roll uses. Note colors
-   (backgroundImage, set inline) always paint over this since it's a
-   separate property, not competing for the same layer. */
-.piano-roll-cell:nth-child(even) {
-  background-color: rgba(0, 0, 0, 0.012);
-}
-
-/* A cell's tint replaces its row's (they are separate background-color
-   declarations, not layers), so the alternate columns on a shaded row carry the
-   row's tint plus the column's, and the row bands stay unbroken. */
-.piano-roll-row:nth-child(odd) .piano-roll-cell:nth-child(even) {
-  background-color: rgba(0, 0, 0, 0.047);
-}
-
-/* Precise hover feedback (matching exactly where/how long a click would
-   place a note) is drawn as the one hover box over the rows (showHoverPreview)
-   instead - a plain whole-cell highlight here would misleadingly suggest a
-   click always fills the entire step, even when the current slice snap
-   would only fill a fraction of it. */
-
-/* Erases the seam between a held note's  cells so they read as one
-   continuous bar instead of separate ticked-off steps. */
-.piano-roll-cell-continuation {
-  border-left-color: transparent;
-}
-
-/* A note belonging to an instrument other than the one currently selected
-   for editing (see the radio buttons next to each instrument row) - still
-   shown in its color so the whole pattern is visible at once, just
-   dimmed and non-interactive since editing it requires selecting that
-   instrument first. */
-.piano-roll-cell-foreign {
-  opacity: 0.55;
-  cursor: default;
-}
-
-/* A foreign note sitting on a row the active track can't use at all (e.g. a
-   tuned-note row while a noise-type instrument is selected) - fully
-   desaturated and darkened on top of .piano-roll-cell-foreign's
-   dimming, so it reads as clearly "not available to you" (matching
-   .piano-roll-cell-disabled's weight for empty cells on that row) instead
-   of looking like any other clickable note. !important to win over the
-   plain .piano-roll-cell:nth-child step-alternation tint. */
-.piano-roll-cell-row-unavailable {
-  filter: grayscale(1) brightness(0.5);
-  background-color: rgba(0, 0, 0, 0.18) !important;
-  cursor: not-allowed;
-}
-
-/* !important so this always wins over the plain .piano-roll-cell:nth-child
-   step-alternation tint above, regardless of selector specificity. Channel
-   conflicts ("blocked") are painted precisely via patternCellStyle's
-   gradient layer instead of a class here, since only part of a step can be
-   blocked while the rest stays available - see blockedRangesInStep. */
-.piano-roll-cell-disabled {
-  background-color: rgba(0, 0, 0, 0.18) !important;
-  cursor: not-allowed;
-}
-
-.piano-roll-cell-disabled:hover {
-  background-color: rgba(0, 0, 0, 0.18) !important;
-}
-
-/* Steps beyond the pattern's current Length - same darkness as
-   .piano-roll-cell-disabled now (both read as "not usable"); it used to be
-   darker still, but that extra distinction wasn't obvious enough to be
-   worth two different shades. */
-.piano-roll-cell-filler {
-  /* The step lines of the steps it stands for. */
-  background-image: repeating-linear-gradient(to right, var(--filler-line, rgba(0, 0, 0, 0.22)) 0, var(--filler-line, rgba(0, 0, 0, 0.22)) 1px,
-    transparent 1px, transparent var(--step-width));
-}
-
-.piano-roll-cell-length-disabled {
-  background-color: rgba(0, 0, 0, 0.18) !important;
-  cursor: not-allowed;
-}
-
-.piano-roll-cell-length-disabled:hover {
-  background-color: rgba(0, 0, 0, 0.18) !important;
-}
-
-/* Only rendered on a held note's  last (rightmost) cell - drag this to
-   change that note's length. */
-/* left is set inline (see noteEndFraction) - the note's  end position
-   within its tip cell, not always the cell's flat right edge, since a
-   sub-step-length note (or a multi-step note's partial last step) can end
-   partway across it. */
-.piano-roll-resize-handle {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: ew-resize;
-  background-color: rgba(255, 255, 255, 0.5);
-  /* A note ending at (or very near) a step boundary positions this right at
-     its cell's right edge, overflowing a few px into the next cell's
-     box (see noteEndFraction). Without this, that next cell - a later,
-     same-stacking-level sibling - paints and hit-tests over that
-     overflowing sliver, so the handle stays visible but stops being
-     clickable right after a resize lands a note there. */
-  z-index: 2;
-}
-
-/* The piano roll's "note properties" strip (currently just Volume,
-   see noteVolumePercent/volumeBarStyleFor) - reuses .piano-roll-row/
-   .piano-roll-label as-is (same left gutter width/sticky behavior as every
-   pitch row above it) so it reads as one more row of the same grid, not a
-   separate bolted-on section, satisfying "connected to the bottom of the
-   piano roll." A thicker top border marks where the real pitch rows end
-   and this starts. */
-.piano-roll-volume-row {
-  border-top: 2px solid rgba(0, 0, 0, 0.22);
-}
-
-/* Top-aligned (the plain .piano-roll-label it otherwise reuses centers
-   vertically, which reads fine against a single line of pitch text but
-   leaves "Vol" floating oddly next to this row's much taller 64px
-   cells). */
-.piano-roll-volume-label {
-  align-items: flex-start;
-  padding-top: 4px;
-}
-
-/* Taller than a plain 20px .piano-roll-cell (64px, the floor
-   VOLUME_ROW_HEIGHT_MIN also uses) - a bar spanning a 0-100% range needs
-   real vertical room to drag precisely; at 20px tall each percentage point
-   would be little more than a fraction of a pixel. height is set inline
-   now (see volumeRowHeight), draggable via .piano-roll-volume-resize-handle
-   below - this is just the floor/starting point every song shares until
-   dragged. */
-.piano-roll-volume-cell {
-  position: relative;
-  border-left: 1px solid rgba(0, 0, 0, 0.22);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-}
-
-.piano-roll-volume-cell:nth-child(even) {
-  background-color: rgba(0, 0, 0, 0.012);
-}
-
-/* Drag this to resize the volume row (see startVolumeRowResize) - a plain
-   horizontal strip along the row's bottom edge, same "semi-transparent
-   white grab strip" language as .piano-roll-resize-handle/
-   .piano-roll-volume-handle use for their (differently-oriented) drag
-   handles, just full-width and a little taller so it's comfortable to grab
-   without needing to land on a single note's handle first. */
-.piano-roll-volume-resize-handle {
-  height: 8px;
-  cursor: ns-resize;
-  background-color: rgba(0, 0, 0, 0.06);
-  border-top: 1px solid rgba(0, 0, 0, 0.12);
-}
-
-.piano-roll-volume-resize-handle:hover {
-  background-color: rgba(0, 0, 0, 0.12);
-}
-
-/* Drag this to resize the pitch grid above it (see startPianoRollResize) -
-   sits directly on the boundary between .piano-roll-scroll and
-   .piano-roll-volume-scroll, a separate flex child of .piano-roll-wrapper
-   rather than living inside either of those (unlike
-   .piano-roll-volume-resize-handle, which is the volume row's LAST
-   child - this boundary line belongs to neither side specifically). Same
-   visual treatment as that handle for a consistent "this is draggable"
-   affordance. */
-.piano-roll-height-resize-handle {
-  flex: 0 0 auto;
-  height: 8px;
-  cursor: ns-resize;
-  background-color: rgba(0, 0, 0, 0.06);
-  border-top: 1px solid rgba(0, 0, 0, 0.12);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
-}
-
-.piano-roll-height-resize-handle:hover {
-  background-color: rgba(0, 0, 0, 0.12);
-}
-
-/* A step covered by a note that started in an earlier column (not this
-   one) - erases the seam between the two cells' bars so a multi-step
-   note's volume bar reads as one continuous shape, matching
-   .piano-roll-cell-continuation's identical treatment in the grid above. */
-.piano-roll-volume-cell-continuation {
-  border-left-color: transparent;
-}
-
-/* Anchored to the cell's  bottom (position: absolute, not part of
-   normal flow) - height alone (see volumeBarStyleFor's inline style)
-   already represents the note's volume as a fraction of the cell's
-   full height, growing up from 0 exactly like a level meter. left/width
-   are set inline too (see noteStepSpanStyle) - a note that starts or ends
-   mid-step only occupies its fraction of this column, not the whole
-   thing, same as the note itself in the grid above. */
-.piano-roll-volume-bar {
-  position: absolute;
-  bottom: 0;
-}
-
-/* A different track's  note at this same step (see
-   otherTrackVolumeBars) - visible so switching the active instrument
-   doesn't erase the rest of the pattern's volume shape from this row, but
-   dimmed and click-through (matching .piano-roll-cell-foreign's
-   treatment of a foreign note up in the grid) since it isn't editable
-   from here. */
-.piano-roll-volume-bar-ghost {
-  opacity: 0.15;
-  pointer-events: none;
-}
-
-/* Same look/purpose as .piano-roll-resize-handle (a semi-transparent white
-   grab strip), just rotated 90 degrees - a horizontal strip along the
-   bar's TOP edge instead of a vertical one along a note's right edge,
-   since dragging here changes a vertical value (volume) instead of a
-   horizontal one (length). */
-.piano-roll-volume-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  cursor: ns-resize;
-  background-color: rgba(255, 255, 255, 0.5);
-  z-index: 2;
-}
-
-/* Pushed further down from the bar's  top edge (was 1px) so it doesn't
-   crowd .piano-roll-volume-handle right above it. Still floats above a
-   short/quiet bar rather than being clipped inside it (this whole element
-   is taller than a short bar's height, via overflow: visible below,
-   the default) - reads fine as a small label near the bar's top, the
-   same way a bar chart's value labels usually work.
-   A real <input type="number"> now (see handleVolumePercentChange), not a
-   plain <span> - typing an exact value here sets the note's volume
-   directly instead of only being settable by dragging the bar. Reset back
-   to looking like the plain label it replaced: no border/background/
-   padding, and the browser's up/down spinner arrows hidden
-   (they'd otherwise eat into this already-narrow column and don't fit the
-   rest of the piano roll's flat styling). */
-.piano-roll-volume-value {
-  position: absolute;
-  top: 10px;
-  left: 0;
-  right: 0;
-  width: 100%;
-  text-align: center;
-  /* Matches .piano-roll-label's  note-name text size, so the volume
-     number reads as the same "size class" of text as the rest of the
-     piano roll. */
-  font-size: 0.7rem;
-  line-height: 1;
-  color: white;
-  border: none;
-  background: transparent;
-  padding: 0;
-  -moz-appearance: textfield;
-}
-
-.piano-roll-volume-value::-webkit-outer-spin-button,
-.piano-roll-volume-value::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-.piano-roll-volume-value:focus {
-  outline: 1px solid rgba(255, 255, 255, 0.8);
-}
-</style>
+<style scoped src="../styles/music-editor.css"></style>

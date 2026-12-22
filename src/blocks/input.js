@@ -132,7 +132,7 @@ Blockly.defineBlocksWithJsonArray([
     'output': 'Boolean',
     'colour': 'red',
     'extensions': ['input_joystick_field_sync'],
-    'tooltip': 'True while the chosen joystick is pushed that way. A diagonal is true while both of its directions are pushed.',
+    'tooltip': 'True while the joystick is pushed that way.',
   },
 ]);
 
@@ -163,7 +163,7 @@ Blockly.defineBlocksWithJsonArray([
     'output': 'Number',
     'colour': 'red',
     'extensions': ['input_joystick_field_sync'],
-    'tooltip': 'The direction the joystick is pushed: 0=Up, 1=Up-Right, 2=Right, 3=Down-Right, 4=Down, 5=Down-Left, 6=Left, 7=Up-Left; 255 if centered or pushed in a contradictory combination.',
+    'tooltip': 'The joystick direction (0 Up to 7 Up-Left), or 255 when centered.',
   },
 ]);
 
@@ -212,7 +212,7 @@ Blockly.Blocks['input_joystick_fire_pattern'] = {
     this.setColour('red');
     Blockly.Extensions.apply('input_joystick_field_sync', this, false);
     Blockly.Extensions.apply('input_fire_pattern_frames_sync', this, false);
-    this.setTooltip('Joystick Fire press pattern ("frames": 60 = 1 second; ignored for tapped and released).\n• tapped - true for one frame when Fire is pushed.\n• held - true on every frame once Fire has been held for at least "frames".\n• released - true for one frame when Fire is let go.\n• double-tapped - true for one frame when Fire is released a second time within "frames" of the first release (press length does not matter).');
+    this.setTooltip('True when Fire is tapped, held for some frames, released or double-tapped.');
   },
 };
 
@@ -338,7 +338,7 @@ Blockly.defineBlocksWithJsonArray([
     'output': 'Number',
     'colour': 'red',
     'extensions': ['input_keypad_field_sync'],
-    'tooltip': 'The ID of the key held on the chosen keypad (1-12: 1-9, then *, 0, #), or 0 if none.',
+    'tooltip': 'The key held on the keypad (1 to 12), or 0 for none.',
   },
 ]);
 
@@ -368,11 +368,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'output': 'Number',
     'colour': 'red',
-    'tooltip': 'What a paddle, driving controller, trak-ball or mouse in a joystick port reads (a port has one kind of controller: using this ' +
-      'block sets it). Paddles: 0 to about 160 from one end of the turn to the other (two paddles share a port, A and B). Driving controller: ' +
-      'counts up and down as the wheel turns, 16 steps a turn. Trak-ball and mice: count up and down as they move (0 to 255, going round). ' +
-      'Their buttons are the Joystick block\'s Fire and Fire 2 for that port: Paddle A\'s Fire and Paddle B\'s Fire 2; a driving ' +
-      'controller\'s and a trak-ball\'s Fire; a mouse\'s right button Fire and its left button Fire 2.',
+    'tooltip': 'What a paddle, driving controller, trak-ball or mouse reads.',
   },
 ]);
 
@@ -452,6 +448,6 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'output': 'Boolean',
     'colour': 'purple',
-    'tooltip': '"is on" is true while the switch is held; "was just switched on" is true for one frame when it is switched on.',
+    'tooltip': '"is on" while the switch is set; "was just switched on" for one frame.',
   },
 ]);

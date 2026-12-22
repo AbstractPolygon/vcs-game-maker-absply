@@ -58,9 +58,11 @@ const compileError = (stage, text) => {
  * @param {string} source The 7800basic program.
  * @param {Object<string, Uint8Array>} files Files the program includes (incgraphic's PNGs), by name.
  * @param {function(string, string=)} log Called with each line for the build log (and its level).
- * @param {!Array<{source: string, bin: string, asm: string}>=} packs Graphics to keep packed (generators/b7800/background.js
- *     characterGraphics): each a separate program (set dumpgraphics) whose graphics block 7800basic writes out first, put in the work
- *     folder as bin (the block, which the program packs with inccompress) and asm (its labels, at the place it is unpacked to).
+ * @param {!Array<{source: string, bin: string, asm: string, pages: ?{length: number, names: !Array<string>}}>=} packs Graphics to keep
+ *     packed (generators/b7800/background.js characterGraphics, b7800/pictures.js): each a separate program (set dumpgraphics) whose
+ *     graphics block 7800basic writes out first, put in the work folder as bin (the block, which the program packs with inccompress) and
+ *     asm (its labels, at the place it is unpacked to); with pages, as a file for each page of the block (names), its first length bytes
+ *     (a packed picture, unpacked a page at a time beside the others in the same pages).
  * @param {string=} headerName The game's name in the .a78 header (hooks/rom-7800.js headerName7800Of); '' keeps 7800header's.
  * @return {Promise<{output: Uint8Array, bin: Uint8Array, symbols: string, list: string, asm: string}>}
  */
@@ -91,7 +93,13 @@ export const compile7800basic = async (source, files, log, packs = [], headerNam
     const bin = dump.rawFiles['./dump_gfx_00.bin'];
     const labels = dump.rawFiles['./dump_gfx_00.asm'];
     if (dump.exitCode !== 0 || !bin || !labels) throw compileError('Errors while writing out a packed graphic.', dump.stdout + dump.stderr);
-    work[pack.bin] = toByteString(bin);
+    if (pack.pages) {
+      pack.pages.names.forEach((pageName, p) => {
+        work[pageName] = toByteString(bin.subarray(p * 256, p * 256 + pack.pages.length));
+      });
+    } else {
+      work[pack.bin] = toByteString(bin);
+    }
     work[pack.asm] = toByteString(labels);
   }
 

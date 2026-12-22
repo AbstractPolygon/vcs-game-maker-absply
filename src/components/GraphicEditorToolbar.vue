@@ -33,7 +33,7 @@
         @input="(value) => $emit('update:cardColumns', value)"
       />
       </div>
-      <div class="get-tools">
+      <div class="get-tools flat-icon-row">
         <div class="get-group get-group-tools-first">
         <v-divider class="get-outer-divider get-group-divider" vertical />
         <v-btn icon small :title="UNDO_TITLE" :disabled="!activeEditor && !hasPendingQuickColorUndo && !hasPendingCardUndo && !reorderCanUndo" @click="handleUndo">
@@ -46,14 +46,14 @@
       </div>
       </div>
       <!-- The tile tools (the Playfield tab with the tilemap on): Stamp places the selected tile, Flip places it flipped left to right. -->
-      <div v-if="stampOn !== null" class="get-tools">
+      <div v-if="stampOn !== null" class="get-tools flat-icon-row">
         <div class="get-group get-group-tools">
         <v-divider class="get-inner-divider get-group-divider" vertical />
         <v-btn-toggle :value="[stampOn && 'stamp', stampFlip && 'flip'].filter(Boolean)" multiple borderless>
           <v-btn
             icon
             small
-            title="Stamp: click a card to place the selected tile there (in the cell of 8 columns and the tile's rows under the mouse)"
+            title="Stamp: click to place the selected tile"
             value="stamp"
             :disabled="stampDisabled"
             @click="$emit('update:stampOn', !stampOn)"
@@ -63,7 +63,7 @@
           <v-btn
             icon
             small
-            title="Flip the tile the Stamp places, left to right (X; the build keeps it as the same tile, flipped)"
+            title="Flip the stamped tile left to right"
             value="flip"
             :disabled="stampDisabled"
             @click="$emit('update:stampFlip', !stampFlip)"
@@ -73,7 +73,7 @@
         </v-btn-toggle>
         </div>
       </div>
-      <div class="get-tools">
+      <div class="get-tools flat-icon-row">
         <div class="get-group get-group-tools">
         <v-divider class="get-inner-divider get-group-divider" vertical />
         <v-menu v-if="showColorSwatch" offset-y :close-on-content-click="true">
@@ -82,22 +82,17 @@
               class="get-color-swatch"
               :class="{'get-color-swatch-empty': drawColor === null}"
               :style="{backgroundColor: drawColor === null ? 'transparent' : swatchCss(drawColor)}"
-              title="Row color: what the Pencil and Fill paint onto the row color bars. Click to choose one."
+              title="Row color to paint with. Click to choose."
               v-bind="attrs"
               v-on="on"
             />
           </template>
-          <v-card class="get-palette-card">
-            <div class="get-palette-grid">
-              <div
-                v-for="(hex, paletteIndex) in palette"
-                :key="paletteIndex"
-                class="get-palette-swatch"
-                :class="{selected: drawColor !== null && (drawColor >> 1) === paletteIndex}"
-                :style="{backgroundColor: `#${hex}`}"
-                @click="drawColor = paletteIndex << 1"
-              />
-            </div>
+          <v-card class="palette-card">
+            <color-grid
+              :colors="palette"
+              :selected-of="(index) => drawColor !== null && (drawColor >> 1) === index"
+              @pick="(index) => drawColor = index << 1"
+            />
           </v-card>
         </v-menu>
         <v-btn-toggle :value="stampOn ? 'stamp' : activeTool" borderless>
@@ -228,7 +223,7 @@
           <v-btn
             icon
             small
-            title="Polygon select (P, click to place points, double-click to close, hold Shift to add to the selection)"
+            title="Polygon select (P)"
             value="polygon-select"
             :disabled="toolDisabled('polygon-select')"
             @click="toggleTool('polygon-select')"
@@ -246,7 +241,7 @@
           <v-btn
             icon
             small
-            title="Mirror draw horizontally: what you draw appears flipped on the other side (left/right)"
+            title="Mirror drawing left to right"
             value="horizontal"
             :disabled="!activeEditor"
           >
@@ -291,12 +286,13 @@
   </div>
 </template>
 <script>
+import ColorGrid from './ColorGrid.vue';
 import PixelGridToggle from './PixelGridToggle.vue';
 import {tryUndoQuickColorDeletion, usePendingQuickColorDeletion} from '../hooks/quick-color-undo';
 import {tryUndoCardDeletion, usePendingCardDeletion} from '../hooks/card-delete-undo';
 import {usePixelGridOverlayStorage, usePixelGridLabelsStorage} from '../hooks/project';
 import {useMirrorDraw, useDrawColor, usePixelTool} from '../hooks/pixel-tool';
-import {NTSC_COLORS, colorByteToCss} from '../utils/palette';
+import {NTSC_CSS_COLORS, colorByteToCss} from '../utils/palette';
 import {REDO_TITLE, UNDO_TITLE, undoRedoKind} from '../utils/undo-hotkey';
 import {hoveredPixelEditor} from '../utils/pixel-clipboard';
 import {canRedoReorder, canUndoReorder, settleEdits, tryRedoReorder, tryUndoReorder} from '../hooks/reorder-history';
@@ -334,7 +330,7 @@ const TOOL_HOTKEYS = {
 // single tab needs (currently just PlayerEditor.vue's "Import from
 // Aseprite" button) without every other tab growing an unused icon too.
 export default {
-  components: {PixelGridToggle},
+  components: {ColorGrid, PixelGridToggle},
   props: {
     // The toggle at the end of the toolbar (after the "after-tools" slot) that puts the tab's cards in one column or several: its state
     // (the caller keeps it; use .sync), or null for a tab with no such toggle, and what the cards are called, for the tooltip.
@@ -378,7 +374,7 @@ export default {
       UNDO_TITLE,
       REDO_TITLE,
       isScrolled: false,
-      palette: NTSC_COLORS,
+      palette: NTSC_CSS_COLORS,
     };
   },
   computed: {
@@ -732,30 +728,6 @@ export default {
   border-style: dashed;
 }
 
-.get-palette-card {
-  padding: 4px;
-}
-
-.get-palette-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 28px);
-  gap: 0;
-}
-
-.get-palette-swatch {
-  width: 28px;
-  height: 28px;
-  cursor: pointer;
-}
-
-.get-palette-swatch:hover {
-  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.45);
-}
-
-.get-palette-swatch.selected {
-  box-shadow: inset 0 0 0 2px #000;
-}
-
 /* Sticks to the top of the tab's scrolling ancestor (.editor-container
    - see mounted()'s comment) as everything below it scrolls past, same
    position: sticky pattern every consuming tab used to implement by hand.
@@ -842,14 +814,6 @@ export default {
   visibility: hidden;
 }
 
-/* "Soft Colors" (see App.vue's desaturate-app-colors class/comment) -
-   matches the darker .editor-container this bar is pinned inside of once
-   that's on, instead of staying the plain white every other surface swaps
-   away from. */
-.desaturate-app-colors .graphic-editor-toolbar {
-  background-color: #e1e1e1;
-}
-
 /* Marks where the pinned bar ends and the (actually scrolling) content
    begins underneath it, once there's actually something scrolled under it
    to separate from - matches every tab's darkened outlined-card border
@@ -873,16 +837,6 @@ export default {
   margin: 0 0 0 4px;
 }
 
-.get-tools >>> .v-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
-  min-width: 0;
-  height: 26px;
-  width: 26px;
-  margin: 0;
-}
-
 /* Same gap-based spacing for the Eraser/Pencil/Fill/Line group - v-btn-
    toggle already renders its buttons as a flex row, so this reaches them
    the same way .get-tools's gap reaches its direct children. */
@@ -903,27 +857,6 @@ export default {
    content isn't a direct flex child of .get-tools the gap could reach. */
 .get-after-tools-divider {
   margin: 0 2px;
-}
-
-.get-tools >>> .v-btn::before {
-  display: none;
-}
-
-.get-tools >>> .v-btn .v-icon {
-  font-size: 19px;
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-/* Disabled buttons (no activeEditor - e.g. Import/Export/Undo/Redo/Flip
-   with no card/frame selected) otherwise rendered at the exact same
-   rgba(0,0,0,0.38) as an ENABLED button's resting color above (that
-   rule's !important wins over Vuetify's default disabled dimming),
-   reading as clickable when they're not - confirmed as a real reported
-   bug on Import/Export specifically. Dimmed further so a disabled icon is
-   visually distinct from a merely-unhovered enabled one. */
-.get-tools >>> .v-btn--disabled .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
 }
 
 /* Line/Rectangle/Oval are all plain inline SVGs, not MDI glyphs - no set
@@ -989,18 +922,6 @@ export default {
   height: 23px;
   stroke-width: 2.07;
   stroke-dasharray: 0.08 3.7;
-}
-
-.get-tools >>> .v-btn:not(.v-btn--disabled):hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.get-tools >>> .v-btn:not(.v-btn--disabled):active .v-icon {
-  transform: scale(0.82);
-}
-
-.get-tools >>> .v-btn.v-btn--active .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
 }
 
 .get-tools >>> .v-btn-toggle {

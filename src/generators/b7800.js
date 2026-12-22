@@ -223,6 +223,8 @@ B7800.init = function(workspace) {
   this.pfKinds = new Set();
   const used = (types) => this.enabledBlocks.some((block) => types.includes(block.type));
   this.colorFxUsed = used(['sprite_player_fade_to', 'sprite_player_rainbow_colors', 'background_fade_to', 'background_rainbow_colors']);
+  // (The palettes' colors kept in RAM, _palcol: with the color effects, and with Set palette color and Palette color, see b7800/blocks.js.)
+  this.paletteRamUsed = this.colorFxUsed || used(['palette_7800_set', 'palette_7800_get']);
   this.pfDrawUsed = used(PF_DRAW_TYPES_7800);
   this.pfTransition = used(['background_transition']);
   // What the text blocks use (see b7800/text.js): the messages Show text names (ids as strings), whether one picks a message by number.
@@ -371,14 +373,28 @@ B7800.preambleResult = function() {
 
 // The lines that run one frame of the game: the display lists cleared, the work of every frame, the frame drawn. In the game (not the
 // title screen) the score is plotted when it is shown; the text rows in both.
+// Double buffered (the Options tab's Double buffering, asked 2026-12-21: 7800basic's doublebuffer): the frame is drawn into the display
+// lists not shown and _dbframe flips them (doublebuffer flip, at the end of the screen); double buffering is turned on first when it is
+// off (the title screen's pages turn it off, see b7800/titlescreen.js, as their banks and Player card work on the lists shown).
 B7800.frameLines = function(game = false) {
+  const on = this.options.doubleBuffer ? this.newLabel('dbon') : null;
+  const drawn = on ? ['asm', 'lda doublebufferstate', `bne .${on}`, 'end', 'doublebuffer on', `@${on}`] : [];
   // (With a background, the frame starts from the background drawn last frame: see b7800/background.js.)
   // (The sprite color blocks' work first, before the screen is drawn: see b7800/sprite-effects.js.)
   // (And first the transition's steps and the drawing engine's, before the background is drawn: see b7800/pf-draw.js.)
   // (First the game's colors back after the title's: see b7800/titlescreen.js.)
-  return [...this.titleRestoreLine(), ...(this.pfTransition ? ['gosub _bgtrframe'] : []), ...(this.colorFxUsed || this.spriteFades.size || this.spriteRainbows.size ? ['gosub _sprcolors'] : []),
+  return [...this.titleRestoreLine(), ...drawn, ...(this.pfTransition ? ['gosub _bgtrframe'] : []), ...(this.colorFxUsed || this.spriteFades.size || this.spriteRainbows.size ? ['gosub _sprcolors'] : []),
     ...(this.pfDrawUsed ? ['gosub _pfdframe'] : []), this.bg.used ? 'gosub _bgframe' : 'clearscreen', ...(game && this.scoreData().shown ? ['gosub _scoreplot'] : []),
-    ...(this.textUsed ? ['gosub _txtplot'] : []), ...(this.picturesUsed.size ? ['gosub _picplot'] : []), 'gosub commongamelogic', 'drawscreen'];
+    ...(this.textUsed ? ['gosub _txtplot'] : []), ...(this.picturesUsed.size ? ['gosub _picplot'] : []), 'gosub commongamelogic',
+    // (Double buffered, the score's digits are written after the flip: see b7800/score.js.)
+    ...(this.options.doubleBuffer ? ['gosub _dbframe', ...(game && this.scoreData().shown ? ['gosub _scorewrite'] : [])] : ['drawscreen'])];
+};
+// The flip of the double buffered frame (see frameLines): 7800basic's flip has no pause, so the Pause button's routine (as drawscreen
+// runs it), and the smooth scroll's copy of the DLL shown (b7800/background.js _bgfyapply).
+B7800.doubleBufferRoutine = function() {
+  if (!this.options.doubleBuffer) return [];
+  return ['@_dbframe', 'doublebuffer flip', ...(this.options.pausesGame || this.fineScrollUsed() ? ['asm',
+    ...(this.options.pausesGame ? ['jsr pauseroutine'] : []), ...(this.fineScrollUsed() ? ['jsr _bgfyapply'] : []), 'end'] : []), 'return'];
 };
 
 B7800.addGameEvent = function(eventName, code) {
@@ -674,11 +690,12 @@ B7800.finish = function(code) {
   const bands = this.bandsProgram();
   // (The bands' interrupts in the last bank when the title's pages are in separate banks: bank 1 is not there while one shows.)
   const lastBankCode = [...(title ? title.lastBankCode : []), ...(bands && title && title.interruptsInLastBank ? [bands.subroutines] : [])];
-  // (The character sets packed: written out first, each by a separate program, see hooks/7800-compiler.js.)
-  this.graphicPacks = chars && chars.packed ? chars.packed.packs : [];
+  // (The character sets and pictures packed: written out first, each by a separate program, see hooks/7800-compiler.js.)
+  this.graphicPacks = [...(chars && chars.packed ? chars.packed.packs : []), ...(pictures ? pictures.packs : [])];
   this.graphicFiles = {...(chars ? chars.files : {}), ...(sprites ? sprites.files : {}), ...(pictures ? pictures.files : {}), ...(title ? title.files : {})};
   const subroutines = [...this.subroutines.entries()].map(([name, lines]) => [`@${name}`, lines, 'return'].join('\n'));
   this.drawFrames.forEach((game) => subroutines.push([`@${game ? '_drawframe' : '_drawframetitle'}`, ...this.frameLines(game), 'return'].join('\n')));
+  if (this.options.doubleBuffer) subroutines.push(this.doubleBufferRoutine().join('\n'));
   if (background) subroutines.push(background.subroutines);
   subroutines.push(score.subroutines);
   if (text) subroutines.push(text.subroutines);
@@ -693,8 +710,9 @@ B7800.finish = function(code) {
   if (colors) subroutines.push(colors.subroutines.join('\n'));
   const functions = [...this.functions.values()];
   for (let i = this.preambleSlotsUsed; i > 0; i--) this.devVar(`_pv${i - 1}`);
-  // The game number of the Game select blocks starts at 1 (the title's game select card is not on the Atari 7800 yet).
-  const gameNumberInit = this.enabledBlocks.some((block) => block.type.startsWith('gamenumber_')) ? [`${this.devVar('_gamenum')} = 1`] : [];
+  // The game number of the Game select blocks and the title's Game select card starts at 1.
+  const gameNumberInit = this.titleGameSelect || this.enabledBlocks.some((block) => block.type.startsWith('gamenumber_')) ?
+    [`${this.devVar('_gamenum')} = 1`] : [];
   const dims = this.variableDims(userNames);
   const tables = [...this.dataTablesUsed.values()].map(({name, values}) =>
     [`data ${name}`, ...chunkValues(values), 'end'].join('\n'));
@@ -703,6 +721,7 @@ B7800.finish = function(code) {
   if (sprites) sprites.tables.forEach(([name, values]) => tables.push([`data ${name}`, ...chunkValues(values), 'end'].join('\n')));
   if (this.direction8.size) tables.push(['data _joydir8table', JOY_DIR8_TABLE.join(', '), 'end'].join('\n'));
   if (background) tables.push(background.asmTables);
+  if (pictures && pictures.asmTables) tables.push(pictures.asmTables);
   if (text) tables.push(text.asmTables);
   if (sound) tables.push(sound.asmTables);
   if (speech && speech.asmTables) tables.push(speech.asmTables);

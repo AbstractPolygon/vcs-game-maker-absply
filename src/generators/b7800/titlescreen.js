@@ -40,6 +40,8 @@ import {FORMATS_7800, backgroundPalettes7800Of, palettes7800Of, paletteOf, shown
 import {pictureFrameDuration7800, pictureFrames7800, pictureLoops7800, processPicturesStorageDefaults} from '../../utils/pictures-7800';
 import {lastBank7800, lastBankBlocks7800} from '../../hooks/rom-7800';
 import {TITLE_PIXEL_PALETTE_BASE, titlePixelPaletteOf} from '../../utils/pixels';
+import {gameSelectGlyphs} from '../bbasic/titlescreen';
+import {fontToDigits} from '../../utils/score-font';
 
 const FADE_STEPS = 4;
 const FADE_INCREMENT = 4;
@@ -55,7 +57,10 @@ const BOX_MODE_INDEX = {full: 1, off: 2};
 // The sizes of a Player card the sprites draw (their copies, as Player set width/quantity: b7800/sprite-effects.js); 5 and 7, stretched,
 // are drawn as one copy.
 const COPY_SIZES = [1, 2, 3, 4, 6];
-const SPECIAL_KINDS = ['score', 'text', 'player'];
+const SPECIAL_KINDS = ['score', 'text', 'player', 'gameselect'];
+// The Game select card's x: "GAME" from 56 (the 2600's 48 wide in the middle), then a gap and the two digits from 88.
+const GAMESELECT_X = 56;
+const GAMESELECT_DIGITS_X = 88;
 const hex = (n) => `$${(Number(n) & 255).toString(16).toUpperCase().padStart(2, '0')}`;
 const rgbOf = (byte) => {
   const text = NTSC_7800_COLORS[byte & 255] || '000000';
@@ -135,6 +140,7 @@ export default (Blockly, B) => {
     this.titleLoopDraw = false;
     this.titleScoreCard = false;
     this.titlePlayers = false;
+    this.titleGameSelect = null;
     const blocks = (type) => this.enabledBlocks.filter((block) => block.type === type);
     const draws = blocks('titlescreen_draw').filter((block) => block.getFieldValue('SCREEN'));
     setDrawnTitleScreenIds(draws.map((block) => block.getFieldValue('SCREEN')));
@@ -256,6 +262,7 @@ export default (Blockly, B) => {
     // _scorez, the message is one the program keeps, and Player 0 and 1 are sprites the program keeps (their animations going on while
     // the title shows). Not in a game of 320 pixels (the title is drawn in 160A; see titleGraphics), nor a second Player card on a page.
     title.special = new Map();
+    title.gameSelectRef = null;
     if (!this.options.displayMode.startsWith('320')) {
       pages.forEach((page) => {
         let player = false;
@@ -273,6 +280,11 @@ export default (Blockly, B) => {
             player = true;
             title.special.set(ref, {kind: 'player', page, card});
           }
+          // (The project's first Game select card, as the 2600 draws one.)
+          if (card.type === 'gameselect' && title.gameSelectRef === null) {
+            title.gameSelectRef = ref;
+            title.special.set(ref, {kind: 'gameselect', page, card});
+          }
         });
       });
     }
@@ -284,6 +296,19 @@ export default (Blockly, B) => {
       this.spritesUsed.add(0).add(1);
       if (title.playerPages.some(({card}) => [0, 1].some((p) => COPY_SIZES.includes(titlePlayerSizeCode(card, p))))) this.spriteSize = true;
     }
+    // The Game select card: its color in _ttcol when a set or fade block names it (as a single-color graphic's), and its glyphs in the
+    // characters' graphic (b7800/background.js characterGraphics).
+    const gameSelectRef = title.gameSelectRef;
+    if (gameSelectRef) {
+      const named = (type) => blocks(type).some((block) => block.getFieldValue('CARD') === gameSelectRef);
+      const {card} = title.special.get(gameSelectRef);
+      if (named('titlescreen_card_color_set') || named('titlescreen_card_color_fade')) {
+        title.colorRefs.add(gameSelectRef);
+        keep(`c:${gameSelectRef}`, card.color === undefined ? 0x0e : card.color);
+      }
+      if (named('titlescreen_card_color_fade')) title.fadeRefs.push(gameSelectRef);
+      this.titleGameSelect = card;
+    }
     this.title = title;
   };
 
@@ -294,6 +319,11 @@ export default (Blockly, B) => {
   const refOf = (block) => {
     const ref = block.getFieldValue('CARD');
     return B.title && B.title.cards.has(ref) ? ref : null;
+  };
+  // (The color blocks work on the Game select card too.)
+  const colorRefOf = (block) => {
+    const ref = block.getFieldValue('CARD');
+    return refOf(block) || (B.title && B.title.gameSelectRef && ref === B.title.gameSelectRef ? ref : null);
   };
   const ended = () => flag('ended');
   const pageVar = () => v('_ttpg');
@@ -380,7 +410,7 @@ export default (Blockly, B) => {
 
   // ---------------------------------------------------------------- Colors
   forBlock['titlescreen_card_color_set'] = function(block) {
-    const ref = refOf(block);
+    const ref = colorRefOf(block);
     // (A picture: every color it shows.)
     if (ref && B.title.pictureColorRefs.has(ref)) {
       const keys = [...B.title.varKeys.keys()].filter((key) => key.startsWith(`r:${ref}:p`));
@@ -393,7 +423,7 @@ export default (Blockly, B) => {
   // Fade title screen graphic color: its colors (a single-color graphic's, or each row color of a multicolor one) step toward the color's
   // brightness, FADE_INCREMENT a step, in its hue, FADE_STEPS steps over the frames, until they are the color (see titleCommonLines).
   forBlock['titlescreen_card_color_fade'] = function(block) {
-    const ref = refOf(block);
+    const ref = colorRefOf(block);
     const index = ref ? B.title.fadeRefs.indexOf(ref) : -1;
     if (index === -1 || !(B.title.colorRefs.has(ref) || B.title.rowFadeRefs.has(ref) || B.title.pictureColorRefs.has(ref))) {
       return 'rem No title screen graphic to fade selected\n';
@@ -756,7 +786,7 @@ export default (Blockly, B) => {
           return;
         }
         if (special) {
-          const zones = special.kind === 'score' ? 1 : special.kind === 'text' ? this.textShownLines(special.entry) :
+          const zones = ['score', 'gameselect'].includes(special.kind) ? 1 : special.kind === 'text' ? this.textShownLines(special.entry) :
             Math.max(1, Math.ceil(Math.max(1, Math.round(Number(card.windowHeight) || 50)) / zone));
           const snapped = Math.ceil(top / zone) * zone;
           if (snapped !== top) {
@@ -785,7 +815,8 @@ export default (Blockly, B) => {
         if (SPECIAL_KINDS.includes(card.type)) {
           this.warnings.push(`Title screen page "${page.name}": its ${card.type} card is left out on the Atari 7800 (` +
             (this.options.displayMode.startsWith('320') ? 'the title is drawn in 160A, the game in 320 pixels)' :
-              card.type === 'player' ? 'a page draws one player card)' : 'it names no text of the Text tab)'));
+              card.type === 'player' ? 'a page draws one player card)' : card.type === 'gameselect' ? 'the project draws one game select card)' :
+                'it names no text of the Text tab)'));
           return;
         }
         if (!t.cards.has(ref)) {
@@ -920,6 +951,21 @@ export default (Blockly, B) => {
           token.startsWith('f:') ? `#${hex(Number(token.slice(2)))}` : `${v('_ttcol', t.varKeys.size)}+${t.varKeys.get(token.slice(2)).index}`]));
       });
       const writes = [...slotWrites, ...this.titleGameColorWrites(reservedAll)];
+      // (A Game select card's color, in the score palette's register, with the page's colors: written later the screen would have drawn
+      // the card by then. With a Score card on the page, the score's color: the two draw in the same one.)
+      const gameSelect = placed.find(({special}) => special && special.kind === 'gameselect');
+      if (gameSelect) {
+        const {register} = this.scoreData();
+        if (placed.some(({special}) => special && special.kind === 'score')) {
+          this.warnings.push(`Title screen page "${page.name}": its game select card is drawn in the score's palette on the Atari 7800, ` +
+            'so with the score card on the page it shows the score\'s color.');
+        } else {
+          const ref = gameSelect.ref;
+          const color = gameSelect.special.card.color === undefined ? 0x0e : gameSelect.special.card.color;
+          const source = t.colorRefs.has(ref) ? `${v('_ttcol', t.varKeys.size)}+${t.varKeys.get(`c:${ref}`).index}` : `#${hex(color)}`;
+          writes.splice(0, writes.length, ...writes.filter(([to]) => to !== register), [register, source]);
+        }
+      }
       // Each graphic's size across: its pieces at most OBJECT_BYTES across each.
       const sized = placed.map(({ref, top: y, anchor, special, zones, pictures, frames, modes, frameHeight, lpr, scroll, group}) => {
         const base = {ref, top: y, anchor, special: special || null, zones, group: special ? null : group, anim: special ? -1 : animIndex(ref),
@@ -1282,6 +1328,7 @@ export default (Blockly, B) => {
           .filter((palette) => Number.isInteger(palette));
     }
     if (special.kind === 'text') return [this.textData().paint.palette];
+    if (special.kind === 'gameselect') return [this.scoreData().palette];
     const list = this.spriteGraphics().animations;
     return [0, 1].flatMap((p) => {
       const chosen = special.card[`player${p}Animation`];
@@ -1293,7 +1340,7 @@ export default (Blockly, B) => {
   // background sets is kept in, the score's and the text's colors when a block keeps them).
   B.titleGameColorWrites = function(palettes) {
     if (!palettes.length) return [];
-    const palcol = this.colorFxUsed ? this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24) : null;
+    const palcol = this.paletteRamUsed ? this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24) : null;
     const projectPalettes = palettes7800Of(this.config);
     // (A color a background's card sets is kept in RAM: b7800/background.js bgPaletteRam.)
     const writes = palettes.flatMap((palette) => [0, 1, 2].map((c) => [`P${palette}C${c + 1}`,
@@ -1326,8 +1373,9 @@ export default (Blockly, B) => {
     const topLines = (skip) => [`lda ${next}`, 'clc', `adc #${card.top - card.anchor}`, `bcs ${skip}`, `cmp #${screenHeight}`, `bcs ${skip}`];
     if (special.kind === 'score') {
       return [...(fixedZone !== null ? [`lda #${fixedZone}`] : [...topLines(`${label}x`), ...repeat(zoneShift, 'lsr')]),
-        `sta ${v('_scorez')}`, 'jsr ._scoreplot', `@${label}x`];
+        `sta ${v('_scorez')}`, ...(this.options.doubleBuffer ? ['jsr ._scorewrite'] : []), 'jsr ._scoreplot', `@${label}x`];
     }
+    if (special.kind === 'gameselect') return this.titleGameSelectLines(card, label, fixedZone, topLines, parts);
     if (special.kind === 'text') {
       const {lineChars, x, paletteWidth, fill} = this.textLayout;
       const at = v('_ttwy');
@@ -1353,6 +1401,51 @@ export default (Blockly, B) => {
         'sta dlend,x', 'inx', 'iny', `cpy #${below}`, `bne ${label}r`, `@${label}q`, 'end', `@${label}o`);
     return fixedZone !== null ? [`lda #${card.top}`, `sta ${top}`] :
       [...topLines(`${label}s`), `jmp ${label}k`, `@${label}s`, 'lda #255', `@${label}k`, `sta ${top}`];
+  };
+  // The Game select card's lines (as a Score card's, on its zone; its color is one of the page's, see titleGraphics): the game number's two
+  // digits into _ttgsd (a number under 10 in the tens' place and a blank after it, as the 2600's; past 99 it shows 99), then "GAME" (a
+  // table of its characters, where the screen can always read it: parts.tables) and the digits plotted as characters, in the score's
+  // palette.
+  B.titleGameSelectLines = function(card, label, fixedZone, topLines, parts) {
+    const data = this.scoreData();
+    const dc = data.charsPerDigit;
+    const bytes = this.backgroundData().bytes;
+    const step = bytes * dc;
+    const base = this.characterGraphics().gameSelectBase;
+    const digitBase = base + 3 * step;
+    const zoneShift = this.options.zoneHeight === 16 ? 4 : 3;
+    const digits = this.devVar('_ttgsd', 2 * dc);
+    const at = v('_ttgz');
+    const zoneLines = fixedZone !== null ? [] : [...topLines(`${label}x`), ...Array(zoneShift).fill('lsr'), `sta ${at}`];
+    const zoneLoad = fixedZone !== null ? `lda #${fixedZone}` : `lda ${at}`;
+    // (A digit in A: its characters at offset in _ttgsd.)
+    const store = (offset) => [...Array(Math.log2(step)).fill('asl'), 'clc', `adc #${digitBase}`, `sta ${digits}+${offset}`,
+      ...Array.from({length: dc - 1}, (_, k) => ['clc', `adc #${bytes}`, `sta ${digits}+${offset + k + 1}`]).flat()];
+    const digitLines = [`lda ${v('_gamenum')}`, 'ldx #0', `@${label}t`, 'cmp #10', `bcc ${label}d`, 'sbc #10', 'inx', `jmp ${label}t`,
+      `@${label}d`, 'tay', 'cpx #10', `bcc ${label}n`, 'ldx #9', 'ldy #9', `@${label}n`, 'txa', `beq ${label}o`,
+      ...store(0), 'tya', ...store(dc), `jmp ${label}p`,
+      `@${label}o`, 'tya', ...store(0), 'lda #0', ...Array.from({length: dc}, (_, k) => `sta ${digits}+${dc + k}`), `@${label}p`];
+    const word = `${label}gl`;
+    parts.tables.push(`@${word}`, `.byte ${Array.from({length: 3 * dc}, (_, i) => base + Math.floor(i / dc) * step + (i % dc) * bytes).join(',')}`);
+    const plot = (address, chars, x) => [`lda #<${address}`, 'sta temp1', `lda #>${address}`, 'sta temp2',
+      `lda #${hex((data.palette << 5) | ((32 - chars) & 31))}`, 'sta temp3', `lda #${x}`, 'sta temp4', zoneLoad, 'sta temp5', 'jsr plotcharacters'];
+    return [...zoneLines, ...digitLines, ...plot(word, 3 * dc, GAMESELECT_X), ...plot(digits, 2 * dc, GAMESELECT_DIGITS_X),
+      `@${label}x`];
+  };
+  // The pixels of the Game select card's glyphs, rows of the zone's height: "GAME" (three glyphs of 8 bits), then the digits 0 to 9, in
+  // the card's font (the kernel's 5 rows, or a font of the Score tab), each as wide as a score digit's characters, in the score's pixel.
+  B.titleGameSelectPixels = function(tileWidth, zoneHeight) {
+    const data = this.scoreData();
+    const digitWidth = tileWidth * data.charsPerDigit;
+    const {rows, label, digits} = gameSelectGlyphs(this.titleGameSelect);
+    const bits = (byte) => String(byte).replace('%', '').padStart(8, '0').split('').map(Number);
+    const glyphs = [...label.map((column) => [...column].reverse().map(bits)), ...fontToDigits(digits, rows).slice(0, 10)];
+    const top = Math.max(0, Math.floor((zoneHeight - rows) / 2));
+    return Array.from({length: zoneHeight}, (_, y) => glyphs.flatMap((glyph) => Array.from({length: digitWidth}, (__, x) => {
+      const bit = Math.floor(x / data.pixelsPerBit);
+      const row = glyph[y - top];
+      return bit < 8 && row && row[bit] ? data.pixel : 0;
+    })));
   };
   // A player of a Player card (_sprw): drawn when shown and its Y (from the window's top) is inside the window (_ttpw lines from _ttpt),
   // with its copies, as the sprites' loop draws it (b7800/sprites.js).
@@ -1384,6 +1477,8 @@ export default (Blockly, B) => {
     // bank 1, is left out.)
     const romAt4k = /^(144|272|528)k/.test(this.options.romSize);
     const bankValue = (bank) => bank - (romAt4k ? 2 : 1);
+    // (Tables the screen reads while a page in a separate bank shows: in the last bank, with _ttshow.)
+    const fixedTables = [];
     graphics.pages.forEach(({page, writes, cards, color, bank, split, bankByPicture}, p) => {
       const lines = [];
       writes.forEach(([register, source]) => lines.push(`lda ${source}`, `sta ${register}`));
@@ -1406,7 +1501,7 @@ export default (Blockly, B) => {
       const screenHeight = this.options.screenHeight;
       const anchored = cards.some((card) => card.anchor !== null);
       const next = () => v('_ttnx');
-      const playerParts = {end: [], basic: []};
+      const playerParts = {end: [], basic: [], tables: graphics.banked && !romAt4k ? fixedTables : tables};
       cards.forEach((card, c) => {
         const label = `_tt${p}c${c}`;
         lines.push(`@_ttq${p}c${c}`);
@@ -1475,14 +1570,18 @@ export default (Blockly, B) => {
     // (The status bands off while it is drawn, and on again in _ttrest: see b7800/bands.js.)
     // (And 7800basic's DLL, without the game's smooth scrolling: b7800/background.js.)
     const fineOff = this.fineScrollUsed() ? ['asm', ...this.fineScrollOffAsm(), 'end'] : [];
-    routines.unshift('@_ttdraw', ...(game320 ? ['displaymode 160A'] : []), `${flag('pal')} = 1`, ...fineOff, ...this.bandSwitchLines(false), 'clearscreen',
+    // (Double buffered, the title is drawn without it: turned off on its first frame, see b7800.js frameLines.)
+    const singleBuffer = this.options.doubleBuffer ? ['asm', 'lda doublebufferstate', 'beq ._ttsingle', 'end', 'doublebuffer off', '@_ttsingle'] : [];
+    routines.unshift('@_ttdraw', ...singleBuffer, ...(game320 ? ['displaymode 160A'] : []), `${flag('pal')} = 1`, ...fineOff, ...this.bandSwitchLines(false), 'clearscreen',
         ...pagePick, ...(graphics.banked ? ['asm', 'jsr _ttshow', 'end'] : ['drawscreen']), 'return');
     // The game's colors back: the four palettes the title took (the colors of the sprite color blocks' _palcol when it is there, else the
     // project's), the score's and the text's colors when a block keeps them, and the background's (_ttgbk, or _palcol's 25th byte).
     // (And the score's zone back at the bottom, after a Score card.)
-    const palcol = this.colorFxUsed ? this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24) : null;
-    const rest = this.titleGameColorWrites(graphics.groups.flatMap((group) => [0, 1, 2, 3].map((i) => group + i)))
-        .flatMap(([register, source]) => [`lda ${source}`, `sta ${register}`]);
+    const palcol = this.paletteRamUsed ? this.devVar('_palcol', this.pfFades.has('bk') ? 25 : 24) : null;
+    // (The Game select card's palette too, the score's, which it writes its color in.)
+    const restPalettes = [...new Set([...graphics.groups.flatMap((group) => [0, 1, 2, 3].map((i) => group + i)),
+      ...(t.gameSelectRef ? [this.scoreData().palette] : [])])];
+    const rest = this.titleGameColorWrites(restPalettes).flatMap(([register, source]) => [`lda ${source}`, `sta ${register}`]);
     rest.push(palcol && this.pfFades.has('bk') ? `lda ${palcol}+24` : `lda ${this.devVar('_ttgbk')}`, 'sta BACKGRND',
         ...(this.titleScoreCard ? [`lda #${this.scoreData().zone}`, `sta ${v('_scorez')}`] : []));
     routines.push('@_ttrest', `${flag('pal')} = 0`, ...(game320 ? [`displaymode ${this.options.displayMode}`] : []), 'asm', ...rest, 'end',
@@ -1518,7 +1617,7 @@ export default (Blockly, B) => {
     const select = (source) => [`lda ${source}`, 'ifconst BANKRAM', 'sta currentbank', 'ora currentrambank', 'endif', 'ifconst MCPDEVCART',
       'ora #$18', 'sta $3000', 'else', 'sta $8000', 'endif'];
     const lastBankCode = graphics.banked ? ['asm', '@_ttshow', ...select(v('_ttbnk')), 'jsr drawscreen',
-      ...(romAt4k ? [] : ['jsr drawwait', ...select('#0')]), 'rts', 'end'] : [];
+      ...(romAt4k ? [] : ['jsr drawwait', ...select('#0')]), 'rts', ...fixedTables, 'end'] : [];
     return {graphics: graphics.lines, banks: graphics.banks, files: graphics.files, subroutines: routines.join('\n'), tables: asmLines.join('\n'),
       setup, lastBankCode, interruptsInLastBank: graphics.banked && !romAt4k};
   };

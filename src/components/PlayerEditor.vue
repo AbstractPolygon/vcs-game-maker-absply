@@ -4,21 +4,14 @@
       <v-card-title>{{ title }}</v-card-title>
       <v-card-text class="tab-intro-section">
         <p v-if="is7800Project" class="v-messages theme--light v-messages__message player-intro-paragraph">
-          Draw sprite animations here, shared by all the sprites - assign one to a sprite with a "Sprite animation" block. Atari 7800:
-          each animation picks one of the two graphics formats the display mode shows (Options tab), one of the 8 palettes below (3 colors
-          each) and its size (Set size in the toolbar: the width in steps of the format's bytes, any height). Clicking a palette card gives the selected frames that palette
-          instead; clicking a color of a card changes the color. The outlined cards are the ones the frame's colors come from: 160B uses a
-          group of four, and 320B only palette 0 or 4 (the dimmed cards are ones the format cannot use).
+          Draw sprite animations. Give one to a sprite with a "Sprite animation" block. Click a palette card to give it to the selected frames.
         </p>
         <p v-else class="v-messages theme--light v-messages__message player-intro-paragraph">
-          Draw sprite animations here, shared by all Player sprites - assign one to a Player
-          with a "Player animation" block, then control playback with "Player animation
-          Play/Pause" (Actions tab). Each animation has its 1x/2x/4x width (matching real
-          player size) setting, which will be set automatically when that sprite is activated.
+          Draw sprite animations. Give one to a player with a "Player animation" block.
         </p>
 
         <!-- The folders are pinned above the toolbar of the graphics (which sticks just under them), as on the Text tab. -->
-        <div ref="folderToolbar" class="sprite-folder-toolbar tight-under-intro" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
+        <div ref="folderToolbar" class="sprite-folder-toolbar tab-folder-toolbar tight-under-intro" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
           <card-folder-bar
             :folders="foldersOf()"
             :current="openFolderId()"
@@ -39,6 +32,7 @@
             <editor-zoom v-model="zoom" :levels="playerZoomLevels" />
           </template>
           <template v-slot:before-tools>
+            <transparency-checker-toggle />
             <pixel-grid-toggle v-model="showPixelGrid" />
             <pixel-grid-toggle
               v-model="showPixelGridLabels"
@@ -222,34 +216,20 @@
             v-bind:key="animation.id"
           >
             <v-list-item-content>
-              <v-card
-                outlined
-                :ripple="false"
+              <entry-card
                 class="animation-card"
                 :class="[dragCardClass(index), {'animation-card-selected': selectedCardIds.includes(animation.id), 'animation-card-open': !isCollapsed(animation)}]"
                 v-on="dragTargetListeners(index)"
-                @click.stop="selectCard(animation.id, $event)"
+                noun="animation"
+                part="animation"
+                :collapsed="isCollapsed(animation)"
+                :handle-attrs="dragAttrs(index)"
+                :handle-listeners="cardHandleListeners(index)"
+                @select="selectCard(animation.id, $event)"
+                @toggle="() => toggleCollapsed(animation)"
               >
-                <div
-                  class="animation-drag-handle"
-                  title="Drag to reorder"
-                  v-bind="dragAttrs(index)"
-                  v-on="cardHandleListeners(index)"
-                />
                 <v-list-item-title>
-                  <v-btn
-                    :title="isCollapsed(animation) ? 'Expand this animation' : 'Collapse this animation'"
-                    icon
-                    small
-                    absolute
-                    top
-                    left
-                    class="animation-collapse-btn"
-                    @click="() => toggleCollapsed(animation)"
-                  >
-                    <v-icon>{{ isCollapsed(animation) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                  </v-btn>
-                  <div class="animation-id-badge">ID:{{ animation.id }}<graphic-bytes :measured="measuredGraphicBytes.sprites[animation.id]" :graphic="animation"
+                  <div class="animation-id-badge card-id-badge">ID:{{ animation.id }}<graphic-bytes :measured="measuredGraphicBytes.sprites[animation.id]" :graphic="animation"
                     :estimate="animationBytesEstimate(animation)" :estimate-title="is7800Project ? ANIMATION_BYTES_ESTIMATE_TITLE_7800 : null" /></div>
                   <v-text-field
                     class="animation-name-field"
@@ -299,7 +279,7 @@
                     <v-btn
                       :value="16"
                       x-small
-                      :title="isDpcPlus ? 'A sprite 16 pixels wide, drawn by two sprites: the right half is a Player 2 to 9 picked automatically that follows this player' : 'A sprite 16 pixels wide, drawn by two sprites: the right half is the other player (Player 1 when this is Player 0), which then cannot be used for anything else'"
+                      :title="isDpcPlus ? '16 pixels wide, drawn by two sprites' : '16 pixels wide, using the other player too'"
                     >16px</v-btn>
                   </v-btn-toggle>
 
@@ -346,20 +326,19 @@
                     />
                   </div>
 
-                  <div class="animation-corner-toolbar">
+                  <div class="animation-corner-toolbar card-corner-toolbar flat-icon-row">
                     <confirm-delete-menu
                       v-if="state.animations.length > 1"
                       :title="deleteQuestion(animation.id, 'animation')"
                       :selected="animation.id === selectedCardId && selectedCardIds.includes(animation.id)"
                       :activator-title="deleteQuestion(animation.id, 'animation').replace('?', '')"
-                      icon-btn-class="player-icon-btn-size"
                       @confirm="handleDeleteAnimation(animation)"
                     />
                     <v-btn
                       icon
                       small
                       title="Duplicate this animation"
-                      class="titlescreen-play-btn player-icon-btn-size"
+                      class="titlescreen-play-btn flat-icon-btn"
                       @click.stop="() => handleDuplicateAnimation(animation)"
                     >
                       <v-icon>mdi-content-duplicate</v-icon>
@@ -375,7 +354,7 @@
                           title="Import animation frames from image files"
                           icon
                           small
-                          class="import-icon-btn player-icon-btn-size"
+                          class="import-icon-btn flat-icon-btn"
                           v-bind="attrs"
                           @click="importMenuOpenAnimationId = animation.id"
                         >
@@ -395,7 +374,7 @@
                           <v-btn
                             block
                             class="mt-2"
-                            title="Frames from batari Basic sprite files (player0: rows of %01...), one file per frame; a file with 16 pixel rows makes the animation 16 pixels wide (DPC+)"
+                            title="Frames from batari Basic sprite files, one file a frame"
                             @click="() => { importMenuOpenAnimationId = null; handleImportSpriteFiles(animation); }"
                           >
                             Choose .spr files&hellip;
@@ -423,7 +402,7 @@
                       small
                       :disabled="buildInProgress && testingId !== animation.id"
                       :loading="testingId === animation.id"
-                      class="titlescreen-play-btn player-icon-btn-size"
+                      class="titlescreen-play-btn flat-icon-btn"
                       @click.stop="() => handleTestAnimation(animation)"
                     >
                       <v-icon>mdi-play</v-icon>
@@ -474,7 +453,9 @@
                         :indexColors="is7800Project ? indexColors7800(animation, frame) : null"
                         :cellColors="is7800Project ? cellColors7800(animation, frame) : null"
                         :cellColorsCover="is7800Project"
-                        :offChecker="is7800Project"
+                        :offChecker="is7800Project || showChecker"
+                        :offCheckerOver="!is7800Project"
+                        :offColor="is7800Project ? offColor : null"
                         :normalizePixels="is7800Project ? normalizer7800(animation) : null"
                         @pick-value="(value) => { drawValue7800 = value; }"
                         :name="animation.name || name"
@@ -502,7 +483,7 @@
                             icon
                             small
                             title="Copy this frame's image (and row colors, if any)"
-                            class="player-icon-btn-size"
+                            class="flat-icon-btn"
                             @click="() => handleCopyFrame(frame)"
                           >
                             <v-icon>mdi-content-copy</v-icon>
@@ -512,7 +493,7 @@
                             small
                             :disabled="!copiedFrameData"
                             title="Paste copied image (and row colors, if any) onto this frame"
-                            class="player-icon-btn-size"
+                            class="flat-icon-btn"
                             @click="() => handlePasteFrame(frame)"
                           >
                             <v-icon>mdi-content-paste</v-icon>
@@ -520,14 +501,13 @@
                         </template>
                         <template v-slot:badge>
                           <div class="frame-number-badge">ID:{{ frameIndex + 1 }}</div>
-                          <div class="frame-corner-toolbar">
+                          <div class="frame-corner-toolbar card-corner-toolbar flat-icon-row">
                             <confirm-delete-menu
                               v-if="animation.frames.length > 1"
                               :title="() => deleteFrameQuestion(frameOwner(animation), animation.frames, frame)"
                               :selected="frameHighlightState(animation, frame) === 'blue'"
                               :select-priority="2"
                               :activator-title="() => deleteFrameQuestion(frameOwner(animation), animation.frames, frame).replace('?', '') + ' (Ctrl+click or Shift+click frames outside their pixels to select several)'"
-                              icon-btn-class="player-icon-btn-size"
                               @confirm="handleDeleteFrame(animation, frame)"
                             />
                             <v-btn
@@ -535,7 +515,7 @@
                               icon
                               small
                               title="Copy this frame's row colors only"
-                              class="player-icon-btn-size copy-paste-color-btn"
+                              class="flat-icon-btn copy-paste-color-btn"
                               @click="() => handleCopyRowColors(frame)"
                             >
                               <v-icon>mdi-content-copy</v-icon>
@@ -547,7 +527,7 @@
                               small
                               :disabled="!copiedFrameRowColors"
                               title="Paste copied row colors only onto this frame"
-                              class="player-icon-btn-size copy-paste-color-btn"
+                              class="flat-icon-btn copy-paste-color-btn"
                               @click="() => handlePasteRowColors(frame)"
                             >
                               <v-icon>mdi-content-paste</v-icon>
@@ -571,7 +551,7 @@
                     </v-btn>
                   </v-list-item>
                 </v-list>
-              </v-card>
+              </entry-card>
             </v-list-item-content>
           </v-list-item>
         </v-list>
@@ -593,9 +573,11 @@
   </div>
 </template>
 <script>
+import EntryCard from './EntryCard.vue';
 import {recordReorder} from '../hooks/reorder-history';
+import {usePinnedFolders} from '../hooks/pinned-toolbar';
 import Vue from 'vue';
-import {computed, defineComponent, getCurrentInstance, onBeforeUnmount, onMounted, ref} from '@vue/composition-api';
+import {computed, defineComponent, getCurrentInstance, ref} from '@vue/composition-api';
 import {chunk, max} from 'lodash';
 
 import CardFolderBar from '../components/CardFolderBar.vue';
@@ -608,6 +590,8 @@ import EditorZoom from '../components/EditorZoom.vue';
 import GraphicEditorToolbar from '../components/GraphicEditorToolbar.vue';
 import PixelEditor from '../components/PixelEditor.vue';
 import PixelGridToggle from '../components/PixelGridToggle.vue';
+import TransparencyCheckerToggle from '../components/TransparencyCheckerToggle.vue';
+import {useTransparencyChecker} from '../hooks/transparency-checker';
 import PlayfieldColorStrip from '../components/PlayfieldColorStrip.vue';
 import QuickColorPalette from '../components/QuickColorPalette.vue';
 import {useCollapsedIds} from '../hooks/collapse';
@@ -666,47 +650,14 @@ const copiedFrameRowColors = ref(null);
 const copiedFrameData = ref(null);
 
 export default defineComponent({
-  components: {CardFolderBar, ConfirmDeleteMenu, EditorZoom, FrameSelectMark, GraphicBytes, GraphicEditorToolbar, PixelEditor, PixelGridToggle, Palettes7800, PlayfieldColorStrip, QuickColorPalette},
+  components: {EntryCard, CardFolderBar, ConfirmDeleteMenu, EditorZoom, FrameSelectMark, GraphicBytes, GraphicEditorToolbar, PixelEditor, PixelGridToggle, Palettes7800, PlayfieldColorStrip, QuickColorPalette,
+    TransparencyCheckerToggle},
   props: ['storageFactory', 'title', 'fgColor', 'name'],
   setup(props) {
     const instance = getCurrentInstance();
 
-    // How tall the pinned folders are: the toolbar of the graphics sticks under them, not behind them.
-    const folderToolbar = ref(null);
-    const folderToolbarHeight = ref(0);
-    // Whether the folders are pinned at the top of the tab (scrolled): they get room above them then.
-    const folderToolbarPinned = ref(false);
-    let pinnedContainer = null;
-    const updatePinned = () => {
-      const element = folderToolbar.value;
-      if (!element || !pinnedContainer) return;
-      folderToolbarPinned.value = element.getBoundingClientRect().top <= pinnedContainer.getBoundingClientRect().top + 1;
-      // (Pinned, it has more room above, so it is taller: the toolbar under it sticks after that.)
-      folderToolbarHeight.value = pinnedHeight(element);
-    };
-    // (One pixel less than it is, rounded down: the toolbar under it overlaps its edge instead of leaving a gap that shows what is behind.)
-    const pinnedHeight = (element) => Math.max(0, Math.floor(element.getBoundingClientRect().height) - 1);
-    let folderToolbarObserver = null;
-    onMounted(() => {
-      const element = folderToolbar.value;
-      if (!element) return;
-      folderToolbarHeight.value = pinnedHeight(element);
-      pinnedContainer = element.closest('.editor-container');
-      if (pinnedContainer) {
-        pinnedContainer.addEventListener('scroll', updatePinned);
-        updatePinned();
-      }
-      if (typeof ResizeObserver !== 'undefined') {
-        folderToolbarObserver = new ResizeObserver(() => {
-          folderToolbarHeight.value = pinnedHeight(element);
-        });
-        folderToolbarObserver.observe(element, {box: 'border-box'});
-      }
-    });
-    onBeforeUnmount(() => {
-      if (folderToolbarObserver) folderToolbarObserver.disconnect();
-      if (pinnedContainer) pinnedContainer.removeEventListener('scroll', updatePinned);
-    });
+    // The pinned folders: the toolbar under them sticks after them (hooks/pinned-toolbar.js).
+    const {folderToolbar, folderToolbarHeight, folderToolbarPinned} = usePinnedFolders();
     // 0.75, not the shared 100% default - same "this tab reads better at a
     // different starting zoom" reasoning useEditorZoom's comment already
     // documents for Text (200%) and Score (150%).
@@ -714,6 +665,7 @@ export default defineComponent({
     // Shared across Player 0/1 AND the Background tab (see
     // PixelGridToggle.vue's  comment) - not per-player like zoom above.
     const showPixelGrid = usePixelGridOverlayStorage();
+    const {showChecker, offColor} = useTransparencyChecker();
     const showPixelGridLabels = usePixelGridLabelsStorage();
     // The animation cards in several columns (the window wide enough for more than one) or in one.
     const cardColumns = useSpriteCardColumnsStorage();
@@ -1766,7 +1718,7 @@ export default defineComponent({
       visibleEntries, foldersOf, openFolderId, openFolder, refresh, handleAddFolder, handleDeleteFolder, handleDropCards, draggingCardIndex, cardHandleListeners,
       folderToolbar, folderToolbarHeight, folderToolbarPinned,
       frameKey, armFrameDrag, disarmFrameDrag,
-      zoom, playerZoomLevels: PLAYER_ZOOM_LEVELS, showPixelGrid, showPixelGridLabels, cardColumns, cardColumnMin, editorWidth, frameEditorWidth,
+      zoom, playerZoomLevels: PLAYER_ZOOM_LEVELS, showPixelGrid, showChecker, offColor, showPixelGridLabels, cardColumns, cardColumnMin, editorWidth, frameEditorWidth,
       activeFrameEditor, setActiveFrame, isFrameActive, frameHighlightState, selectedAnimation,
       effectiveFrameEditor, pixelEditorRefKey,
       heightMenuVisible, heightMenuValue, heightMenuScaleContents,
@@ -1780,331 +1732,12 @@ export default defineComponent({
   },
 });
 </script>
+<style scoped src="../styles/animation-cards.css"></style>
 <style scoped>
-.editor-container {
-  position: absolute;
-  overflow: auto;
-  top: 0;
-  bottom: 0;
-  width: 100%;
-}
-
-/* v-list-item's  default 0 16px padding stacks on top of v-card-text's,
-   pushing everything in each row (name field and frame editors alike) in
-   further than the Score tab's graphic cards, which sit directly in a
-   v-card-text with no list-item wrapper. Zeroing both sides (not just left,
-   as this used to) brings the whole row back to Score's left/right
-   edges evenly, instead of the right edge sitting 16px further in than the
-   left. */
-.entry-list-item {
-  padding-left: 0;
-  padding-right: 0;
-}
-
-/* Same fix, and matching 8px/12px values, as BackgroundEditor.vue's
-   .background-list/.entry-list-item rules - v-list-item__content's default
-   12px top/bottom padding was adding extra space BETWEEN cards beyond
-   anything explicitly set (there was no explicit gap at all before), so
-   this tab's animation-card spacing didn't match the Background tab's.
-   flex+gap here plays the same role .background-list's CSS grid gap
-   does (this tab stays single-column, so grid itself isn't needed) -
-   margin-top puts back the space above the FIRST card that zeroing
-   v-list-item__content's padding would otherwise have also removed. */
-/* The folders stay at the top of the tab when it scrolls, across its full width like the toolbars of the other tabs (the tab's 16px of padding is
-   cancelled and put back); the toolbar of the graphics sticks just under them. */
-.sprite-folder-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background-color: #fff;
-  margin-left: -16px;
-  margin-right: -16px;
-  /* 2px above the folders (in padding: a margin of the bar would run into the negative margin above), so they are as far under the label of the tab as
-     the toolbar of the Playfield tab is. */
-  padding: 2px 16px 0;
-  --toolbar-bleed: 16px;
-}
-
-.sprite-folder-toolbar >>> .card-folder-bar {
-  margin-top: 0;
-}
-
-/* Room above the folders when they are pinned: as far from the top of the tab as the Text tab's are. Not before, so they are as far under the label
-   of the tab as the toolbar of the Playfield tab is. */
-.sprite-folder-toolbar.folder-toolbar-pinned {
-  padding-top: 10px;
-}
-
-/* As far from the line of the folders to the icons under it as from the icons to the line under them: the room is in the padding of the toolbar
-   under the folders, not a margin between the two (a margin let what scrolls behind show between them while they are pinned). */
-.sprite-folder-toolbar + .graphic-editor-toolbar {
-  padding-top: 8px;
-}
-
-.desaturate-app-colors .sprite-folder-toolbar {
-  background-color: #e1e1e1;
-}
-
-.animation-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  /* Tighter than the 12px this used to match (BackgroundEditor.vue's
-     .background-list) - the toolbar row directly above (unique to this
-     tab, added later) already has its top/bottom padding, so the old
-     12px on top of that read as too much combined space before the first
-     card. */
-  margin-top: 4px;
-}
-
-/* Several columns of cards when the window is wide enough: each card at least as wide as its frames need to be useful. */
-.animation-list-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--sprite-card-min, 520px)), 1fr));
-  align-items: start;
-}
-
 /* A frame editor wider than its card (a very wide animation, or the list narrower than one column) shrinks to the card. */
 .animation-list-columns .pixel-editor-parent-container,
 .animation-list-columns .pixel-editor-container {
   max-width: 100%;
-}
-
-/* A real <v-list> (unlike Title screen's equivalent .titlescreen-frame-list,
-   a plain div), so it carries Vuetify's default 8px top/bottom padding
-   unless stripped - stacking on top of .animation-card's 12px bottom
-   padding below, leaving noticeably more space under the last frame than
-   the same card's edges elsewhere (confirmed as a real reported bug). */
-.animation-frame-list {
-  padding: 0;
-  /* 8px under the 1x/2x/4x and 8px/16px buttons above. */
-  margin-top: 8px;
-}
-
-.pixel-editor-container {
-  position: relative;
-  padding-top: 8px;
-}
-
-/* Frames sit side by side, so the drop mark is a bar on the near side (left
-   of the frame dragged over, or right of it when the dragged frame comes from
-   before it and so lands after it) instead of the cards' bar on top. */
-.pixel-editor-parent-container.drag-reorder-over {
-  border-top: none !important;
-  border-left: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.pixel-editor-parent-container.drag-reorder-over.drag-reorder-over-after {
-  border-left: none !important;
-  border-right: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-/* A frame is grabbed anywhere except the drawing, its fields and buttons. */
-.pixel-editor-container {
-  cursor: grab;
-}
-
-/* overflow: visible added alongside the padding reset (see MusicEditor.vue's
-   identical fix) - stops this element's default "overflow: hidden" from
-   clipping a selected card's 2px outline - min-width: 0 has to come
-   with it (same comment there for the full explanation): overflow: visible
-   silently undoes a flex item's default 0 min-width, letting it refuse
-   to shrink below its widest content instead of the tab's width. */
-.entry-list-item >>> .v-list-item__content {
-  padding: 0;
-  overflow: visible;
-  min-width: 0;
-}
-
-/* Same rounded, thin-bordered look as the Sound/Data/Text/Music tabs'
-   per-item cards (e.g. SoundFXEditor's .soundfx-card) - wraps directly
-   around the existing title/frames-list content rather than switching to a
-   v-card-text section like those tabs use, so the change is just the
-   border; padding here replaces the internal spacing a v-card-text would
-   otherwise have provided. */
-/* width: 100% - same fix as BackgroundEditor.vue's identical
-   .background-card rule: without it, this card (nested inside
-   v-list-item-content, not the list item itself) shrinks to its
-   content's natural width instead of filling its row, so a collapsed
-   animation (just the title row) rendered narrower than an expanded one
-   (whose frames force wider content). */
-.animation-card {
-  position: relative;
-  width: 100%;
-  padding: 12px 16px;
-}
-
-/* 20px from the frames to the bottom of an open card, as under the last field of the other tabs' cards (a closed card ends with the name field, 20px as is). */
-.animation-card-open {
-  padding-bottom: 19px;
-}
-
-/* Only this top strip is draggable (see hooks/drag-reorder.js's
-   comment on why) - covers the same header band the collapse/ID/delete
-   controls already occupy. Sits behind them (they're later in DOM order,
-   so they paint on top and stay clickable) but in front of everything
-   else, so a click-and-drag gesture anywhere else in the card still selects
-   text/drags a frame's pixel editor instead of starting a reorder drag. */
-.animation-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
-}
-
-.drag-reorder-dragging {
-  opacity: 0.4;
-}
-
-.drag-reorder-over {
-  border-top: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.pixel-editor-parent-container {
-  display: inline-block;
-  vertical-align: middle;
-  padding-left: 0;
-}
-
-/* Same style as the Text tab's "ID: N" badge (TextEditor.vue's
-   .text-id-badge) - plain flow instead of that one's absolute positioning,
-   since here it needs to sit between the Duration field and the sprite
-   graphic rather than float over a corner. */
-/* Same placement as the Text tab's "ID: N" badge (TextEditor.vue's
-   .text-id-badge) - top-left corner of the card, via the "badge" slot
-   PixelEditor.vue exposes for exactly this. */
-/* Matches .animation-id-badge's style below - plain flow, not overlaid on
-   the card border. rem rather than em: this sits inside a smaller-font
-   ancestor (the nested pixel editor card) than the animation badge does, so
-   an em size came out smaller/fainter-looking there - rem ties both to the
-   same root size regardless of ancestor context. */
-.frame-number-badge {
-  text-align: left;
-  font-size: 0.75rem;
-  font-family: monospace;
-  /* Sits inside the nested pixel-editor card, a slightly different
-     background shade than .animation-id-badge's card - the same
-     opacity (0.6) read lighter here, so it's bumped up to actually match. */
-  opacity: 0.75;
-  /* Pulls it up out of v-card-text's default 16px top padding - full padding
-     above this first line of text read as too much empty space. */
-  margin-top: -8px;
-}
-
-/* Nudges the row-color sidebar and sprite canvas down a few pixels, so
-   neither sits flush against the copy/paste/delete icon row directly above
-   (those buttons are absolutely positioned over this same top corner, so
-   they don't otherwise push this content down by themselves). */
-.pixel-editor-parent-container >>> .editor-with-sidebar {
-  margin-top: 6px;
-}
-
-/* Absolutely positioned (matching Text/SoundFX/Data/Music's  collapse
-   button placement exactly) rather than flowed in a flex row alongside the
-   ID badge - the row wrapper this used to sit in is gone; .animation-
-   name-field's margin-top (below) makes room for both this and the
-   badge to sit above it instead. */
-.animation-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
-}
-
-/* Same placement/style as every other tab's "ID: N" badge (see
-   MusicEditor.vue's .music-id-badge). */
-.animation-id-badge {
-  position: absolute;
-  top: 8px;
-  left: 32px;
-  font-size: 0.75em;
-  font-family: monospace;
-  opacity: 0.6;
-}
-
-/* Same reasoning as TextEditor.vue's .text-name-field - reserves room below
-   the now-absolutely-positioned collapse button/ID badge instead of them
-   overlapping this field, now that neither sits in a normal-flow row above
-   it anymore. Matches .soundfx-name-field's margin-top (SoundFXEditor.vue)
-   for consistent badge-to-name spacing across every tab.
-   margin-bottom: -12px - this field isn't hide-details, so (like
-   DataEditor.vue's Table name field) Vuetify already reserves a
-   hint/error strip below it, but this one measured about 12px taller than
-   Data's equivalent card ends up (confirmed against both real rendered
-   cards while collapsed) - pulled back in to match that same gap exactly,
-   rather than leaving this card noticeably taller than every other tab's
-   for no visible reason. */
-.animation-name-field {
-  /* 8px under the buttons in the corner and 8px above what follows. */
-  margin-top: 30px;
-  margin-bottom: -15px;
-}
-
-/* Sits right after the name field, in the same normal-flow row as the rest
-   of this card's header controls - small/dense to read as a minor display
-   toggle, not a primary action competing with the name field or the
-   delete button (absolutely positioned into the corner, see
-   .delete-btn-inset, so it never overlaps this either). Left-aligned to 0,
-   matching the sprite frame's left edge below
-   (.pixel-editor-parent-container's "padding-left: 0") rather than the
-   field's default Vuetify indent. A NEGATIVE top margin, not just a small
-   positive one - the name field isn't hide-details, so Vuetify already
-   reserves its ~18px hint/error-message strip below the input whether
-   or not anything is actually showing there, which read as extra dead
-   space stacking on top of any positive margin this toggle added of its
-   ; pulling up into that reserved strip (rather than adding to it)
-   closes the gap down to what's actually visible. */
-.animation-preview-scale-toggle {
-  /* 20px under the name and 20px above the next row, as in the other cards (see the Vox tab) */
-  margin: 13px 40px 0 0;
-}
-
-/* Atari 7800: the format, palette and width of an animation, in a row under its name. */
-.animation-7800-controls {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-}
-
-.animation-7800-controls .animation-preview-scale-toggle {
-  margin-right: 0;
-}
-
-.animation-7800-palette {
-  flex: 0 0 96px;
-  font-size: 13px;
-}
-
-.animation-preview-scale-toggle >>> .v-btn {
-  height: 24px !important;
-  min-width: 32px !important;
-  font-size: 11px;
-}
-
-/* Matches the app's  primary blue (already used for the "Add frame"/
-   "Add animation" fab buttons and the drawing-tool active state right
-   above), white text for contrast - Vuetify's v-btn-toggle default
-   "selected" look (a faint grey tint, barely different from unselected)
-   didn't read as clearly "this one's active" against the other two. */
-.animation-preview-scale-toggle >>> .v-btn.v-btn--active {
-  background-color: var(--v-primary-base, #1976d2) !important;
-  color: #fff !important;
-}
-
-/* Holds the animation card's  corner buttons (Import animation frames,
-   Delete) in one absolutely-positioned flex row, same shape/reasoning as
-   .frame-corner-toolbar below (added first, for the frame-level buttons) -
-   top/right match every other tab's delete corner button (see
-   MusicEditor.vue's .music-toolbar-top-right) for a consistent corner
-   position across every card type. */
-.animation-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
 }
 
 /* The "Choose images..."/"Choose .json + image..." button and "Replace..."
@@ -2147,21 +1780,6 @@ export default defineComponent({
   width: 300px;
 }
 
-/* Holds every frame-level corner button (copy/paste frame, copy/paste
-   colors, delete) in one absolutely-positioned flex row instead of each
-   button computing its "right" offset by hand - the color buttons are
-   only shown while per-row sprite colors is on (see their v-if), so a
-   fixed per-button offset would leave a gap where they'd normally sit
-   whenever that's off. A flex row packs whichever buttons are actually
-   present flush together regardless. */
-.frame-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
-}
-
 /* The colors-only copy/paste pair uses the exact same mdi-content-copy/
    mdi-content-paste glyphs, in the same standard icon color, as the
    "standard" whole-frame pair right next to them - a small "C" badge
@@ -2187,167 +1805,12 @@ export default defineComponent({
   pointer-events: none;
 }
 
-/* At 100% zoom and above, the card is wide enough for every frame toolbar
-   icon (eraser/pencil, undo/redo, export/import, Set height, Delete) to fit
-   on one row - PixelEditor.vue's toolbar row wraps by design for
-   narrower cards (see its comment), which was dropping Delete onto a
-   lone second row by itself even at 100%. Forcing nowrap unconditionally
-   broke the 50%/75% zoom levels instead, where the row genuinely is too
-   narrow and needs to wrap - gating this on zoom keeps that case intact. */
-.pixel-editor-container-wide >>> .pixel-editor-toolbar-row {
-  flex-wrap: nowrap;
-}
-
-/* Marks which frame the shared toolbar above (Eraser/Pencil/Undo/Redo/
-   Export/Import/Set height) currently acts on (see isFrameActive's
-   comment) - same border-color + outline treatment as every other tab's
-   "-selected" card highlight (App.vue's shared .animation-card-
-   selected/.background-card-selected/etc. rule), reaching into THIS
-   frame's PixelEditor.vue instance, which (unlike Background/Title's
-   nested pixel editors) keeps its real outlined v-card border, since
-   nothing here strips it the way .pixel-editor-container >>> .v-card is
-   stripped on those other tabs. */
-/* (data-frame-selected: one of several frames selected, set by FrameSelectMark.js.) */
-.pixel-editor-container-active >>> .v-card,
-.pixel-editor-container[data-frame-selected] >>> .v-card {
-  border-color: var(--v-primary-base, #1976d2) !important;
-  outline: 2px solid var(--v-primary-base, #1976d2) !important;
-}
-
-/* frameHighlightState's "grey" case - this frame is still what the
-   shared toolbar acts on (its card was just deselected, e.g. by clicking
-   outside every card), so the outline stays rather than disappearing
-   outright, but recolors to the same neutral grey every outlined card
-   border already uses at rest (App.vue's shared darkened outlined-card
-   border rule) instead of implying the whole card is still selected. */
-.pixel-editor-container-active-grey >>> .v-card {
-  border-color: rgba(0, 0, 0, 0.24) !important;
-  outline: 2px solid rgba(0, 0, 0, 0.24) !important;
-}
-
-/* .player-icon-btn-size's size/disabled-opacity/icon-font-size rules -
-   see App.vue's shared, unscoped copy (moved there once confirmed
-   byte-identical to BackgroundEditor.vue's duplicate of this exact
-   class name - scoped CSS can't share a rule across components even under
-   the same class name, so each tab using it still has to apply it here). */
-
-/* editor-zoom and pixel-grid-toggle are separate components, each with
-   their inline layout - a flex row keeps them on one visual line and
-   vertically centered against each other regardless of either one's
-   internal baseline/height quirks. */
-/* The "Set height" button passed into GraphicEditorToolbar.vue's
-   "after-tools" slot - that component only owns the sticky bar itself and
-   the standard Eraser/Pencil/Undo/Redo/Export/Import icons (see its
-   comment), not this tab-specific control, so its styling stays here.
-   Rendered as part of THIS component's template (slot content keeps
-   its origin component's scoped attribute even once teleported into a
-   child's slot), so no ">>> ancestor-class" wrapper is needed to reach it
-   the way PixelEditor.vue's per-card toolbar buttons need - just a
-   plain deep selector for the parts Vuetify itself renders internally
-   (the icon). */
-/* !important on width/min-width - Vuetify's ".v-btn.v-size--small"
-   default min-width (2-class selector) otherwise beats this rule's
-   single-class specificity, leaving a much wider hit-box/padding around the
-   icon than every other icon button in this toolbar - confirmed directly as
-   the real cause of a reported "looks too far to the right" gap before the
-   divider that follows this slot. */
-/* (padding !important too: Vuetify's small button padding, about 12 pixels a side, otherwise wins, which left 25 pixels of empty button
-   round the 16 pixel icon, so the toolbar wrapped it to a new line with room still to be seen; the -6 pixel margin that made up for part
-   of it is gone with it.) */
-.unified-toolbar-height-btn {
-  width: auto !important;
-  min-width: 0 !important;
-  margin-left: 0 !important;
-  padding: 0 4px !important;
-  font-size: 0.75rem;
-  color: rgba(0, 0, 0, 0.55);
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-/* Same rest/hover/press treatment as every icon in GraphicEditorToolbar.vue
-   itself (its .get-tools >>> .v-btn rules) - this button previously
-   fell back to Vuetify's default "text" button hover (a grey background
-   overlay, not the flat color-only fade the rest of the toolbar uses),
-   reading as a different, out-of-place control sitting right next to them. */
-.unified-toolbar-height-btn::before {
-  display: none;
-}
-
-.unified-toolbar-height-btn:not(.v-btn--disabled):hover {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.unified-toolbar-height-btn:not(.v-btn--disabled):active {
-  transform: scale(0.92);
-}
-
-.unified-toolbar-height-btn >>> .v-icon {
-  font-size: 16px;
-  margin-top: -1px;
-  transition: color 0.15s ease;
-}
-
-/* Same reasoning/values as PixelEditor.vue's .pixel-editor-scale-
-   checkbox - pulled up against the slider's list-item above it, with a
-   left inset matching that list-item's default padding. */
-.unified-toolbar-scale-checkbox {
-  margin-top: -30px;
-  padding-left: 16px;
-}
-
-/* .delete-icon-btn.player-icon-btn-size's mdi-delete size bump - see
-   App.vue's shared, unscoped copy. */
-
 /* Rest/hover/no-filled-circle treatment lives in App.vue's global
    .import-icon-btn rule (shared with TitleScreenEditor.vue's identical
-   button) - only the icon-size bump is per-tab, since player-icon-btn-size
+   button) - only the icon-size bump is per-tab, since flat-icon-btn
    is this component's sizing class. Same 21px bump as .delete-icon-btn
    above, so both corner buttons read as the exact same size at a glance. */
-.import-icon-btn.player-icon-btn-size >>> .v-icon {
+.import-icon-btn.flat-icon-btn >>> .v-icon {
   font-size: 21px !important;
-}
-
-/* Sits inline after the last frame, vertically centered against the frame
-   cards' height via vertical-align (rather than the list item's default
-   flex centering, which only centers within its row). margin-top only
-   matters once this wraps onto its line below the frame cards (there's
-   nothing to space it from while it's still sharing a row with them) - a
-   real gap there, not flush against the row of cards above it, confirmed
-   as needed once a frame count/zoom combination actually causes that wrap. */
-.add-frame-list-item {
-  display: inline-block;
-  vertical-align: middle;
-  width: auto;
-  margin-top: 16px;
-  /* A plain v-list-item's default left padding/inline whitespace put
-     this ~32px from the last frame's graphic - pulled in to match the
-     Title tab's equivalent gap (TitleScreenEditor.vue's
-     .titlescreen-add-frame-list-item, a plain 12px margin-left there since
-     that one's just a bare div, not a v-list-item with its padding to
-     fight). */
-  margin-left: -20px;
-}
-
-/* Same circular style as "Add animation" below (and the Background tab's "+"
-   button), just sized down to the button's original pill-shape height
-   instead of Vuetify's default 56px fab. */
-.add-frame-buttom {
-  width: 36px;
-  height: 36px;
-}
-
-/* Floats bottom-right, matching the Background tab's "+" button. */
-.add-animation-buttom {
-  bottom: 8px;
-}
-
-/* No drop shadow on floating (absolute-positioned) buttons - delete, add, etc. */
-.v-btn--absolute {
-  box-shadow: none !important;
-}
-.titlescreen-play-btn:active >>> .v-icon,
-.titlescreen-play-btn.v-btn--loading >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
 }
 </style>

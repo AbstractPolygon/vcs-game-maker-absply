@@ -65,9 +65,8 @@ Blockly.Blocks['text_minikernel_show_named'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TEXT_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Shows the Text tab message at this position (1 = first listed); the number can be a variable or calculation. If longer than the max display width, it wraps to a second line when that entry\'s "Wrap to line 2" is on, otherwise it scrolls.' :
-      'Shows a message from the Text tab in place of the score. If longer than the Text tab\'s max display width, it wraps to a second line when that entry\'s "Wrap to line 2" is on, otherwise it scrolls back and forth. "Scroll text" adds scroll speed/pause and always scrolls on one line.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Shows the Text tab message at this position (1 is the first).' :
+        'Shows a Text tab message in place of the score.'));
   },
 };
 
@@ -91,9 +90,8 @@ Blockly.Blocks['text_minikernel_show_named_row'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TEXT_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Shows only the first line of the Text tab message at this position (1 = first listed) on row 1 or 2; the other row is blank. The number can be a variable or calculation.' :
-      'Shows only the first line of a Text tab message on row 1 or 2; the other row is blank. Use "Show text" for a message needing both rows.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Shows the first line of the Text tab message at this position on row 1 or 2.' :
+        'Shows the first line of a Text tab message on row 1 or 2.'));
   },
 };
 
@@ -117,9 +115,8 @@ Blockly.Blocks['text_minikernel_show_named_scroll'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TEXT_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Shows the Text tab message at this position, with a set scroll speed/pause; the number can be a variable or calculation. Only has an effect when the message is longer than the max display width. Always scrolls on one line, ignoring "Wrap to line 2"; use "Show text" to wrap.' :
-      'Shows a Text tab message in place of the score, with a set scroll speed/pause. Only has an effect when the message is longer than the max display width. Always scrolls on one line, ignoring "Wrap to line 2"; use "Show text" to wrap.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Shows the Text tab message at this position, scrolling at a set speed.' :
+        'Shows a Text tab message, scrolling at a set speed.'));
   },
 };
 
@@ -136,9 +133,8 @@ Blockly.Blocks['text_7800_show'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TEXT_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Shows the Text tab message at this position (1 = first listed, 0 = none) on a row of the screen (0 = the top row; the rows are the zones), its left side at x (0 to 159 across the screen; with no number, in the middle). A message with "Wrap to line 2" on takes the row under it too. Each row keeps its message until it is cleared or another is shown there.' :
-      'Shows a Text tab message on a row of the screen (0 = the top row; the rows are the zones), over the background, its left side at x (0 to 159 across the screen; with no number, in the middle). A message with "Wrap to line 2" on takes the row under it too. Each row keeps its message until it is cleared or another is shown there.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Shows the Text tab message at this position on a row of the screen, at x.' :
+        'Shows a Text tab message on a row of the screen, at x.'));
   },
 };
 
@@ -152,7 +148,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Clears the text shown on a row of the screen (0 = the top row). "Clear text" clears every row.',
+    'tooltip': 'Clears the text on a row of the screen.',
   },
   // Shows a message using the Text Minikernel. Free-typed here rather than
   // picked from a list: the generator registers whatever's typed into a
@@ -173,7 +169,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Shows a message in place of the score (A-Z, 0-9, basic punctuation). Scrolls back and forth if longer than the Text tab\'s max display width; "Scroll text" adds scroll speed/pause.',
+    'tooltip': 'Shows a message in place of the score.',
   },
   // Sets ONE row directly (row 1 or row 2, picked from the dropdown) rather
   // than a whole message - the OTHER row always comes out blank (see
@@ -201,7 +197,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Shows text on row 1 or 2 in place of the score; the other row is blank. Use "Show text" (by name or ID) to fill both rows.',
+    'tooltip': 'Shows text on row 1 or 2 in place of the score.',
   },
   // Clears whatever message is currently shown, without displaying a new
   // one - equivalent to "Show text" with an empty message, but reads clearer
@@ -224,7 +220,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Put it after a block that shows text: clears the text after this many frames (1 to 255; 60 is about a second). Run it again after showing another message to give that one the full time.',
+    'tooltip': 'Clears the text after this many frames (60 is about a second).',
   },
   // Used after a block that shows text: the text blinks (off and on again) at the Text tab's Blink speed, forever or a number of times, and
   // then stays shown or is cleared.
@@ -240,7 +236,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Put it after a block that shows text: the text blinks at the Text tab\'s Blink speed (16 frames when Never). "forever" blinks without stopping; otherwise it blinks 1 to 16 times, then stays shown or is cleared if "then clear text" is ticked. It hides the text with the text background color, so a row with its color set separately ("Text set row 2 color") stays visible.',
+    'tooltip': 'Blinks the text, forever or a number of times.',
   },
   // Runs the blocks inside once, in the frame after a Blink text block with a number of blinks has finished them.
   {
@@ -251,7 +247,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Runs the blocks inside once, in the frame after text blinking is done (a Blink text block with a number of times; "forever" never is). Put it in code that runs every frame.',
+    'tooltip': 'Runs the blocks inside once after the text has stopped blinking.',
   },
   {
     'type': 'text_minikernel_set_color',
@@ -270,7 +266,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Sets the color of text messages. "row 2" only affects the second line of a wrapped message. Defaults to "row 1".',
+    'tooltip': 'Sets the color of the text.',
   },
   {
     'type': 'text_minikernel_change_color',
@@ -290,7 +286,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Adds a number to the color of the text. 16 is the next hue at the same brightness: inside an "Every x frames" block it cycles the color. "row 2" only affects the second line of a wrapped message.',
+    'tooltip': 'Adds a number to the text color, for color cycling.',
   },
   {
     'type': 'text_minikernel_set_background',
@@ -304,7 +300,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Sets the background color of the text rows while the game runs (the Text tab\'s Background color is the starting color). Each text line is drawn 1 color clock later than without this block, and "Clear text" and "Blink text" hide the text with the last background color set.',
+    'tooltip': 'Sets the background color of the text rows.',
   },
   {
     'type': 'text_minikernel_set_cursor_color',
@@ -318,7 +314,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Sets the color of the blinking scroll cursor (the Text tab\'s "Show a blinking scroll cursor" switch).',
+    'tooltip': 'Sets the color of the scroll cursor.',
   },
   {
     'type': 'text_minikernel_set_end_icon_color',
@@ -355,7 +351,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Shows or hides the scroll cursor (arrows and "end of message" icon) while the game runs. Only has an effect if the Text tab\'s "Show a scroll cursor" switch is on. Shown by default.',
+    'tooltip': 'Shows or hides the scroll cursor.',
   },
   // Fades TextColor toward a target - same shared mechanism as Background's
   // "Fade color to" (see blocks/background.js's  fade var-name
@@ -383,7 +379,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Fades the message color toward the given color over roughly this many frames, keeping the hue of the target. Trigger it once; the fade keeps running every frame, even from an "if" that is only briefly true.',
+    'tooltip': 'Fades the text color toward a color over about this many frames.',
   },
   // A single comparison against the shared scroll offset/max (see
   // generateTextScrollAdvance in generators/bbasic/text-minikernel.js) -
@@ -427,7 +423,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Controls the shown scrolling message. Start/Unpause resumes it, Pause freezes it, Stop returns it to the beginning and freezes it, Restart returns it to the beginning and keeps scrolling. No effect on a message that does not scroll.',
+    'tooltip': 'Starts, pauses, stops or restarts the scrolling message.',
   },
   {
     'type': 'text_minikernel_scroll_at',
@@ -441,14 +437,14 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'output': 'Boolean',
     'colour': TEXT_COLOR,
-    'tooltip': 'True while the shown message is paused at the chosen end of its scroll range (always true for "Left" on a message that does not scroll).',
+    'tooltip': 'True while the message is paused at this end of its scroll.',
   },
   {
     'type': 'text_minikernel_end_icon_visible',
     'message0': `${TEXT_ICON} End of text?`,
     'output': 'Boolean',
     'colour': TEXT_COLOR,
-    'tooltip': 'True when the "end of message" icon would be showing, with nothing left below to scroll down to.',
+    'tooltip': 'True when there is nothing more to scroll down to.',
   },
   // Moves the currently shown message up/down one or two lines at a time
   // whenever its  text (the Text tab's  multi-line field) is more than
@@ -474,7 +470,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Moves the shown message up one or two lines, never past the first line. No effect on a message of 2 lines or fewer.',
+    'tooltip': 'Moves the message up one or two lines.',
   },
   {
     'type': 'text_minikernel_line_scroll_down',
@@ -490,7 +486,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'colour': TEXT_COLOR,
-    'tooltip': 'Moves the shown message down one or two lines, never past the last line. No effect on a message of 2 lines or fewer.',
+    'tooltip': 'Moves the message down one or two lines.',
   },
 ]);
 
@@ -506,7 +502,7 @@ Blockly.Blocks['text_minikernel_show_scroll'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TEXT_COLOR);
-    this.setTooltip('Shows a message in place of the score, with a set scroll speed/pause. Only has an effect when the message is longer than the Text tab\'s max display width.');
+    this.setTooltip('Shows a message in place of the score, scrolling at a set speed.');
   },
 };
 
@@ -538,7 +534,7 @@ Blockly.Blocks['text_minikernel_fade_finished'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(TEXT_COLOR);
-    this.setTooltip('Runs the blocks inside once when a matching "Fade Text color" block reaches its target color. Does nothing if no matching fade runs in the project.');
+    this.setTooltip('Runs once when a "Fade text color" reaches its color.');
   },
 };
 
@@ -575,24 +571,21 @@ Blockly.Blocks['text_7800_box_show'] = {
     this.appendDummyInput().appendField(`${TEXT_ICON} Show text box`).appendField(new Blockly.FieldDropdown(buildTextFrameOptions), 'FRAME');
     appendBoxPlace(this);
     appendBoxSize(this, 'width');
-    boxStatement(this, 'Draws the text box in a frame of the Text tab: its top left corner at x (0 to 159 across the screen) and row (0 = the ' +
-      'top row), width characters across and height rows down (2 to 32 across, the frame included). A message shown in it stays, wrapped to ' +
-      'the new size. Showing it again with another frame changes its frame.');
+    boxStatement(this, 'Draws a text box in a Text tab frame at x and row, this many characters across and rows down.');
   },
 };
 Blockly.Blocks['text_7800_box_move'] = {
   init: function() {
     this.appendDummyInput().appendField(`${TEXT_ICON} Move text box`);
     appendBoxPlace(this);
-    boxStatement(this, 'Moves the text box, with its message, so that its top left corner is at x (0 to 159) and row (0 = the top row).');
+    boxStatement(this, 'Moves the text box to x and row.');
   },
 };
 Blockly.Blocks['text_7800_box_resize'] = {
   init: function() {
     this.appendDummyInput().appendField(`${TEXT_ICON} Resize text box to`);
     appendBoxSize(this, 'width');
-    boxStatement(this, 'Makes the text box width characters across and height rows down (2 to 32 across, the frame included); its message ' +
-      'wraps to the new width.');
+    boxStatement(this, 'Resizes the text box.');
   },
 };
 Blockly.Blocks['text_7800_box_hide'] = {
@@ -607,9 +600,7 @@ Blockly.Blocks['text_7800_box_text'] = {
     appendTextPick(this, this.appendDummyInput('PICK').appendField(`${TEXT_ICON} Show text`));
     this.appendDummyInput().appendField('in text box');
     boxStatement(this, () => (isIdMode(this) ?
-      'Shows the Text tab message at this position (1 = first listed, 0 = none) in the text box, wrapped to its width: the lines that ' +
-        'fit, the Scroll text lines blocks bringing in the rest.' :
-      'Shows a Text tab message in the text box, wrapped to its width (a line break of the message starts a new line): the lines that ' +
-        'fit, the Scroll text lines blocks bringing in the rest. Its justify places the lines in the box.'));
+      'Shows the Text tab message at this position in the text box.' :
+      'Shows a Text tab message in the text box, wrapped to its width.'));
   },
 };

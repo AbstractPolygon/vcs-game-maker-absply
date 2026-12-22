@@ -1,0 +1,123 @@
+/* The Playfield tab's Tiles section and background cards, the same on both consoles (views/BackgroundEditor.vue and
+   components/Background7800Editor.vue). Each loads this as a scoped style block before the rest of its style (<style scoped src="...">), so these
+   rules work as if written there. */
+
+/* The Tiles section: pinned under the toolbar when the tab scrolls (--tiles-sticky-top: the heights above it), across the tab's 16px of
+   padding on both sides (a selected card's outline showed in that padding when it scrolled under it), with the tab's color behind it
+   (App.vue has the dark one). */
+.tiles-section {
+  margin-top: 8px;
+  margin-left: -16px;
+  margin-right: -16px;
+  padding: 0 16px;
+  position: sticky;
+  top: var(--tiles-sticky-top, 0px);
+  z-index: 1;
+  background-color: #fff;
+}
+
+.desaturate-app-colors .tiles-section {
+  background-color: #e1e1e1;
+}
+
+/* The toolbar and the Tiles section under it pinned as one block: the section starts on the toolbar's last pixel (its sticky top: the
+   toolbar's height less one), so both pin at the same point of the scroll; with the section 8px under the toolbar they pinned apart and
+   the section slid under it. The 8px of room is the toolbar's padding (13px with the pixel the section covers). */
+.graphic-editor-toolbar.tiles-toolbar {
+  padding-bottom: 13px;
+}
+
+.graphic-editor-toolbar.tiles-toolbar + .tiles-section {
+  margin-top: -1px;
+}
+
+/* A section with a line at its top: above the toolbar, so the line shows on the toolbar's last pixel at rest, scrolling and pinned
+   (without it the toolbar's line is the one, drawn on that pixel once the tab scrolls). */
+.graphic-editor-toolbar.tiles-toolbar + .tiles-section.tiles-section-lined {
+  z-index: 3;
+}
+
+/* The full width of the tab, as the toolbar's line. */
+.tiles-divider {
+  margin: 8px -16px;
+  max-width: none;
+}
+
+/* The line above the section: at its top edge (the section's margin is the room above it). */
+.tiles-divider-top {
+  margin-top: 0;
+}
+
+.tiles-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 8px 0 12px;
+}
+
+/* The tile sheet (the Tiles section's zoom below 100%): the pictures side by side, with no card, padding, ID or buttons. */
+.tiles-row.tiles-sheet {
+  gap: 0;
+}
+
+.tiles-sheet .tile-card >>> .v-card {
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.tiles-sheet .tile-card >>> .v-card__text {
+  padding: 0;
+}
+
+.tiles-sheet .tile-card >>> .editor-with-sidebar {
+  margin-top: 0;
+}
+
+/* The picture as wide as the zoom makes it (--tile-canvas-width), in the middle of a card the buttons keep wider, under the corner
+   buttons. */
+.tile-card >>> .proportion-wrapper {
+  flex: 0 0 var(--tile-canvas-width);
+}
+
+.tile-card >>> .editor-with-sidebar {
+  justify-content: center;
+  margin-top: 6px;
+}
+
+/* Above the tiles beside it (in the sheet they touch, and a later tile was drawn over the outline). */
+.tile-card-selected {
+  z-index: 1;
+}
+
+.tile-card-selected >>> .v-card {
+  border-color: var(--v-primary-base, #1976d2) !important;
+  outline: 2px solid var(--v-primary-base, #1976d2) !important;
+}
+
+/* The cards in a grid, 8px apart (the column width is set in the template); 4px above the first (the toolbar above has its padding). */
+.background-list {
+  display: grid;
+  gap: 8px;
+  align-items: start;
+  margin-top: 4px;
+}
+
+.drag-reorder-dragging {
+  opacity: 0.4;
+}
+
+/* The side of a card a dragged one would land on: left or right, as the grid can put several cards in a row. */
+.drag-reorder-side-before {
+  border-left: 3px solid var(--v-primary-base, #1976d2) !important;
+}
+
+.drag-reorder-side-after {
+  border-right: 3px solid var(--v-primary-base, #1976d2) !important;
+}
+
+/* The card's corner buttons (App.vue .card-corner-toolbar), 4px apart; in v-list-item-title, so they show on a folded card too. */
+.background-corner-toolbar {
+  gap: 4px;
+}

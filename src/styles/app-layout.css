@@ -1,0 +1,380 @@
+/* App-wide (App.vue loads it unscoped, after app-surfaces.css): selected cards, the tab container and its intro text,
+   popup layers, title tooltips, scrollbars, Blockly (scrollbars, zoom and trash buttons, fonts, the color picker), field hints. */
+
+/* Selecting a card by a click (selectCard/selectedCardId/deselectCard on the card tabs): no v-card--link look (pointer, ripple,
+   hover overlay) on a selectable card or on its tab's .editor-container (a click there deselects); the outline below is the only mark. A
+   new tab adds its card class to both lists. */
+.soundfx-card.v-card--link,
+.song-card.v-card--link,
+.text-card.v-card--link,
+.data-card.v-card--link,
+.scene-card.v-card--link,
+.animation-card.v-card--link,
+.background-card.v-card--link,
+.titlescreen-card.v-card--link,
+.titlescreen-screen-card.v-card--link,
+.editor-container.v-card--link {
+  cursor: default;
+}
+.soundfx-card.v-card--link::before,
+.song-card.v-card--link::before,
+.text-card.v-card--link::before,
+.data-card.v-card--link::before,
+.scene-card.v-card--link::before,
+.animation-card.v-card--link::before,
+.background-card.v-card--link::before,
+.titlescreen-card.v-card--link::before,
+.titlescreen-screen-card.v-card--link::before,
+.editor-container.v-card--link::before {
+  display: none !important;
+}
+.soundfx-card.v-card--link:hover,
+.song-card.v-card--link:hover,
+.text-card.v-card--link:hover,
+.data-card.v-card--link:hover,
+.scene-card.v-card--link:hover,
+.animation-card.v-card--link:hover,
+.background-card.v-card--link:hover,
+.titlescreen-card.v-card--link:hover,
+.titlescreen-screen-card.v-card--link:hover,
+.editor-container.v-card--link:hover {
+  box-shadow: none !important;
+}
+
+/* A selected card: the blue outline, outside the border so nothing moves. !important: the border color beats
+   .v-sheet--outlined, the outline style beats Vuetify's "outline: 0" on .v-card. */
+.soundfx-card-selected,
+.song-card-selected,
+.text-card-selected,
+.data-card-selected,
+.scene-card-selected,
+.animation-card-selected,
+.background-card-selected,
+.titlescreen-card-selected,
+.titlescreen-screen-card-selected {
+  border-color: var(--v-primary-base, #1976d2) !important;
+  outline: 2px solid var(--v-primary-base, #1976d2) !important;
+}
+
+/* Every tab's main card (.editor-container): square corners. */
+.editor-container {
+  border-radius: 0 !important;
+}
+
+/* The drawers' edge line (the sidebar and the emulator pane), the cards' darker outline. Vuetify renders this div itself, so a
+   scoped rule never reaches it. */
+.v-navigation-drawer__border {
+  background-color: rgba(0, 0, 0, 0.24) !important;
+}
+
+/* Every tab's intro paragraph: the same space above it on every tab. */
+.v-messages__message {
+  margin-top: 0;
+}
+
+/* The alpha warning banner under a tab's title (Music, Title): as wide as its text. */
+.alpha-notice {
+  width: fit-content;
+  margin: 0 16px 0;
+}
+
+/* An intro after the alpha banner (Music, Title): less room between them (the intro's 16px on the banner's 8px was too much). */
+.alpha-notice + .tab-intro-section {
+  padding-top: 8px;
+}
+
+/* The intro paragraph's card text: no padding under it, so the paragraph's 16px margin is the room under every tab's intro. */
+.tab-intro-section {
+  padding-bottom: 0;
+}
+
+/* Pulls a toolbar up close under its tab's intro text (Sound, Data, Sprites,
+   Background). The paragraph's 16px bottom margin collapses with this
+   negative one, leaving a 6px gap, and the same 6px remains with the
+   description text hidden (Expert mode). */
+.v-application .tight-under-intro {
+  margin-top: -10px;
+}
+
+/* Popups above the app's handles and buttons (z-index 20 and so on). Vuetify sets a popup's z-index when it opens, from what is on
+   the page, and it could land under them. The scrim (.v-overlay, which a temporary drawer uses too) climbs as menus open: at 300 it
+   covered a dialog's menus, so these are far higher; the scrim stays below every dialog and menu, and a menu is above a dialog. */
+.v-dialog__content {
+  z-index: 100000 !important;
+}
+
+.v-menu__content,
+.v-tooltip__content {
+  z-index: 100001 !important;
+}
+
+/* The box the title tooltips show in (utils/title-tooltips.js): the look of a Vuetify tooltip, wrapped at 320 pixels. It is added to the
+   page's body, outside .v-application, so it takes the app font here (it had the browser's default font). */
+.app-title-tooltip {
+  font-family: var(--app-font-family);
+  position: fixed;
+  z-index: 100002;
+  max-width: 320px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background-color: rgba(97, 97, 97, 0.95);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+
+/* Every scrollbar: a slim grey bar, darker on hover (Firefox takes only the color and "thin"). */
+* {
+  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+  scrollbar-width: thin;
+}
+
+/* 10px wide with a 2px margin each side leaves a 6px thumb; the Blockly scrollbars use the same width
+   (Blockly.Scrollbar.scrollbarThickness in BlocklyComponent.vue). */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.25);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 8px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.4);
+}
+
+/* Blockly's scrollbars are SVG rects (the ::-webkit-scrollbar rules never reach them): the same colors. .blocklyFlyout as well,
+   as specific as Blockly's flyout rule. */
+.blocklyScrollbarHandle,
+.blocklyFlyout .blocklyScrollbarHandle {
+  fill: rgba(0, 0, 0, 0.25);
+}
+
+/* The handle the size of the thumb of the other scrollbars: 6px across inside the 10px track (a 2px margin each side) with a round end. Blockly gives it the
+   width and position of a 15px scrollbar when it makes it (geometry properties of an SVG rect are CSS properties too, and these win). */
+.blocklyScrollbarVertical .blocklyScrollbarHandle {
+  width: 6px;
+  x: 2px;
+  rx: 3px;
+  ry: 3px;
+}
+
+.blocklyScrollbarHorizontal .blocklyScrollbarHandle {
+  height: 6px;
+  y: 2px;
+  rx: 3px;
+  ry: 3px;
+}
+
+.blocklyScrollbarBackground:hover + .blocklyScrollbarHandle,
+.blocklyScrollbarHandle:hover,
+.blocklyFlyout .blocklyScrollbarBackground:hover + .blocklyScrollbarHandle,
+.blocklyFlyout .blocklyScrollbarHandle:hover {
+  fill: rgba(0, 0, 0, 0.4);
+}
+
+/* Dark Mode: the same, light on dark. */
+.dark-mode .blocklyScrollbarHandle,
+.dark-mode .blocklyFlyout .blocklyScrollbarHandle {
+  fill: rgba(255, 255, 255, 0.25);
+}
+
+.dark-mode .blocklyScrollbarBackground:hover + .blocklyScrollbarHandle,
+.dark-mode .blocklyScrollbarHandle:hover,
+.dark-mode .blocklyFlyout .blocklyScrollbarBackground:hover + .blocklyScrollbarHandle,
+.dark-mode .blocklyFlyout .blocklyScrollbarHandle:hover {
+  fill: rgba(255, 255, 255, 0.4);
+}
+
+/* The zoom buttons: the grid snap button's look (ActionEditor.vue's setupGridSnapZoomButton), black at every opacity step.
+   Blockly's rule has the same selector and is added later, so !important. The icons are a picture (media/sprites.png):
+   brightness(0) makes it black. */
+.blocklyZoom > image,
+.blocklyZoom > svg > image {
+  filter: brightness(0) !important;
+  opacity: .25 !important;
+}
+
+.blocklyZoom > image:hover,
+.blocklyZoom > svg > image:hover {
+  opacity: .5 !important;
+}
+
+.blocklyZoom > image:active,
+.blocklyZoom > svg > image:active {
+  opacity: .75 !important;
+}
+
+/* The trash can is the same gray raster as the zoom buttons (media/sprites.png), so it gets the same black icon and the same three opacity steps: rest .25 and
+   lid open .5 (the mouse over it or a block dragged over it) are set by the lid animation in blocks/trashcan-size.js, the press .75 here (!important, because
+   the opacity of the group is set inline). */
+.blocklyTrash > image {
+  filter: brightness(0) !important;
+}
+
+.blocklyTrash:active {
+  opacity: .75 !important;
+}
+
+/* The multiselect button: the same opacity steps (over the plugin's .2/.4/.6). Its black and blue are its pictures
+   (BlocklyComponent.vue's MULTISELECT_ICON_INACTIVE/_ACTIVE). */
+.blocklyMultiselect > image,
+.blocklyMultiselect > svg > image {
+  opacity: .25 !important;
+}
+
+.blocklyMultiselect > image:hover,
+.blocklyMultiselect > svg > image:hover {
+  opacity: .5 !important;
+}
+
+.blocklyMultiselect > image:active,
+.blocklyMultiselect > svg > image:active {
+  opacity: .75 !important;
+}
+
+/* On: full opacity, hovered or not, as the grid snap button. */
+.blocklyMultiselect.blockly-multiselect-active > image,
+.blocklyMultiselect.blockly-multiselect-active > svg > image {
+  opacity: 1 !important;
+}
+
+/* No page scrollbar: Vuetify's reset (ress.css) keeps one on html, but the page never scrolls; each panel scrolls itself. */
+html {
+  overflow-y: auto !important;
+}
+
+/* A fixed height, so .app-main shrinks to fit (with only Vuetify's min-height the page grew instead). v-app renders this div,
+   so it is here, unscoped. */
+.v-application--wrap {
+  height: 100vh;
+}
+
+/* The tabs' floating "+" buttons above the error console (z-index 20, as the emulator's hide and show buttons). Unscoped: the
+   buttons are in the tabs' templates. */
+.v-btn--absolute.v-btn--fab {
+  z-index: 20;
+}
+
+.v-application {
+  font-family: var(--app-font-family) !important;
+}
+
+/* The editing box that opens over a block's text field (comment blocks, number
+   fields...) has no background here, so the field's text stayed
+   visible underneath and the two overlapped while typing. Give it a solid
+   one so it covers that text. */
+.blocklyWidgetDiv .blocklyHtmlInput {
+  background-color: #fff;
+}
+
+/* The multiline (comment block) editing box is sized to the block's text,
+   which is drawn in the block font, but Blockly's textarea defaults to
+   monospace - wider characters - so what was being typed got cropped. Use
+   the block font so the box and the text agree. */
+.blocklyWidgetDiv .blocklyHtmlTextAreaInput {
+  font-family: var(--blockly-font-family) !important;
+  /* The box is sized to the longest line as it is typed, so a line must never wrap
+     inside it (a wrap shows the words jumping to the next line mid-typing). */
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: hidden;
+}
+
+/* Blockly's text in the blocks' font (--blockly-font-family), not its 11pt sans-serif's family (the size stays). The classes:
+   Blockly's theme and renderer names with "-theme" and "-renderer" (a fixed name went stale when they changed). */
+[class*="-renderer"][class*="-theme"] .blocklyText,
+[class*="-renderer"][class*="-theme"] .blocklyFlyoutLabelText {
+  font-family: var(--blockly-font-family) !important;
+}
+
+/* The color picker (field_grid_dropdown, blocks/color.js): white with round corners, not the block's color (an inline style,
+   so !important). Only the grid dropdown: every other dropdown uses the same .blocklyDropDownDiv. */
+.blocklyDropDownDiv:has(.fieldGridDropDownContainer) {
+  background-color: #fff !important;
+  border-radius: 8px !important;
+}
+
+/* The dropdown is attached to the page body, outside the app root that carries the theme classes, so the
+   themes are found from the body: the color picker takes the same colors as the popup cards (Subdued
+   Palette, Dark Mode, and both together). */
+body:has(#inspire.desaturate-app-colors) .blocklyDropDownDiv:has(.fieldGridDropDownContainer) {
+  background-color: #e9e9e9 !important;
+}
+
+body:has(#inspire.dark-mode) .blocklyDropDownDiv:has(.fieldGridDropDownContainer) {
+  background-color: #000 !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+}
+
+body:has(#inspire.dark-mode.desaturate-app-colors) .blocklyDropDownDiv:has(.fieldGridDropDownContainer) {
+  background-color: #2a2a2a !important;
+}
+
+/* No gap between the swatches (the package's 7px). */
+.fieldGridDropDownContainer.blocklyMenu {
+  grid-gap: 0 !important;
+}
+
+/* Each cell as big as its 28x28 swatch: none of the package's padding (room for a check mark, hidden here) or border. */
+.fieldGridDropDownContainer.blocklyMenu .blocklyMenuItem {
+  padding: 4px !important;
+  border: none !important;
+}
+
+/* The swatch image as a block: no space under it (an inline image keeps room for descenders). */
+.fieldGridDropDownContainer.blocklyMenu .blocklyMenuItem img {
+  display: block !important;
+}
+
+/* The selected swatch: a 2px black frame inside it (the package's dark wash hid the color). */
+.fieldGridDropDownContainer.blocklyMenu .blocklyMenuItemSelected {
+  background-color: transparent !important;
+  box-shadow: inset 0 0 0 2px #000 !important;
+}
+
+/* A white frame instead in Dark Mode, where the popup is dark (the dropdown sits outside the app root, so the
+   theme is found from the body). */
+body:has(#inspire.dark-mode) .fieldGridDropDownContainer.blocklyMenu .blocklyMenuItemSelected {
+  box-shadow: inset 0 0 0 2px #fff !important;
+}
+
+/* Hint text under a field: some line spacing for hints of more than one line. */
+.v-messages__message {
+  line-height: 1.4 !important;
+}
+
+/* Configuration.vue's "Hide small description text" (hideDescriptionText, a class on v-app): every hint hidden. (Error messages
+   use the same class.) */
+.hide-description-text .v-messages__message {
+  display: none;
+}
+
+/* And the empty 14px box Vuetify keeps for them. */
+.hide-description-text .v-messages {
+  min-height: 0;
+}
+
+/* Description lines that are not a field's hint (the Harmony popup's notes): hidden in Expert mode too. */
+.hide-description-text .expert-hidden {
+  display: none;
+}
+
+#gopher2600-target-container {
+  position: relative;
+  overflow: hidden;
+  /* Never shrunk in .emulator-drawer-inner's column (its height is set by updateEmulatorScale): the ROM text below
+     (.rom-capacity-detail) scrolls instead. */
+  flex-shrink: 0;
+}

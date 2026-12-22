@@ -1,22 +1,35 @@
 <template>
   <div>
-    <v-card class="editor-container" :ripple="false" @click="deselectCard">
+    <v-card class="editor-container" :ripple="false" :style="{'--sticky-toolbar-offset': `${folderToolbarHeight}px`}" @click="deselectCard">
       <v-card-title>Pictures</v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message player-intro-paragraph">
-          Draw big pictures here to show during the game, up to the whole screen, with the "Show picture" and "Hide picture" blocks
-          (Actions tab, Pictures). A picture is drawn behind the sprites. Each picture picks one of the two graphics formats the display
-          mode shows (Options tab), a palette (the sprites' palettes below; 160B uses a group of four) and its size (Set size in the
-          toolbar). Its frames play as a sprite animation's, in a loop or once. The build cuts a picture into pieces a graphics block
-          holds, so a big picture takes more ROM and more of a frame's time than a sprite.
+          Draw big pictures, shown behind the sprites with the "Show picture" block.
         </p>
 
-        <graphic-editor-toolbar class="tight-under-intro" :active-editor="effectiveFrameEditor" :card-columns.sync="cardColumns"
+        <!-- The folders are pinned above the toolbar of the graphics (which sticks just under them), as on the Sprite tab. -->
+        <div ref="folderToolbar" class="picture-folder-toolbar tab-folder-toolbar tight-under-intro" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
+          <card-folder-bar
+            :folders="foldersOf()"
+            :current="openFolderId()"
+            root-label="Pictures"
+            noun="picture"
+            :accept="draggingCardIndex !== null"
+            @update:current="openFolder"
+            @change="redraw"
+            @add-folder="handleAddFolder"
+            @delete-folder="handleDeleteFolder"
+            @drop-cards="handleDropCards"
+          />
+        </div>
+
+        <graphic-editor-toolbar :active-editor="effectiveFrameEditor" :card-columns.sync="cardColumns"
           card-columns-what="pictures" :show-color-swatch="false" :show-eyedropper="true" @height-hotkey="handleSetSizeHotkey">
           <template v-slot:zoom>
             <editor-zoom v-model="zoom" :levels="zoomLevels" />
           </template>
           <template v-slot:before-tools>
+            <transparency-checker-toggle />
             <pixel-grid-toggle v-model="showPixelGrid" />
           </template>
           <template v-slot:after-tools>
@@ -121,6 +134,10 @@
               :card-title="paletteCardTitle"
               :draw-colors="workedPicture ? indexColors(workedPicture) : null"
               :draw-value.sync="drawValue"
+              :color-owner="titleScreen"
+              color-owner-name="the title screen"
+              :save-background="saveTitleScreen"
+              :show-bands="false"
               @select="handleSelectPalette"
             />
           </template>
@@ -137,38 +154,24 @@
         <v-list class="animation-list" :class="{'animation-list-columns': cardColumns}" :style="cardColumns ? {'--sprite-card-min': cardColumnMin()} : null">
           <v-list-item
             class="entry-list-item"
-            v-for="(picture, index) in state.pictures"
+            v-for="{card: picture, index} in visibleEntries()"
             v-bind:key="picture.id"
           >
             <v-list-item-content>
-              <v-card
-                outlined
-                :ripple="false"
+              <entry-card
                 class="animation-card picture-card"
                 :class="[dragCardClass(index), {'animation-card-selected': selectedCardIds.includes(picture.id), 'animation-card-open': !isCollapsed(picture)}]"
                 v-on="dragTargetListeners(index)"
-                @click.stop="selectCard(picture.id, $event)"
+                noun="picture"
+                part="animation"
+                :collapsed="isCollapsed(picture)"
+                :handle-attrs="dragAttrs(index)"
+                :handle-listeners="cardHandleListeners(index)"
+                @select="selectCard(picture.id, $event)"
+                @toggle="() => toggleCollapsed(picture)"
               >
-                <div
-                  class="animation-drag-handle"
-                  title="Drag to reorder"
-                  v-bind="dragAttrs(index)"
-                  v-on="dragHandleListeners(index)"
-                />
                 <v-list-item-title>
-                  <v-btn
-                    :title="isCollapsed(picture) ? 'Expand this picture' : 'Collapse this picture'"
-                    icon
-                    small
-                    absolute
-                    top
-                    left
-                    class="animation-collapse-btn"
-                    @click="() => toggleCollapsed(picture)"
-                  >
-                    <v-icon>{{ isCollapsed(picture) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                  </v-btn>
-                  <div class="animation-id-badge"><span title="The number of this picture for the Show picture block">ID:{{ picture.id }}</span><graphic-bytes
+                  <div class="animation-id-badge card-id-badge"><span title="The number of this picture for the Show picture block">ID:{{ picture.id }}</span><graphic-bytes
                     :graphic="picture" :estimate="bytesEstimate(picture)" :estimate-title="BYTES_ESTIMATE_TITLE" /></div>
                   <v-text-field
                     class="animation-name-field"
@@ -213,24 +216,89 @@
                       <v-btn value="loop" x-small title="Play the frames again and again while the picture is shown">LOOP</v-btn>
                       <v-btn value="once" x-small title="Play the frames once, then stay on the last">ONCE</v-btn>
                     </v-btn-toggle>
+                    <!-- (The color behind its see-through pixels with the checkerboard off, for the editor only; asked 2026-12-21: "checkerboard
+                         when on, when off, let user set bg color like on playfields".) -->
+                    <div v-if="!showChecker" class="picture-backdrop" @click.stop>
+                      <span class="picture-backdrop-label">Background</span>
+                      <color-swatch-picker
+                        :value="backdropByteOf(picture)"
+                        atari7800
+                        square
+                        clear-label="Use the screen color"
+                        :title="hasBackdrop(picture) ? 'The color behind see-through pixels here' : 'Behind see-through pixels: the screen color'"
+                        @input="(byte) => handleSetBackdrop(picture, byte)"
+                      />
+                    </div>
                   </div>
 
-                  <div class="animation-corner-toolbar">
+                  <div class="animation-corner-toolbar card-corner-toolbar flat-icon-row">
                     <confirm-delete-menu
                       :title="deleteQuestion(picture.id, 'picture')"
                       :selected="picture.id === selectedCardId && selectedCardIds.includes(picture.id)"
                       :activator-title="deleteQuestion(picture.id, 'picture').replace('?', '')"
-                      icon-btn-class="player-icon-btn-size"
                       @confirm="handleDeletePicture(picture)"
                     />
                     <v-btn
                       icon
                       small
                       title="Duplicate this picture"
-                      class="titlescreen-play-btn player-icon-btn-size"
+                      class="titlescreen-play-btn flat-icon-btn"
                       @click.stop="() => handleDuplicatePicture(picture)"
                     >
                       <v-icon>mdi-content-duplicate</v-icon>
+                    </v-btn>
+                    <!-- Import (asked 2026-12-21, as the Sprite tab's): images as frames, in the picture's colors (utils/picture-import-7800.js). -->
+                    <v-menu
+                      top
+                      :close-on-content-click="false"
+                      :value="importMenuOpenId === picture.id"
+                      @input="(open) => { if (!open) importMenuOpenId = null; }"
+                    >
+                      <template v-slot:activator="{ attrs }">
+                        <v-btn
+                          title="Import frames from image files"
+                          icon
+                          small
+                          class="import-icon-btn flat-icon-btn"
+                          v-bind="attrs"
+                          @click.stop="importMenuOpenId = picture.id"
+                        >
+                          <v-icon>mdi-image-multiple</v-icon>
+                        </v-btn>
+                      </template>
+                      <v-card @click.native.stop>
+                        <v-card-text class="import-picture-menu">
+                          <v-btn
+                            color="primary"
+                            block
+                            title="Each image a frame, in the picture's colors; see-through and screen-colored pixels stay see-through"
+                            @click="() => { importMenuOpenId = null; handleImportFrames(picture); }"
+                          >
+                            Choose images&hellip;
+                          </v-btn>
+                          <v-checkbox
+                            v-model="replaceFramesOnImport"
+                            label="Replace frames"
+                            title="Replace the frames, the picture taking the first image's size; off, added after them at the picture's size"
+                            hide-details
+                          />
+                        </v-card-text>
+                      </v-card>
+                    </v-menu>
+                    <!-- Preview (asked 2026-12-21, as the other graphic cards'): the picture alone in the emulator (hooks/rom.js
+                         buildPicturePreviewRom). -->
+                    <v-btn
+                      :title="testingId === picture.id ? 'Building...' :
+                        buildInProgress ? 'Another build is already running - try again once it finishes' :
+                        'Test this picture in the emulator'"
+                      icon
+                      small
+                      :disabled="buildInProgress && testingId !== picture.id"
+                      :loading="testingId === picture.id"
+                      class="titlescreen-play-btn flat-icon-btn"
+                      @click.stop="() => handleTestPicture(picture)"
+                    >
+                      <v-icon>mdi-play</v-icon>
                     </v-btn>
                   </div>
                 </v-list-item-title>
@@ -281,6 +349,7 @@
                         :cellColors="cellColors(picture, frame)"
                         :cellColorsCover="true"
                         :offChecker="true"
+                        :offColor="offColorOf(picture)"
                         :normalizePixels="normalizer(picture)"
                         :name="`${picture.name || `picture${picture.id}`}${picture.frames.length > 1 ? `_${frameIndex + 1}` : ''}`"
                         :showClearButton="true"
@@ -295,7 +364,7 @@
                             icon
                             small
                             title="Copy this frame's image"
-                            class="player-icon-btn-size"
+                            class="flat-icon-btn"
                             @click="() => handleCopyFrame(frame)"
                           >
                             <v-icon>mdi-content-copy</v-icon>
@@ -304,8 +373,8 @@
                             icon
                             small
                             :disabled="!copiedPicture"
-                            title="Paste the copied image onto this frame (a picture of one frame takes its size; with more frames it is fitted to theirs)"
-                            class="player-icon-btn-size"
+                            title="Paste the copied image onto this frame"
+                            class="flat-icon-btn"
                             @click="() => handlePasteFrame(picture, frame)"
                           >
                             <v-icon>mdi-content-paste</v-icon>
@@ -313,14 +382,13 @@
                         </template>
                         <template v-slot:badge>
                           <div class="frame-number-badge" :title="`Frame ${frameIndex + 1} of the picture (Set picture frame takes this number)`">ID:{{ frameIndex + 1 }}</div>
-                          <div class="frame-corner-toolbar">
+                          <div class="frame-corner-toolbar card-corner-toolbar flat-icon-row">
                             <confirm-delete-menu
                               v-if="picture.frames.length > 1"
                               :title="() => deleteFrameQuestion(frameOwner(picture), picture.frames, frame)"
                               :selected="frameHighlightState(picture, frame) === 'blue'"
                               :select-priority="2"
                               :activator-title="() => deleteFrameQuestion(frameOwner(picture), picture.frames, frame).replace('?', '') + ' (Ctrl+click or Shift+click frames outside their pixels to select several)'"
-                              icon-btn-class="player-icon-btn-size"
                               @confirm="handleDeleteFrame(picture, frame)"
                             />
                           </div>
@@ -341,7 +409,7 @@
                     </v-btn>
                   </v-list-item>
                 </v-list>
-              </v-card>
+              </entry-card>
             </v-list-item-content>
           </v-list-item>
         </v-list>
@@ -364,9 +432,14 @@
 </template>
 
 <script>
+import EntryCard from '../components/EntryCard.vue';
+import CardFolderBar from '../components/CardFolderBar.vue';
+import {useCardFolders} from '../hooks/card-folders';
+import {usePinnedFolders} from '../hooks/pinned-toolbar';
 import Vue from 'vue';
 import {computed, defineComponent, getCurrentInstance, ref} from '@vue/composition-api';
 
+import ColorSwatchPicker from '../components/ColorSwatchPicker.vue';
 import ConfirmDeleteMenu from '../components/ConfirmDeleteMenu.vue';
 import EditorZoom from '../components/EditorZoom.vue';
 import FrameSelectMark from '../components/FrameSelectMark';
@@ -375,34 +448,40 @@ import GraphicEditorToolbar from '../components/GraphicEditorToolbar.vue';
 import Palettes7800 from '../components/Palettes7800.vue';
 import PixelEditor from '../components/PixelEditor.vue';
 import PixelGridToggle from '../components/PixelGridToggle.vue';
+import TransparencyCheckerToggle from '../components/TransparencyCheckerToggle.vue';
+import {useTransparencyChecker} from '../hooks/transparency-checker';
 import {useCardSelection} from '../hooks/card-selection';
 import {useCollapsedIds} from '../hooks/collapse';
 import {beginCardDelete, recordCardDelete} from '../hooks/delete-history';
 import {useDragReorder} from '../hooks/drag-reorder';
 import {useFrameSelection} from '../hooks/frame-selection';
-import {useConfigurationStorage, usePictureCardColumnsStorage, usePicturesStorage, usePixelGridOverlayStorage} from '../hooks/project';
+import {useConfigurationStorage, usePictureCardColumnsStorage, usePicturesStorage, usePixelGridOverlayStorage, useTitleScreenStorage} from '../hooks/project';
+import {buildPicturePreviewRom, useBuildInProgress} from '../hooks/rom';
 import {options7800Of} from '../hooks/rom-7800';
 import {useEditorZoom, ZOOM_LEVELS} from '../hooks/zoom';
 import {CLOCK_ASPECT_PER_LINE_PAIR} from '../utils/pixel-aspect';
 import {PICTURE_DEFAULT_DURATION_7800, PICTURE_MAX_HEIGHT_7800, newPicture7800, pictureFrameDuration7800, pictureHeight7800, pictureLoops7800, pictureMaxWidth7800,
   pictureWidth7800, processPicturesStorageDefaults} from '../utils/pictures-7800';
+import {processTitleScreenStorageDefaults} from '../blocks/titlescreen';
+import {loadImageFromFile, openFileDialogMultiple, sortImportedAnimationFrameFiles} from '../utils/file';
+import {createResizedCanvas} from '../utils/image';
+import {canvasToPicturePixels7800, importSize7800} from '../utils/picture-import-7800';
 import {resizePixelMatrixHeight} from '../utils/pixels';
 import {recordFieldsChange} from '../utils/row-color-history';
 import {resizeRowsToWidth, scaleRowsToWidth} from '../utils/wide-sprite';
-import {FORMATS_7800, FORMAT_DESCRIPTIONS_7800, cellColors7800Of, clampValue, formatOf, formatsOfScreen, indexColors7800Of, palettes7800Of,
+import {FORMATS_7800, FORMAT_DESCRIPTIONS_7800, backgroundPalettes7800Of, cellColors7800Of, color7800ToCss, clampValue, formatOf, formatsOfScreen, indexColors7800Of,
   palettesShownOf, palettesUsableOf, paletteOf, widthStepOf} from '../utils/sprite-7800';
 
 // The pixel editor's width at zoom 1 for a picture 8 pixels wide (the Sprite tab's).
 const EDITOR_BASE_WIDTH = 275;
 const ZOOM_LEVELS_PICTURES = [0.125, 0.25, ...ZOOM_LEVELS];
-const BYTES_ESTIMATE_TITLE = 'About this many bytes of ROM: each line of the picture, rounded up to whole zones, its bytes across (the build ' +
-  'cuts it into pieces of up to 32 bytes; a little code to plot each piece comes on top)';
+const BYTES_ESTIMATE_TITLE = 'About how many ROM bytes this picture takes; a build measures it';
 // (The image copied with a card's Copy button, for Paste on any picture card: {pixels}.)
 const copiedPicture = ref(null);
 
 // The Pictures tab of a second console project (asked 2026-12-17): see utils/pictures-7800.js.
 export default defineComponent({
-  components: {ConfirmDeleteMenu, EditorZoom, FrameSelectMark, GraphicBytes, GraphicEditorToolbar, Palettes7800, PixelEditor, PixelGridToggle},
+  components: {EntryCard, CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, EditorZoom, FrameSelectMark, GraphicBytes, GraphicEditorToolbar, Palettes7800, PixelEditor, PixelGridToggle, TransparencyCheckerToggle},
   setup() {
     const instance = getCurrentInstance();
     const storage = usePicturesStorage();
@@ -413,9 +492,24 @@ export default defineComponent({
     const configurationStorage = useConfigurationStorage();
     const screen = computed(() => options7800Of(configurationStorage.value || {}).displayMode);
     const formats = computed(() => formatsOfScreen(screen.value));
-    const palettes = computed(() => palettes7800Of(configurationStorage.value || {}));
+    // The palettes shown and edited here are the title screen's (asked 2026-12-21: "pictures tab should use the same palettes from title
+    // screen"; the Title tab's copy, each color the project's until changed there or here). In the game a picture is still drawn in the
+    // game's palettes.
+    const titleScreenStorage = useTitleScreenStorage();
+    // (The Title tab's defaults step: a project whose title was never opened gets one, so the colors set here have a place to stay.)
+    const titleScreen = computed(() => processTitleScreenStorageDefaults(titleScreenStorage));
+    const saveTitleScreen = () => {
+      titleScreenStorage.value = titleScreenStorage.value;
+    };
+    const palettes = computed(() => backgroundPalettes7800Of(configurationStorage.value || {}, titleScreen.value));
     const zoom = useEditorZoom('pictures', 0.25, ZOOM_LEVELS_PICTURES);
     const showPixelGrid = usePixelGridOverlayStorage();
+    const {showChecker, offColor, screenColor} = useTransparencyChecker();
+    // A picture's background color (backdrop7800, a color byte, for the editor alone), else the screen color: what its see-through pixels
+    // show with the checkerboard off.
+    const hasBackdrop = (picture) => Number.isInteger(picture && picture.backdrop7800);
+    const backdropByteOf = (picture) => (hasBackdrop(picture) ? picture.backdrop7800 : null);
+    const offColorOf = (picture) => (showChecker.value ? null : hasBackdrop(picture) ? color7800ToCss(picture.backdrop7800) : offColor.value);
     const cardColumns = usePictureCardColumnsStorage();
     const {isCollapsed, toggleCollapsed} = useCollapsedIds('pictures-7800');
     const drawValue = ref(1);
@@ -424,7 +518,10 @@ export default defineComponent({
     // several selected deletes them all, dragging one moves them all); the card clicked last is the one the toolbar works on.
     const selectedCardId = ref(null);
     const {selectedCardIds, selectCard, deselectCard, idsToDelete, deleteQuestion} =
-      useCardSelection(() => state.value.pictures.map((picture) => picture.id), selectedCardId);
+      useCardSelection(() => visibleEntries().map(({card}) => card.id), selectedCardId);
+    // The selected cards' indices in the whole list (a drag moves them all, and a folder takes them all).
+    const getSelectedFullIndices = () => state.value.pictures.map((picture, index) => (selectedCardIds.value.includes(picture.id) ? index : -1))
+        .filter((index) => index >= 0);
     const selectedPicture = computed(() => state.value.pictures.find((picture) => picture.id === selectedCardId.value) || null);
     // The frame last drawn on (the toolbar's), outlined blue while its card is selected and grey when no card is (as a sprite frame).
     const {selectFrame, isFrameSelected, framesToDelete, deleteFrameQuestion, forgetFrames} = useFrameSelection();
@@ -504,6 +601,14 @@ export default defineComponent({
     const changePicture = (picture, fields, change) => {
       recordFieldsChange([{owner: picture, fields}], change, {afterChange: redraw});
       redraw();
+    };
+    const handleSetBackdrop = (picture, byte) => {
+      const next = byte == null ? null : byte;
+      if (backdropByteOf(picture) === next) return;
+      changePicture(picture, ['backdrop7800'], () => {
+        if (next === null) Vue.delete(picture, 'backdrop7800');
+        else Vue.set(picture, 'backdrop7800', next);
+      });
     };
 
     // The picture the palette cards and the Draw colors are of: the one selected, else the one of the frame last drawn on, else the first.
@@ -612,6 +717,39 @@ export default defineComponent({
     const handleSetDuration = (picture, frame, value) => changePicture(picture, ['frames'], () => {
       picture.frames = picture.frames.map((each) => (each !== frame ? each : {...each, duration: pictureFrameDuration7800({duration: value})}));
     });
+    // Import (as the Sprite tab's): each image a frame (files numbered in their names in that order), each pixel the picture's color
+    // nearest it (utils/picture-import-7800.js). With Replace frames the frames are replaced and the picture takes the first image's size
+    // (shrunk to the widest and tallest a picture can be, its width in whole bytes); else the images are added after them at its size.
+    // One Undo step.
+    const importMenuOpenId = ref(null);
+    const replaceFramesOnImport = ref(false);
+    const handleImportFrames = (picture) => openFileDialogMultiple('image/*').then((files) => {
+      if (!files || !files.length) return null;
+      return Promise.all(sortImportedAnimationFrameFiles(files).map(loadImageFromFile)).then((images) => {
+        const replace = replaceFramesOnImport.value;
+        const {columns, rows} = replace ? importSize7800(images[0].width, images[0].height, maxWidth(picture), PICTURE_MAX_HEIGHT_7800,
+            widthStep(picture)) : {columns: width(picture), rows: height(picture)};
+        const colors = indexColors(picture);
+        const pixels = images.map((img) => canvasToPicturePixels7800(createResizedCanvas(img, columns, rows), colors, screenColor.value));
+        changePicture(picture, ['frames'], () => {
+          const kept = replace ? [] : picture.frames;
+          let id = kept.reduce((highest, frame) => Math.max(highest, Number(frame.id) || 0), 0) + 1;
+          picture.frames = [...kept, ...pixels.map((each) => ({id: id++, pixels: each, duration: PICTURE_DEFAULT_DURATION_7800}))];
+        });
+      });
+    });
+    // Preview: a ROM of the picture alone, in the middle of the screen.
+    const testingId = ref(null);
+    const buildInProgress = useBuildInProgress();
+    const handleTestPicture = async (picture) => {
+      if (buildInProgress.value) return;
+      testingId.value = picture.id;
+      try {
+        await buildPicturePreviewRom(picture.id, picture.name, width(picture), height(picture), format(picture));
+      } finally {
+        testingId.value = null;
+      }
+    };
     // A copy of a picture after it, with the next free ID (the blocks name pictures by ID, so the others keep theirs).
     const handleDuplicatePicture = (picture) => {
       const id = state.value.pictures.reduce((highest, other) => Math.max(highest, Number(other.id) || 0), 0) + 1;
@@ -623,7 +761,7 @@ export default defineComponent({
     };
     const handleAddPicture = () => {
       const id = state.value.pictures.reduce((highest, picture) => Math.max(highest, Number(picture.id) || 0), 0) + 1;
-      state.value.pictures.push(newPicture7800(id, formats.value[0]));
+      state.value.pictures.push({...newPicture7800(id, formats.value[0]), ...newCardFolder()});
       selectCard(id);
       redraw();
     };
@@ -646,10 +784,31 @@ export default defineComponent({
           state.value.pictures = items;
           redraw();
         },
-        () => state.value.pictures.map((picture, index) => (selectedCardIds.value.includes(picture.id) ? index : -1))
-            .filter((index) => index >= 0),
+        getSelectedFullIndices,
         {sideBySide: () => cardColumns.value},
     );
+
+    // Folders for the cards (hooks/card-folders.js, components/CardFolderBar.vue), as on the Sprite tab: a picture keeps its ID and its
+    // place in the one list, a folder is only for looking after them. The folders are `folders` of the storage, a picture's its `folder`.
+    const foldersOf = () => {
+      if (!Array.isArray(state.value.folders)) state.value.folders = [];
+      return state.value.folders;
+    };
+    const {openFolderId, visibleEntries, openFolder, newCardFolder, handleAddFolder, handleDeleteFolder, draggingCardIndex, wrapHandleListeners,
+      handleDropCards} = useCardFolders({
+      getCards: () => state.value.pictures,
+      getFolders: foldersOf,
+      setFolders: (folders) => {
+        state.value.folders = folders;
+      },
+      refresh: redraw,
+      getSelectedIndices: getSelectedFullIndices,
+      deselectCard,
+      tab: 'pictures',
+    });
+    const cardHandleListeners = wrapHandleListeners(dragHandleListeners);
+    // The pinned folders: the toolbar under them sticks after them (hooks/pinned-toolbar.js).
+    const {folderToolbar, folderToolbarHeight, folderToolbarPinned} = usePinnedFolders();
     const frameDrags = new Map();
     const frameDrag = (picture) => {
       const current = () => state.value.pictures.find(({id}) => id === picture.id) || picture;
@@ -695,7 +854,8 @@ export default defineComponent({
       };
     };
 
-    return {Vue, state, save, formats, zoom, zoomLevels: ZOOM_LEVELS_PICTURES, showPixelGrid, cardColumns, cardColumnMin, drawValue, format,
+    return {Vue, state, save, titleScreen, saveTitleScreen, importMenuOpenId, replaceFramesOnImport, handleImportFrames, testingId, buildInProgress,
+      handleTestPicture, formats, zoom, zoomLevels: ZOOM_LEVELS_PICTURES, showPixelGrid, showChecker, offColorOf, hasBackdrop, backdropByteOf, handleSetBackdrop, cardColumns, cardColumnMin, drawValue, format,
       palette, width, height, widthStep, maxWidth, pixelWidth, frameEditorWidth, indexColors, drawColor, cellColors, normalizer, formatDescriptions,
       paletteItems, changePicture, workedPicture, paletteCardsSelected, paletteCardsUsable, paletteCardTitle, handleSelectPalette,
       handleSetFormat, handleAddPicture, handleDeletePicture, MAX_HEIGHT: PICTURE_MAX_HEIGHT_7800, CLOCK_ASPECT_PER_LINE_PAIR,
@@ -704,39 +864,25 @@ export default defineComponent({
       selectedCardId, selectedCardIds, selectCard, deselectCard, deleteQuestion, selectedPicture, selectFrame, isFrameSelected,
       deleteFrameQuestion, frameOwner, setActiveFrame, frameHighlightState, pixelEditorRefKey, effectiveFrameEditor,
       sizeMenuVisible, widthMenuValue, heightMenuValue, sizeMenuScaleContents, openSizeMenu, handleSetSizeHotkey, handleSetSize,
-      dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, frameDrag, frameHandleListeners, armFrameDrag, disarmFrameDrag};
+      dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, frameDrag, frameHandleListeners, armFrameDrag, disarmFrameDrag,
+      redraw, foldersOf, openFolderId, visibleEntries, openFolder, handleAddFolder, handleDeleteFolder, draggingCardIndex, handleDropCards,
+      cardHandleListeners, folderToolbar, folderToolbarHeight, folderToolbarPinned};
   },
 });
 </script>
 
+<style scoped src="../styles/animation-cards.css"></style>
 <style scoped>
-/* The Sprite tab's look (components/PlayerEditor.vue, asked 2026-12-20: "you didn't copy the exact layout of sprites for pictures"):
-   these are its rules for the parts the cards here have, with its comments there. The selected card's outline is App.vue's shared
-   .animation-card-selected. */
-.editor-container {
-  position: absolute;
-  overflow: auto;
-  top: 0;
-  bottom: 0;
-  width: 100%;
-}
-
-.entry-list-item {
-  padding-left: 0;
-  padding-right: 0;
-}
-
-.animation-list {
+/* A picture's background color swatch, after its play buttons. */
+.picture-backdrop {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 4px;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-end;
 }
 
-.animation-list-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--sprite-card-min, 520px)), 1fr));
-  align-items: start;
+.picture-backdrop-label {
+  font-size: 12px;
 }
 
 /* (Here in one column too: a picture can be as wide as the screen, wider than its card at the larger zooms; its frame shrinks to the card.) */
@@ -745,216 +891,15 @@ export default defineComponent({
   max-width: 100%;
 }
 
-.animation-frame-list {
-  padding: 0;
-  margin-top: 8px;
-}
-
-.pixel-editor-container {
-  position: relative;
-  padding-top: 8px;
-  cursor: grab;
-}
-
-.pixel-editor-parent-container.drag-reorder-over {
-  border-top: none !important;
-  border-left: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.pixel-editor-parent-container.drag-reorder-over.drag-reorder-over-after {
-  border-left: none !important;
-  border-right: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.entry-list-item >>> .v-list-item__content {
-  padding: 0;
-  overflow: visible;
-  min-width: 0;
-}
-
-.animation-card {
-  position: relative;
-  width: 100%;
-  padding: 12px 16px;
-}
-
-.animation-card-open {
-  padding-bottom: 19px;
-}
-
-.animation-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
-}
-
-.drag-reorder-dragging {
-  opacity: 0.4;
-}
-
-.drag-reorder-over {
-  border-top: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.pixel-editor-parent-container {
-  display: inline-block;
-  vertical-align: middle;
-  padding-left: 0;
-}
-
-.frame-number-badge {
-  text-align: left;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.75;
-  margin-top: -8px;
-}
-
-.pixel-editor-parent-container >>> .editor-with-sidebar {
-  margin-top: 6px;
-}
-
-.animation-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
-}
-
-.animation-id-badge {
-  position: absolute;
-  top: 8px;
-  left: 32px;
-  font-size: 0.75em;
-  font-family: monospace;
-  opacity: 0.6;
-}
-
-.animation-name-field {
-  margin-top: 30px;
-  margin-bottom: -15px;
-}
-
-.animation-preview-scale-toggle {
-  margin: 13px 40px 0 0;
-}
-
-.animation-7800-controls {
+/* The Import menu of a picture card (as the Playfield tab's Tiled import menu). */
+.import-picture-menu {
+  width: 220px;
   display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 4px 16px;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.animation-7800-controls .animation-preview-scale-toggle {
-  margin-right: 0;
-}
-
-.animation-7800-palette {
-  flex: 0 0 96px;
-  font-size: 13px;
-}
-
-.animation-preview-scale-toggle >>> .v-btn {
-  height: 24px !important;
-  min-width: 32px !important;
-  font-size: 11px;
-}
-
-.animation-preview-scale-toggle >>> .v-btn.v-btn--active {
-  background-color: var(--v-primary-base, #1976d2) !important;
-  color: #fff !important;
-}
-
-.animation-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
-}
-
-.frame-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
-}
-
-.pixel-editor-container-wide >>> .pixel-editor-toolbar-row {
-  flex-wrap: nowrap;
-}
-
-.pixel-editor-container-active >>> .v-card,
-.pixel-editor-container[data-frame-selected] >>> .v-card {
-  border-color: var(--v-primary-base, #1976d2) !important;
-  outline: 2px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.pixel-editor-container-active-grey >>> .v-card {
-  border-color: rgba(0, 0, 0, 0.24) !important;
-  outline: 2px solid rgba(0, 0, 0, 0.24) !important;
-}
-
-.unified-toolbar-height-btn {
-  width: auto !important;
-  min-width: 0 !important;
-  margin-left: 0 !important;
-  padding: 0 4px !important;
-  font-size: 0.75rem;
-  color: rgba(0, 0, 0, 0.55);
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-.unified-toolbar-height-btn::before {
-  display: none;
-}
-
-.unified-toolbar-height-btn:not(.v-btn--disabled):hover {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.unified-toolbar-height-btn:not(.v-btn--disabled):active {
-  transform: scale(0.92);
-}
-
-.unified-toolbar-height-btn >>> .v-icon {
-  font-size: 16px;
-  margin-top: -1px;
-  transition: color 0.15s ease;
-}
-
-.unified-toolbar-scale-checkbox {
-  margin-top: -30px;
-  padding-left: 16px;
-}
-
-.add-frame-list-item {
-  display: inline-block;
-  vertical-align: middle;
-  width: auto;
-  margin-top: 16px;
-  margin-left: -20px;
-}
-
-.add-frame-buttom {
-  width: 36px;
-  height: 36px;
-}
-
-.add-animation-buttom {
-  bottom: 8px;
-}
-
-.v-btn--absolute {
-  box-shadow: none !important;
-}
-
-.titlescreen-play-btn:active >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
+.import-picture-menu >>> .v-input--selection-controls {
+  margin-top: 0;
 }
 </style>

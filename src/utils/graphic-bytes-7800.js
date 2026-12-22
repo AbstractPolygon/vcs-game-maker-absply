@@ -27,8 +27,7 @@ export const estimateAnimationBytes7800 = (animation, config) => {
   const height = Math.max(1, ...rows.map((frame) => frame.length));
   return frames.length * Math.ceil(width / perByte) * Math.ceil(height / zone) * zone + 3 + frames.length;
 };
-export const ANIMATION_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this animation takes: its frames in the graphics blocks (the ' +
-  'widest frame\'s bytes across, on each line of a zone, for each zone it is high) and its bytes in the animation tables; a build measures it';
+export const ANIMATION_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this animation takes; a build measures it';
 
 /**
  * A background of the Playfield tab: a byte a cell of its map, and its place and size in the tables by id (4 bytes).
@@ -40,8 +39,7 @@ export const estimateBackgroundBytes7800 = (background) => {
   if (!map) return null;
   return (map.cells || []).reduce((total, row) => total + (Array.isArray(row) ? row.length : 0), 0) + 4;
 };
-export const BACKGROUND_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this background takes: a byte a cell of its map, and its place and ' +
-  'size in the tables (the tiles are counted once, for all the backgrounds); a build measures it';
+export const BACKGROUND_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this background takes; a build measures it';
 
 /**
  * A sound of the Sound tab: its runs of frames with the same registers, 3 bytes a run, and the 0 that ends them.
@@ -52,8 +50,7 @@ export const estimateSoundBytes7800 = (sound) => {
   if (!sound || sound.isAtariVox) return null;
   return framesToRuns(soundEffectFrames(sound)).flatMap(runBytes).length + 1;
 };
-export const SOUND_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this sound takes: its runs of frames (3 bytes a run); the code of the ' +
-  'blocks that play it is not counted; a build measures it';
+export const SOUND_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this sound takes; a build measures it';
 
 /**
  * A message of the Text tab: a line of 12 letters (the first, and the second when it wraps to line 2), a byte a letter, or a byte two
@@ -63,8 +60,6 @@ export const SOUND_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this so
  * @return {number}
  */
 export const estimateTextBytes7800 = (entry, pairs) => (entry && entry.wrapToLine2 && String(entry.text || '').length > 12 ? 2 : 1) * (pairs ? 6 : 12);
-export const TEXT_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this message takes: a byte a character of each line it shows (12 letters ' +
-  'a line, two letters a character when the tiles are 8 clocks wide); a scrolling message keeps its letters again; a build measures it';
+export const TEXT_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this message takes; a build measures it';
 
-export const DATA_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this table takes: its values and the jump over them (it is kept once); ' +
-  'a build measures it';
+export const DATA_BYTES_ESTIMATE_TITLE_7800 = 'About how many ROM bytes this table takes; a build measures it';

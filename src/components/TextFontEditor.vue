@@ -1,31 +1,23 @@
 <template>
   <div class="text-font-section">
-    <div class="option-section-header" @click="toggleCollapsed(cardEntry)">
-      <v-btn
-        icon
-        small
-        :title="isCollapsed(cardEntry) ? 'Expand this section' : 'Collapse this section'"
-      >
-        <v-icon>{{ isCollapsed(cardEntry) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-      </v-btn>
-      <span class="text-subtitle-1">Text Minikernel Font Editor</span>
-    </div>
+    <section-header label="Text Minikernel Font Editor" :collapsed="isCollapsed(cardEntry)" @toggle="toggleCollapsed(cardEntry)" />
     <div v-if="!isCollapsed(cardEntry)" class="option-section-content">
       <p class="v-messages theme--light v-messages__message">
-        Edit the Text Minikernel's character set below. Each character is a fixed 4x5 pixel shape.
+        The Text Minikernel's 4x5 characters.
       </p>
       <graphic-editor-toolbar class="text-font-controls-row" :active-editor="activeEditor" :bleed="16" :show-color-swatch="false">
         <template v-slot:zoom>
           <editor-zoom v-model="zoom" :levels="textFontZoomLevels" class="text-font-zoom" />
         </template>
         <template v-slot:before-tools>
+          <transparency-checker-toggle />
           <pixel-grid-toggle v-model="showPixelGrid" />
         </template>
         <template v-slot:after-tools>
           <v-checkbox
             v-model="showInGamePreview"
             label="Preview as in-game"
-            title="The kernel actually draws a blank scanline between each row of a glyph's pixels - toggle this to see glyphs that way instead of as a plain, solid pixel grid. Read-only: switch back to Off to keep editing."
+            title="Shows the characters as drawn, with blank lines. Turn off to edit."
             hide-details
             class="text-font-preview-switch"
           />
@@ -40,11 +32,11 @@
                 :value="lineColor"
                 :allow-clear="false"
                 square
-                :title="`Click to set the color of glyph row ${lineIndex + 1} of the text (the top row is 1)`"
+                :title="`Color of row ${lineIndex + 1}`"
                 @input="(byte) => setTextLineColor(lineIndex, byte)"
               />
             </div>
-            <v-btn icon small class="line-colors-reset-btn" title="Give every line of the text the same color again (the one the Text color blocks set)" :disabled="!textLineColorsSet" @click="resetTextLineColors">
+            <v-btn icon small class="line-colors-reset-btn flat-icon-btn" title="Give every line of the text the same color again (the one the Text color blocks set)" :disabled="!textLineColorsSet" @click="resetTextLineColors">
               <v-icon>mdi-restore</v-icon>
             </v-btn>
           </div>
@@ -81,6 +73,8 @@
                 name="text-font-cursor"
                 :allowChangingHeight="false"
                 :hideToolbar="true"
+                :offChecker="showChecker"
+                :offCheckerOver="true"
                 :showGrid="showPixelGrid"
                 @input="handleChange"
                 @activate="(editorInstance) => setActiveEditor(editorInstance, 'cursor')"
@@ -135,6 +129,8 @@
                 :name="'text-font-glyph-' + index"
                 :allowChangingHeight="false"
                 :hideToolbar="true"
+                :offChecker="showChecker"
+                :offCheckerOver="true"
                 :showGrid="showPixelGrid"
                 @input="handleChange"
                 @activate="(editorInstance) => setActiveEditor(editorInstance, index)"
@@ -142,7 +138,7 @@
                 <template v-slot:badge>
                   <div
                     class="glyph-id-badge"
-                    title="This glyph's index (0-50) - its byte offset into the compiled glyph table is this number times 5."
+                    title="This character's number (0 to 50)"
                   >ID:{{ index }}</div>
                 </template>
                 <template v-slot:toolbar-end>
@@ -150,7 +146,7 @@
                     icon
                     small
                     title="Copy this glyph's image"
-                    class="glyph-icon-btn-size"
+                    class="flat-icon-btn"
                     @click="() => handleCopyGlyph(index)"
                   >
                     <v-icon>mdi-content-copy</v-icon>
@@ -160,7 +156,7 @@
                     small
                     :disabled="!copiedGlyphData"
                     title="Paste copied image onto this glyph"
-                    class="glyph-icon-btn-size"
+                    class="flat-icon-btn"
                     @click="() => handlePasteGlyph(index)"
                   >
                     <v-icon>mdi-content-paste</v-icon>
@@ -177,7 +173,7 @@
                 <v-card-text>
                   <div
                     class="glyph-id-badge"
-                    title="This glyph's index (0-50) - its byte offset into the compiled glyph table is this number times 5."
+                    title="This character's number (0 to 50)"
                   >ID:{{ index }}</div>
                   <div class="glyph-preview-grid">
                     <div
@@ -209,12 +205,15 @@
 </template>
 <script>
 import {computed, defineComponent, onMounted, ref} from '@vue/composition-api';
+import SectionHeader from './SectionHeader.vue';
 
 import ColorSwatchPicker from './ColorSwatchPicker.vue';
 import EditorZoom from './EditorZoom.vue';
 import GraphicEditorToolbar from './GraphicEditorToolbar.vue';
 import PixelEditor from './PixelEditor.vue';
 import PixelGridToggle from './PixelGridToggle.vue';
+import TransparencyCheckerToggle from './TransparencyCheckerToggle.vue';
+import {useTransparencyChecker} from '../hooks/transparency-checker';
 import {useCollapsedIds} from '../hooks/collapse';
 import {useConfigurationStorage, usePixelGridOverlayStorage, useTextFontStorage} from '../hooks/project';
 import {useEditorZoom, ZOOM_LEVELS} from '../hooks/zoom';
@@ -273,7 +272,7 @@ const CARD_ENTRY = {id: 'glyphs'};
 const copiedGlyphData = ref(null);
 
 export default defineComponent({
-  components: {ColorSwatchPicker, EditorZoom, GraphicEditorToolbar, PixelEditor, PixelGridToggle},
+  components: {SectionHeader, ColorSwatchPicker, EditorZoom, GraphicEditorToolbar, PixelEditor, PixelGridToggle, TransparencyCheckerToggle},
   setup() {
     const textFontStorage = useTextFontStorage();
     const configurationStorage = useConfigurationStorage();
@@ -300,6 +299,7 @@ export default defineComponent({
     // Shared with every other tab's pixel grid toggle (see
     // PixelGridToggle.vue's comment) - not per-tab state.
     const showPixelGrid = usePixelGridOverlayStorage();
+    const {showChecker} = useTransparencyChecker();
     const glyphWidth = computed(() => `${Math.round(GLYPH_BASE_WIDTH * zoom.value)}px`);
     // Same width, same per-pixel size as a real glyph tile - the cursor is
     // TEXT_CURSOR_WIDTH (4) pixels wide, identical to TEXT_GLYPH_WIDTH.
@@ -446,7 +446,7 @@ export default defineComponent({
 
     return {
       state, handleChange, handleReset, ready, resetToken, glyphLabel,
-      zoom, showPixelGrid, textFontZoomLevels: TEXT_FONT_ZOOM_LEVELS, glyphWidth, cursorGlyphWidth, isCollapsed, toggleCollapsed, cardEntry: CARD_ENTRY,
+      zoom, showPixelGrid, showChecker, textFontZoomLevels: TEXT_FONT_ZOOM_LEVELS, glyphWidth, cursorGlyphWidth, isCollapsed, toggleCollapsed, cardEntry: CARD_ENTRY,
       showInGamePreview, interlacedPreviewRows, enableTextScrollCursor,
       TEXT_GLYPH_ORDER, TEXT_GLYPH_WIDTH, TEXT_GLYPH_HEIGHT, TEXT_CURSOR_WIDTH, TEXT_CURSOR_HEIGHT, PIXEL_ASPECT,
       activeEditor, activeEditorKey, setActiveEditor,
@@ -472,21 +472,6 @@ export default defineComponent({
   /* As far under the line above it as the line under it is below it (while it is collapsed). */
   margin-top: 8px;
   margin-bottom: 16px;
-}
-
-/* Matches Configuration.vue's collapsible-section look exactly (a
-   plain left-aligned chevron + title, not a card) - this used to be its
-   outlined v-card, which read as one more nested card inside the Text tab's
-   main card, unlike every other collapsible grouping in the app. */
-.option-section-header {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  user-select: none;
-}
-
-.option-section-content {
-  padding-left: 4px;
 }
 
 /* Attribute passthrough onto GraphicEditorToolbar.vue's root (see
@@ -522,36 +507,7 @@ export default defineComponent({
 
 /* The reset button of the row: the same look and size as the buttons of the graphic editor toolbar (see .get-tools in GraphicEditorToolbar.vue). */
 .line-colors-reset-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
-  min-width: 0;
-  height: 28px;
-  width: 28px;
-  margin: 0;
   align-self: center;
-}
-
-.line-colors-reset-btn::before {
-  display: none;
-}
-
-.line-colors-reset-btn .v-icon {
-  font-size: 22px;
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.line-colors-reset-btn.v-btn--disabled .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
-}
-
-.line-colors-reset-btn:not(.v-btn--disabled):hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.line-colors-reset-btn:not(.v-btn--disabled):active .v-icon {
-  transform: scale(0.82);
 }
 
 .text-font-controls-row {
@@ -650,26 +606,6 @@ export default defineComponent({
   /* Pulls it up out of v-card-text's default 16px top padding, same reason
      as .frame-number-badge's identical margin-top. */
   margin-top: -8px;
-}
-
-/* Same sizing as PlayerEditor.vue's .player-icon-btn-size - the
-   Copy/Paste buttons under each glyph's graphic. */
-.glyph-icon-btn-size {
-  min-width: 0;
-  height: 26px !important;
-  width: 26px !important;
-  margin: 0;
-}
-
-.glyph-icon-btn-size >>> .v-icon {
-  font-size: 19px !important;
-}
-
-/* Same fix as PlayerEditor.vue's identical rule - without it, a disabled
-   Paste button read as clickable, no different from the enabled Copy
-   button next to it. */
-.glyph-icon-btn-size.v-btn--disabled {
-  opacity: 0.35;
 }
 
 /* Matches PixelEditor.vue's  outlined v-card shape/width - kept a plain

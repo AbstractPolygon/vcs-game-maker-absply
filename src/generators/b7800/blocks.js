@@ -755,6 +755,38 @@ export default (Blockly, B) => {
     return ['paldetected', B.ORDER_ATOMIC];
   };
 
+  // Set palette color and Palette color: the 24 colors are kept in _palcol (the registers cannot be read: see b7800/sprite-effects.js,
+  // which sets it from the project's palettes at the start), a palette's three colors in a row. A color's register is P0C1 + palette
+  // times 4 + color less 1. A palette over 7 is taken as its low 3 bits, a color out of 1 to 3 as the nearest of them.
+  const palcolOf = () => B.devVar('_palcol', B.pfFades.has('bk') ? 25 : 24);
+  const paletteIndexOf = (block) => {
+    const palette = literalOf(value(block, 'PALETTE') || '0');
+    const color = literalOf(value(block, 'INDEX') || '1');
+    return palette === null || color === null ? null : {palette: palette & 7, color: Math.max(1, Math.min(3, color))};
+  };
+  // (temp1 the palette, temp2 the color less 1, for the asm after them.)
+  const paletteTemps = (block) => [`temp1 = (${value(block, 'PALETTE') || '0'}) & 7`, `temp2 = ${value(block, 'INDEX') || '1'}`,
+    'if temp2 = 0 then temp2 = 1', 'if temp2 > 3 then temp2 = 3', 'temp2 = temp2 - 1'];
+  forBlock['palette_7800_set'] = function(block) {
+    const palcol = palcolOf();
+    const color = value(block, 'COLOR') || '0';
+    const at = paletteIndexOf(block);
+    if (at) {
+      const slot = at.palette * 3 + at.color - 1;
+      return [`${palcol}[${slot}] = ${color}`, `P${at.palette}C${at.color} = ${palcol}[${slot}]`].join('\n') + '\n';
+    }
+    return [`temp3 = ${color}`, ...paletteTemps(block), 'asm', 'lda temp1', 'asl', 'adc temp1', 'adc temp2', 'tax', 'lda temp3',
+      `sta ${palcol},x`, 'lda temp1', 'asl', 'asl', 'ora temp2', 'tax', 'lda temp3', 'sta P0C1,x', 'end'].join('\n') + '\n';
+  };
+  forBlock['palette_7800_get'] = function(block) {
+    const palcol = palcolOf();
+    const at = paletteIndexOf(block);
+    if (at) return [`${palcol}[${at.palette * 3 + at.color - 1}]`, B.ORDER_MEMBER];
+    const held = B.preambleResult();
+    return [[...paletteTemps(block), 'asm', 'lda temp1', 'asl', 'adc temp1', 'adc temp2', 'tax', `lda ${palcol},x`, `sta ${held}`, 'end',
+      held].join('\n'), B.ORDER_ATOMIC];
+  };
+
   // ---------------------------------------------------------------- The stack
   // DPC+'s variable stack, in RAM: 256 bytes (_stack) and the place of the last value pushed (_stackpos). A push moves one place toward
   // 0, a pull one back; the first push goes to place 255.

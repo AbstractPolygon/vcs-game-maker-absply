@@ -1,7 +1,7 @@
 <template>
   <div class="waveform-editor">
     <!-- The same kind of toolbar the graphic editors have: icon buttons (a Material Design icon per shape), then the number of bars. -->
-    <div class="waveform-toolbar get-tools" @click.stop>
+    <div class="waveform-toolbar get-tools flat-icon-row" @click.stop>
       <!-- Something a caller puts at the left end of the toolbar (the Sound tab's TIA / ARM switch). -->
       <slot name="toolbar-start" />
       <v-btn-toggle :value="activePreset" borderless>
@@ -24,7 +24,7 @@
         dense
         hide-details
         class="waveform-bars-select"
-        title="How many bars the shape is drawn with. The chip plays 32 samples a cycle, each bar is held for 32 divided by the number of bars."
+        title="How many bars the wave has."
         @change="handleBarCount"
       />
     </div>
@@ -38,7 +38,7 @@
       <div
         ref="grid"
         class="waveform-grid"
-        title="Draw the shape of one cycle of the sound: click or drag across the bars. The taller a bar, the louder that part of the cycle."
+        title="Draw one cycle of the sound's wave."
         @pointerdown="handlePointerDown"
         @pointermove="handlePointerMove"
         @pointerup="handlePointerUp"
@@ -245,18 +245,7 @@ export default defineComponent({
 /* The same states as the graphic editors' toolbar (see GraphicEditorToolbar.vue's .get-tools rules): quiet at rest,
    darker on hover, shrinking a little while pressed, the theme color once selected. */
 .waveform-toolbar >>> .v-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  border: none !important;
-  min-width: 0;
-  height: 26px;
-  width: 26px;
-  margin: 0;
   padding: 0;
-}
-
-.waveform-toolbar >>> .v-btn::before {
-  display: none;
 }
 
 .waveform-toolbar >>> .v-btn-toggle {
@@ -269,23 +258,5 @@ export default defineComponent({
   flex: 0 0 80px;
   margin: 12px 0 0 auto;
   padding-top: 0;
-}
-
-.waveform-toolbar >>> .v-btn .v-icon {
-  font-size: 19px;
-  color: var(--editor-icon-rest-color, rgba(0, 0, 0, 0.38)) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-
-.waveform-toolbar >>> .v-btn:not(.v-btn--disabled):hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.waveform-toolbar >>> .v-btn:not(.v-btn--disabled):active .v-icon {
-  transform: scale(0.82);
-}
-
-.waveform-toolbar >>> .v-btn.v-btn--active .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
 }
 </style>

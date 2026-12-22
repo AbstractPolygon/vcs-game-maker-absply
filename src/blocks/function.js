@@ -105,7 +105,7 @@ Blockly.Blocks['function_define'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(FUNCTION_COLOR);
-    this.setTooltip('Defines a reusable function that returns a value. Read its arguments with "Function argument" blocks and end with "Return". Call it with a "Call function" block.');
+    this.setTooltip('A function that returns a value. Call it with "Call function".');
   },
 };
 
@@ -124,7 +124,7 @@ Blockly.Blocks['function_param_get'] = {
         ), 'INDEX');
     this.setOutput(true, 'Number');
     this.setColour(FUNCTION_COLOR);
-    this.setTooltip('Reads one of this function\'s arguments. Only works inside a "Function" block, where the call plugged in a value.');
+    this.setTooltip('Reads one of the function\'s arguments.');
   },
 };
 
@@ -369,7 +369,7 @@ Blockly.Blocks['function_call'] = {
   init: function() {
     appendFunctionCallFields(this);
     this.setOutput(true, 'Number');
-    this.setTooltip('Calls a function and returns its result. Plug in as many of the argument slots (up to 6) as the function reads, matched left to right.');
+    this.setTooltip('Calls a function and returns its result.');
   },
 };
 

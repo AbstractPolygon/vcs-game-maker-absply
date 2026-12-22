@@ -24,9 +24,9 @@ export const FORMAT_DESCRIPTIONS_7800 = {
   '160A': '3 colors of the palette, pixels 2 wide',
   '160B': '12 colors (palettes 0 to 3, or 4 to 7), pixels 2 wide',
   '320A': '1 color, pixels 1 wide',
-  '320C': '3 colors (color 2 of the 3 palettes after the one picked), pixels 1 wide; both pixels of a pair have the same color',
-  '320B': '3 colors, pixels 1 wide; a pair of pixels shows only when one is color 2 or 3, and color 1 only in such a pair',
-  '320D': '1 color, pixels 1 wide; the palette and the column choose the colors of the pixels on and off',
+  '320C': '3 colors, pixels 1 wide, in pairs',
+  '320B': '3 colors, pixels 1 wide',
+  '320D': '1 color, pixels 1 wide',
 };
 
 // The formats a screen shows: the one of its name first.

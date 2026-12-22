@@ -3,24 +3,17 @@
        its palette and its 9 pieces in their places, each a character of the tiles (the Playfield tab's format, a tile wide and a zone
        tall). The Show text box block draws one round its text. -->
   <div class="text-frames-section">
-    <div class="option-section-header" @click="toggleCollapsed(sectionEntry)">
-      <v-btn icon small :title="isCollapsed(sectionEntry) ? 'Expand this section' : 'Collapse this section'">
-        <v-icon>{{ isCollapsed(sectionEntry) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-      </v-btn>
-      <span class="text-subtitle-1">Text Box Frames</span>
-    </div>
+    <section-header label="Text Box Frames" :collapsed="isCollapsed(sectionEntry)" @toggle="toggleCollapsed(sectionEntry)" />
     <div v-if="!isCollapsed(sectionEntry)" class="option-section-content">
       <p class="v-messages theme--light v-messages__message">
-        Draw the frames the "Show text box" block draws round a box of text: the four corners, the four edges and the fill. Each piece is a
-        character of the tiles ({{ format }}, {{ tileWidth }} by {{ zoneHeight }} pixels: the Playfield tab's format and the Options tab's
-        zone height). The box draws the corners once and repeats the edges and the fill to its size; an empty fill lets the background show
-        through. Each frame has its palette.
+        Frames for the "Show text box" block: corners, edges and fill.
       </p>
       <graphic-editor-toolbar :active-editor="activeEditor" :bleed="16" :show-color-swatch="false" :show-eyedropper="true">
         <template v-slot:zoom>
           <editor-zoom v-model="zoom" :levels="ZOOM_LEVELS_FRAMES" />
         </template>
         <template v-slot:before-tools>
+          <transparency-checker-toggle />
           <pixel-grid-toggle v-model="showPixelGrid" />
         </template>
         <template v-slot:after-tools>
@@ -94,6 +87,7 @@
                 :cellColors="cellColors(frame, key)"
                 :cellColorsCover="true"
                 :offChecker="true"
+                :offColor="offColor"
                 :normalizePixels="normalizer"
                 :allowChangingHeight="false"
                 :showGrid="showPixelGrid && zoom >= 1"
@@ -113,6 +107,7 @@
 
 <script>
 import Vue from 'vue';
+import SectionHeader from './SectionHeader.vue';
 import {computed, defineComponent, getCurrentInstance, ref, watch} from '@vue/composition-api';
 
 import ConfirmDeleteMenu from './ConfirmDeleteMenu.vue';
@@ -121,6 +116,8 @@ import GraphicEditorToolbar from './GraphicEditorToolbar.vue';
 import Palettes7800 from './Palettes7800.vue';
 import PixelEditor from './PixelEditor.vue';
 import PixelGridToggle from './PixelGridToggle.vue';
+import TransparencyCheckerToggle from './TransparencyCheckerToggle.vue';
+import {useTransparencyChecker} from '../hooks/transparency-checker';
 import {useCollapsedIds} from '../hooks/collapse';
 import {beginCardDelete, recordCardDelete} from '../hooks/delete-history';
 import {useBackgroundsStorage, useConfigurationStorage, usePixelGridOverlayStorage, useTextFramesStorage} from '../hooks/project';
@@ -137,7 +134,7 @@ import {tileClocksOf, tileFormatOf, tileWidthOf} from '../utils/tiles-7800';
 const ZOOM_LEVELS_FRAMES = [0.5, 1, 1.5, 2, 3, 4];
 
 export default defineComponent({
-  components: {ConfirmDeleteMenu, EditorZoom, GraphicEditorToolbar, Palettes7800, PixelEditor, PixelGridToggle},
+  components: {SectionHeader, ConfirmDeleteMenu, EditorZoom, GraphicEditorToolbar, Palettes7800, PixelEditor, PixelGridToggle, TransparencyCheckerToggle},
   setup() {
     const instance = getCurrentInstance();
     const storage = useTextFramesStorage();
@@ -158,6 +155,7 @@ export default defineComponent({
     const {isCollapsed, toggleCollapsed} = useCollapsedIds('text-frames-7800');
     const zoom = useEditorZoom('text-frames-7800', 1, ZOOM_LEVELS_FRAMES);
     const showPixelGrid = usePixelGridOverlayStorage();
+    const {offColor} = useTransparencyChecker();
     const selectedId = ref(null);
     const activeEditor = ref(null);
     const drawValue = ref(1);
@@ -226,7 +224,7 @@ export default defineComponent({
     };
 
     return {Vue, state, save, format, tileWidth, zoneHeight, paletteItems, isCollapsed, toggleCollapsed, sectionEntry: {id: 'frames'}, zoom,
-      ZOOM_LEVELS_FRAMES, showPixelGrid, selectedId, activeEditor, drawValue, pieceAspect, pieceWidth, palette, indexColors, drawColor,
+      ZOOM_LEVELS_FRAMES, showPixelGrid, offColor, selectedId, activeEditor, drawValue, pieceAspect, pieceWidth, palette, indexColors, drawColor,
       cellColors, normalizer, changeFrame, workedFrame, paletteCardsSelected, paletteCardsUsable, paletteCardTitle, handleSelectPalette,
       handleAddFrame, handleDeleteFrame, FRAME_PIECES_7800, FRAME_PIECE_NAMES_7800};
   },
@@ -236,16 +234,6 @@ export default defineComponent({
 <style scoped>
 .text-frames-section {
   margin-top: 12px;
-}
-/* (The Text Minikernel Font section's look: components/TextFontEditor.vue.) */
-.option-section-header {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  user-select: none;
-}
-.option-section-content {
-  padding-left: 4px;
 }
 .text-frame-list {
   display: flex;

@@ -5,7 +5,7 @@
         :title="activatorTitleWithKey"
         icon
         small
-        :class="['delete-icon-btn', iconBtnClass]"
+        :class="['delete-icon-btn', 'flat-icon-btn', iconBtnClass]"
         v-bind="{...attrs, ...$attrs}"
         v-on="on"
       >
@@ -60,9 +60,7 @@ export default {
     title: {type: [String, Function], required: true},
     // Tooltip on the trash-can activator button, e.g. "Delete this frame".
     activatorTitle: {type: [String, Function], required: true},
-    // Extra class(es) for the activator button, matching whatever per-tab
-    // icon-size class its other corner buttons already use (e.g.
-    // "titlescreen-icon-btn-size").
+    // Extra class(es) for the activator button (its look is App.vue's .flat-icon-btn, its red hover .delete-icon-btn's).
     iconBtnClass: {type: String, default: ''},
     // Whether what this deletes is the selected card or frame, which makes the Delete key open the
     // confirmation (see hooks/delete-shortcut.js); selectPriority lets a frame win over its card.

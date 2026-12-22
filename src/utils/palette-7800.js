@@ -20,3 +20,6 @@ export const NTSC_7800_COLORS = [
   '552400', '5a2c00', '6c3b00', '794b00', 'b97500', 'bb8500', 'c1a120', 'd0b02f', 'debe3f', 'e6c645', 'edcd57', 'f5db62', 'fbe569', 'fcee6f', 'fdf377', 'fdf37f',
   '5c2700', '5c2f00', '713b00', '7b4800', 'b96820', 'bb7220', 'c58629', 'd79633', 'e6a440', 'f4b14b', 'fdc158', 'ffcc55', 'ffd461', 'ffdd69', 'ffe679', 'ffea98',
 ];
+
+// The same as "#rrggbb", as the color grids (components/ColorGrid.vue) take them.
+export const NTSC_7800_CSS_COLORS = NTSC_7800_COLORS.map((hex) => `#${hex}`);

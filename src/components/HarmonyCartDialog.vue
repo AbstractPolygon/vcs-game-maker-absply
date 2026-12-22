@@ -4,7 +4,7 @@
       <v-btn
         icon
         small
-        class="emulator-flat-icon-btn"
+        class="flat-icon-btn"
         title="Harmony Cart: connect the cart, add bankswitch files, save for its SD card"
         v-bind="attrs"
         v-on="on"
@@ -42,10 +42,10 @@
             {{ cart ? cartText : 'not connected' }}
           </div>
           <div v-if="!serialOk" class="harmony-cart-line error--text">
-            This browser can not use serial ports: use Chrome or Edge, or the desktop app. Saving for the SD card still works.
+            This browser has no serial ports: use Chrome, Edge or the desktop app.
           </div>
           <div v-else-if="!cart" class="harmony-cart-line">
-            Plug the cart into this computer's USB port, then use Connect cart and pick its port.
+            Plug in the cart, then use Connect cart.
           </div>
         </template>
         <template v-if="settings.mode === 'developer'">
@@ -59,8 +59,7 @@
           </div>
           <div v-else-if="!romProblem" class="harmony-cart-line"><strong>Bankswitch file:</strong> none needed (DPC+)</div>
           <v-alert type="warning" dense text class="mt-3">
-            The ROM takes the place of the cart's loader, so the cart runs only this ROM and no longer reads the SD card. Write the BIOS
-            to use the SD card again.
+            The ROM replaces the cart's loader: write the BIOS to use the SD card again.
           </v-alert>
           <v-checkbox
             v-model="settings.verify"
@@ -142,8 +141,7 @@
           </v-radio-group>
           <template v-if="settings.sdTarget === 'single'">
             <div class="harmony-cart-line harmony-cart-note expert-hidden">
-              The cart boots this game instead of its menu. Needs BIOS 1.06 and 2600+ firmware 1.1x-r3 or later. Delete the file to get
-              the menu back.
+              The cart boots this game instead of its menu. Delete the file to get the menu back.
             </div>
           </template>
           <div v-if="!sdProblem" class="harmony-cart-line mt-2">
@@ -182,15 +180,14 @@
             </template>
           </template>
           <div v-else class="harmony-cart-line">
-            Put the cart's SD card in this computer's card reader, then pick the card (or a folder on it) in the save dialog.
+            Put the SD card in this computer, then pick it in the save dialog.
           </div>
         </template>
         <template v-else>
           <div class="harmony-cart-line mt-2">
             The BIOS is two files from the
-            <a :href="harmonySoftwareUrl" target="_blank" rel="noopener">HarmonyCart program</a> (AtariAge), each for the TV type
-            (NTSC, PAL50 or PAL60): the loader (eeloader_ntsc.bin, eeloader_pal50.bin, eeloader_pal60.bin) goes into the cart over USB,
-            and the menu (hbios_ntsc.bin, hbios_pal50.bin, hbios_pal60.bin) goes on the SD card as hbios.bin.
+            <a :href="harmonySoftwareUrl" target="_blank" rel="noopener">HarmonyCart program</a>: the loader (eeloader_*.bin) goes into
+            the cart, the menu (hbios_*.bin) on the SD card as hbios.bin.
           </div>
           <div class="harmony-cart-line mt-3">
             <strong>Loader:</strong> {{ loaderFile ? loaderFile.name : 'none picked' }}

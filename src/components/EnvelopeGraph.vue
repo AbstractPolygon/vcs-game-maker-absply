@@ -64,7 +64,7 @@
       <div
         class="envelope-graph-dot envelope-graph-dot-handle"
         :style="dotStyle(attackX, attackEndPercent)"
-        title="Attack - drag horizontally to change how many frames it takes, vertically to change the Attack End level it reaches"
+        title="Attack: drag to change"
         @mousedown="startDrag('attack', $event)"
       />
       <!-- decayX equals attackX whenever decay is 0 (see its
@@ -77,7 +77,7 @@
         v-if="decay > 0"
         class="envelope-graph-dot envelope-graph-dot-handle"
         :style="dotStyle(decayX, decayEndPercent)"
-        title="Decay/Decay End - drag horizontally to change Decay, vertically to change the Decay End level"
+        title="Decay: drag to change"
         @mousedown="startDrag('decaySustain', $event)"
       />
       <!-- sustainEndX equals decayX whenever sustainLength is 0 (same
@@ -90,7 +90,7 @@
         v-if="sustainLength > 0"
         class="envelope-graph-dot envelope-graph-dot-handle"
         :style="dotStyle(sustainEndX, releaseStartPercent)"
-        title="Release/Release Start - drag horizontally to change Release, vertically to change the Release Start level"
+        title="Release: drag to change"
         @mousedown="startDrag('release', $event)"
       />
       <!-- Always sits at the graph's  right edge (releaseX is 100% by

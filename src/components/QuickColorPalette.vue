@@ -23,7 +23,7 @@
           ...dragCardClass(quickIndex),
         }"
         :style="{backgroundColor: cssColor(byte)}"
-        :title="`${bbasicLiteral(byte)} — click to select for painting row colors, drag to reorder, alt-click to remove`"
+        :title="`${bbasicLiteral(byte)} — click to select, drag to reorder, Alt+click to remove`"
         v-bind="dragAttrs()"
         v-on="{...dragHandleListeners(quickIndex), ...dragTargetListeners(quickIndex)}"
         @click="(event) => handleClickSwatch(byte, event)"
@@ -48,16 +48,7 @@
           </v-btn>
         </template>
         <v-card class="palette-card">
-          <div class="palette-grid">
-            <div
-              v-for="(hex, paletteIndex) in ntscPalette"
-              :key="paletteIndex"
-              class="palette-swatch"
-              :style="{backgroundColor: `#${hex}`}"
-              :title="bbasicLiteral(paletteIndex << 1)"
-              @click="handleAddColor(paletteIndex << 1)"
-            />
-          </div>
+          <color-grid :colors="ntscPalette" :title-of="(index) => bbasicLiteral(index << 1)" @pick="(index) => handleAddColor(index << 1)" />
         </v-card>
       </v-menu>
     </div>
@@ -71,7 +62,8 @@ import {useDragReorder} from '../hooks/drag-reorder';
 import {recordQuickColorDeletion} from '../hooks/quick-color-undo';
 import {useColorPaletteStorage} from '../hooks/project';
 import {useDrawColor} from '../hooks/pixel-tool';
-import {colorByteToBBasic, colorByteToCss, NTSC_COLORS} from '../utils/palette';
+import ColorGrid from './ColorGrid.vue';
+import {colorByteToBBasic, colorByteToCss, NTSC_CSS_COLORS} from '../utils/palette';
 
 // A single "entry" for useCollapsedIds'  per-list-item convention -
 // there's only ever one Quick colors section per tab, not a list of them.
@@ -98,6 +90,7 @@ const COLLAPSE_ENTRY = {id: 'quick-colors'};
 // than following the user from Player 0 to Player 1 to Backgrounds.
 export default defineComponent({
   name: 'QuickColorPalette',
+  components: {ColorGrid},
   props: {
     value: {type: Number, default: null},
     // The currently focused frame's pixel editor instance, if any (same
@@ -198,7 +191,7 @@ export default defineComponent({
       dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners,
       collapsed, toggleCollapsed,
       isAltHeld, hoveredByte, handleClickSwatch,
-      ntscPalette: NTSC_COLORS, cssColor: colorByteToCss, bbasicLiteral: colorByteToBBasic,
+      ntscPalette: NTSC_CSS_COLORS, cssColor: colorByteToCss, bbasicLiteral: colorByteToBBasic,
     };
   },
 });
@@ -289,7 +282,7 @@ export default defineComponent({
 /* The currently-armed color - a visibly bolder/thicker outline than the
    plain hover outline above, so "this one's armed for painting" reads as a
    distinctly stronger state than "the mouse just happens to be over it".
-   White-then-black double ring (matching PlayfieldColorStrip's
+   White-then-black double ring (matching ColorGrid.vue's
    .palette-swatch.selected) instead of a solid color outline, so it stays
    visible against a quick color that's itself close to white or black. */
 .quick-color-swatch-selected {
@@ -321,30 +314,5 @@ export default defineComponent({
 .quick-color-add-btn {
   width: 20px !important;
   height: 20px !important;
-}
-
-/* Same popup grid style as PlayfieldColorStrip's .palette-card/
-   .palette-grid/.palette-swatch - duplicated rather than imported since
-   this one lives in a plain v-menu here, not that component. */
-.palette-card {
-  padding: 4px;
-}
-
-.palette-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 28px);
-  gap: 0;
-}
-
-/* The same swatch the color blocks' picker shows (see App.vue's .fieldGridDropDownContainer
-   rules): 28 pixel squares with no gap. */
-.palette-swatch {
-  width: 28px;
-  height: 28px;
-  cursor: pointer;
-}
-
-.palette-swatch:hover {
-  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.45);
 }
 </style>

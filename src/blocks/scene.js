@@ -41,8 +41,8 @@ Blockly.Blocks['scene_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SCENE_COLOR);
-    this.setTooltip(() => (isIdMode(this) ? 'Sets up a scene by its ID, the ID on its card on the Data tab.' :
-      'Sets up the background and sprites of a scene made on the Scene tab.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Sets up the scene with this ID.' :
+        'Sets up a scene from the Scene tab.'));
   },
 };
 
@@ -159,9 +159,8 @@ Blockly.Blocks['trigger_on'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SCENE_COLOR);
-    this.setTooltip(() => (isIdMode(this) ?
-      'Like "On trigger" by name, picking the trigger by its number (its place in the scene card\'s list, from 1) and the scene ID (the ID on the card; 0 is the showing scene). Both can be variables or calculations.' :
-      'Runs the blocks inside once when a sprite touches a trigger (a rectangle on the Scene tab) of the showing scene, and not again until the sprite has left it. Triggers are picked by name, so scenes can reuse names; "any trigger" runs for each. Set which sprites trigger it on the Scene tab.'));
+    this.setTooltip(() => (isIdMode(this) ? 'Runs the blocks inside when a sprite touches the trigger with this number.' :
+        'Runs the blocks inside once when a sprite touches a trigger.'));
   },
 };
 
@@ -199,7 +198,7 @@ Blockly.Blocks['scene_point_get'] = {
         .appendField(new Blockly.FieldDropdown([['X', 'x'], ['Y', 'y']]), 'AXIS');
     this.setOutput(true, 'Number');
     this.setColour(SCENE_COLOR);
-    this.setTooltip('The X or Y of a reference point (a place set on the Scene tab) of the showing scene, in the numbers the X and Y blocks take. Points are picked by name, so scenes can reuse names: each scene can have the point in a different place. 0 when no scene has the point.');
+    this.setTooltip('The X or Y of a reference point of the showing scene.');
   },
 };
 
@@ -213,7 +212,7 @@ Blockly.Blocks['scene_point_move'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(SCENE_COLOR);
-    this.setTooltip('Puts a sprite at a reference point (a place set on the Scene tab) of the showing scene: its X and Y are set to the point\'s. Points are picked by name, so each scene can have the point in a different place.');
+    this.setTooltip('Puts a sprite at a reference point of the showing scene.');
   },
 };
 
@@ -226,6 +225,6 @@ Blockly.Blocks['trigger_fired'] = {
         .appendField('fired');
     this.setOutput(true, 'Boolean');
     this.setColour(SCENE_COLOR);
-    this.setTooltip('True for one frame when a sprite touches a trigger (a rectangle on the Scene tab) of the showing scene: the frame it comes in, and not again until it has left. The trigger is picked by name; "any trigger" is true for each.');
+    this.setTooltip('True for one frame when a sprite touches a trigger.');
   },
 };

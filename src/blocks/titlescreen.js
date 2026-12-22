@@ -746,7 +746,7 @@ Blockly.Blocks['titlescreen_end'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Stops the Title Screen Kernel and shows the regular game screen from the next frame; the event keeps running. Blocks after this still run this frame. "Title screen start" turns the kernel back on. Only works inside "Title screen update".');
+    this.setTooltip('Ends the title screen and shows the game from the next frame. Use in "Title screen update".');
   },
 };
 
@@ -760,7 +760,7 @@ Blockly.Blocks['titlescreen_while_showing'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Runs the blocks inside every frame while the Titlescreen Kernel draws the title screen, and not after End title screen. Can go anywhere, for example in "Title screen start" after "Start title screen"; there, with an End title screen block in the project, the blocks after it wait and run once when the title screen ends.');
+    this.setTooltip('Runs the blocks inside every frame while the title screen shows.');
   },
 };
 
@@ -772,7 +772,7 @@ Blockly.Blocks['titlescreen_start'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Restarts the title screen: the kernel draws again, the title screen variables and flags are reset, and "Title screen start" runs again. Blocks after this do not run. Inside "Title screen start" it keeps the Titlescreen Kernel on for "Title screen update" (drawing the Draw title screen block that follows it) until "End title screen", so the game kernel does not run.');
+    this.setTooltip('Restarts the title screen.');
   },
 };
 
@@ -841,8 +841,8 @@ Blockly.Blocks['titlescreen_card_color_set'] = {
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
     this.setTooltip(() => projectIs7800() ?
-      'Changes the color of a picture card (every color it shows, all to this one), while the title screen shows. "Title screen start" resets it to the title\'s palettes.' :
-      'Changes the color of a single-color graphic (48x1, or single color 48x2 or 96x2), or of the score card, while the title screen shows. "Title screen start" resets it (the score card to the score color). The score color of the game stays as it is. Graphics with a color for every row keep the Title tab colors.');
+      'Changes the color of a picture card.' :
+      'Changes the color of a single-color graphic or the score card.');
   },
 };
 
@@ -863,8 +863,8 @@ Blockly.Blocks['titlescreen_card_color_fade'] = {
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
     this.setTooltip(() => projectIs7800() ?
-      'Fades every color of a picture card toward the given color over about that many frames, each from its color in the title\'s palettes. It keeps going by itself once started; "Title screen start" resets it.' :
-      'Fades a graphic\'s color toward the given color over about that many frames. It keeps going by itself once started; "Title screen start" resets it. A 48x2 graphic with a color for every row fades from its first frame\'s row colors and needs a color picker block and a typed-in number of frames. The score card fades from the score color, on the title screen only.');
+      'Fades a picture card\'s colors toward a color over about this many frames.' :
+      'Fades a graphic\'s color toward a color over about this many frames.');
   },
 };
 
@@ -883,8 +883,8 @@ Blockly.Blocks['titlescreen_box_set'] = {
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
     this.setTooltip(() => projectIs7800() ?
-      'Shows or hides the area behind a picture card (the Title tab\'s "Picture background"), on its lines: right behind the picture, off, or across the screen. "Title screen start" resets it.' :
-      'Shows or hides the area behind a 48-wide graphic (the Title tab\'s "Picture background"): right behind the picture, off, or across the screen. "Title screen start" resets it.');
+      'Shows or hides the area behind a picture card.' :
+      'Shows or hides the area behind a 48-wide graphic.');
   },
 };
 
@@ -899,7 +899,7 @@ Blockly.Blocks['titlescreen_box_color_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip(() => `Changes the color of the area behind a ${projectIs7800() ? 'picture card' : '48-wide graphic'}. Only shows where the picture background is on. "Title screen start" resets it.`);
+    this.setTooltip(() => `Changes the color of the area behind a ${projectIs7800() ? 'picture card' : '48-wide graphic'}.`);
   },
 };
 
@@ -923,7 +923,7 @@ Blockly.Blocks['titlescreen_card_frame_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Jumps a multi-frame graphic to the chosen frame (0 is the first). "Hold it" off keeps playing from that frame; on, it stays there until another block with it off or "Title screen start". "Then": "loop" keeps playing, "play once" stops on the last frame.');
+    this.setTooltip('Jumps an animated graphic to a frame (0 is the first).');
   },
 };
 
@@ -940,7 +940,7 @@ Blockly.Blocks['titlescreen_card_animate'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Starts a multi-frame graphic\'s animation from the beginning, forward or in reverse, and releases a hold. "Then": "loop" goes round again, "play once" stays on the last frame reached.');
+    this.setTooltip('Starts an animated graphic from the beginning, forward or in reverse.');
   },
 };
 
@@ -954,7 +954,7 @@ Blockly.Blocks['titlescreen_bg_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Changes the title screen background color on every page, replacing the page colors. "Reset title screen background color" and "Title screen start" restore them.');
+    this.setTooltip('Changes the title screen\'s background color on every page.');
   },
 };
 
@@ -1015,7 +1015,7 @@ Blockly.Blocks['titlescreen_scroll_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip(() => (projectIs7800() ? 'Pictures: the rows are lines. ' : '') + 'Scrolls a graphic whose "Window height" is smaller than its frame: 0 shows the top rows, higher values scroll down. Animation frames keep playing. Only graphics with scrolling enabled are listed.');
+    this.setTooltip('Scrolls a graphic within its window. 0 shows the top.');
   },
 };
 
@@ -1031,7 +1031,7 @@ Blockly.Blocks['titlescreen_window_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Changes how many rows a scrolling graphic shows (1 to one frame\'s height) and keeps its top row; the scroll position moves up if the window would pass the bottom. Graphics below move with it. Needs a "Window height" smaller than the picture; costs a byte of memory and a few bytes of code.');
+    this.setTooltip('Changes how many rows a scrolling graphic shows.');
   },
 };
 
@@ -1050,7 +1050,7 @@ Blockly.Blocks['titlescreen_scroll_by'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Moves a scrolling graphic up or down by the given rows. With "stop at edge" on, it stops when the graphic\'s top or bottom reaches the window\'s; with several animation frames the edge is the current frame\'s.');
+    this.setTooltip('Scrolls a graphic up or down by this many rows.');
   },
 };
 
@@ -1066,7 +1066,7 @@ Blockly.Blocks['titlescreen_animation_finished'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Runs once each time a multi-frame graphic finishes its animation: every loop, or once if it plays once.');
+    this.setTooltip('Runs each time an animated graphic finishes its animation.');
   },
 };
 
@@ -1081,7 +1081,7 @@ Blockly.Blocks['titlescreen_scroll_edge_reached'] = {
     this.setPreviousStatement(true);
     this.setNextStatement(true);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Runs once each time a "Scroll title screen graphic" block with "stop at edge" on lands on an edge. Setting the position directly does not count.');
+    this.setTooltip('Runs each time a scrolled graphic reaches an edge.');
   },
 };
 
@@ -1110,7 +1110,7 @@ Blockly.Blocks['titlescreen_player_frame_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Jumps the Title tab\'s player sprite to a frame of its Player 0/1 animation (0 is the first; with cards on several pages, the drawn page\'s). The animation then carries on: "loop" keeps playing, "play once" stops on the last frame. A one-frame animation stays. Position it with the "Player 0/1 set X/Y" blocks.');
+    this.setTooltip('Jumps the title screen player sprite to a frame (0 is the first).');
   },
 };
 
@@ -1124,7 +1124,7 @@ Blockly.Blocks['gamenumber_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Sets the game number, which the game select card of the Title tab shows ("GAME" and the number). It starts at 1. Read it with the "Game number" block, in the title screen and in the game.');
+    this.setTooltip('Sets the game number the game select card shows.');
   },
 };
 Blockly.Blocks['gamenumber_change'] = {
@@ -1136,7 +1136,7 @@ Blockly.Blocks['gamenumber_change'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('Adds to the game number (a negative number takes away). Past the game select card\'s "Number of games" it goes back to 1, and below 1 to that number (99 without a game select card). For the Select switch: put it under an if with "Switch Select was just switched on" (Input).');
+    this.setTooltip('Adds to the game number, going round at the number of games.');
   },
 };
 Blockly.Blocks['gamenumber_get'] = {
@@ -1145,6 +1145,6 @@ Blockly.Blocks['gamenumber_get'] = {
         .appendField(`${TITLE_ICON} Game number`);
     this.setOutput(true, 'Number');
     this.setColour(TITLESCREEN_COLOR);
-    this.setTooltip('The game number: 1 at the start, then what "Set game number to" and "Change game number by" made it.');
+    this.setTooltip('The game number (1 at the start).');
   },
 };

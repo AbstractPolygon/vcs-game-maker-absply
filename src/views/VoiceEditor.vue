@@ -4,18 +4,17 @@
       <v-card-title>Vox (alpha 0.3)</v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message voice-intro-paragraph">
-          The voices of the AtariVox, the speech chip in the Player 2 port (turn it on in the Options tab). The speech blocks pick the voice they say with. Each voice sets the controls of the chip (volume, speed, pitch and bend) before the speech starts. A "set voice"
-          block of the Vox category changes a control from the point it runs, and then that control is left to the blocks.
+          Voices for the AtariVox speech blocks.
         </p>
       </v-card-text>
       <v-card-text class="soundfx-dim-section">
-        <div class="soundfx-toolbar" :class="{'soundfx-toolbar-scrolled': isToolbarScrolled}" @click.stop>
+        <div class="soundfx-toolbar tab-toolbar" :class="{'soundfx-toolbar-scrolled tab-toolbar-scrolled': isToolbarScrolled}" @click.stop>
           <div class="soundfx-toolbar-row">
             <v-btn
               icon
               small
               :title="UNDO_TITLE"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!reorderCanUndo"
               @click="tryUndoReorder"
             >
@@ -25,7 +24,7 @@
               icon
               small
               :title="REDO_TITLE"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!reorderCanRedo"
               @click="tryRedoReorder"
             >
@@ -35,8 +34,8 @@
             <v-btn
               icon
               small
-              :title="selectedVoices.length > 1 ? `Save the ${selectedVoices.length} selected voices to a single .vcsvbnk voice bank file` : 'Save every voice in this project to a single .vcsvbnk voice bank file'"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              :title="selectedVoices.length > 1 ? `Save the ${selectedVoices.length} selected voices to a .vcsvbnk voice bank` : 'Save all voices to a .vcsvbnk voice bank'"
+              class="flat-icon-btn"
               @click="handleExportBank"
             >
               <v-icon>mdi-database-export</v-icon>
@@ -44,8 +43,8 @@
             <v-btn
               icon
               small
-              :title="'Load a .vcsvbnk voice bank file: a voice whose name matches one already here has its controls replaced; every other voice in the file is added as a new card'"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              :title="'Load a .vcsvbnk voice bank; voices with the same name are replaced'"
+              class="flat-icon-btn"
               @click="handleImportBank"
             >
               <v-icon>mdi-database-import</v-icon>
@@ -54,8 +53,8 @@
             <v-btn
               icon
               small
-              :title="selectedVoices.length > 1 ? `Export each of the ${selectedVoices.length} selected voices to a separate .vcsvox file` : 'Export voice to .vcsvox file'"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              :title="selectedVoices.length > 1 ? `Export the ${selectedVoices.length} selected voices as .vcsvox files` : 'Export voice to .vcsvox file'"
+              class="flat-icon-btn"
               :disabled="!selectedVoice"
               @click="handleExportSelected"
             >
@@ -65,7 +64,7 @@
               icon
               small
               :title="'Import a voice from a .vcsvox file into the selected voice'"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               :disabled="!selectedVoice"
               @click="handleImportIntoSelected"
             >
@@ -76,7 +75,7 @@
               icon
               small
               title="Import a dictionary from a .Dic file"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               @click="handleImportDictionary"
             >
               <v-icon>mdi-book-arrow-down</v-icon>
@@ -85,7 +84,7 @@
               icon
               small
               title="Export the whole dictionary to a .Dic file"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              class="flat-icon-btn"
               @click="handleExportDictionary"
             >
               <v-icon>mdi-book-arrow-up</v-icon>
@@ -97,7 +96,7 @@
                   icon
                   small
                   title="Remove the imported words"
-                  class="soundfx-bank-btn soundfx-icon-btn-size"
+                  class="flat-icon-btn"
                   :disabled="!importedWordCount"
                   v-bind="attrs"
                   v-on="on"
@@ -139,7 +138,7 @@
             label="Save files from"
             class="voice-save-field"
             :error="saveFileOwners.length > 0"
-            title="The AtariVox memory (32 KB) is shared with other games: the save files (256 bytes each, 0 to 127) this game keeps its data in. The save and load blocks count from the first, and the table of the high scores is in the last. Files 65 to 95 and 31 to 47 are free in the AtariAge SaveKey allocation list; one file holds 256 bytes, which is enough for most games."
+            title="The AtariVox save files this game uses (0 to 127). 65 to 95 are free."
             @change="(value) => handleSaveFiles('avoxFileStart', value)"
           />
           <v-select
@@ -152,18 +151,14 @@
           />
         </div>
         <div v-if="saveFileOwners.length" class="voice-save-warning">
-          Games have reserved pages of these save files: {{ saveFileOwners.slice(0, 6).join(', ') }}<template v-if="saveFileOwners.length > 6"> and {{ saveFileOwners.length - 6 }} more</template>. Their data can be overwritten on a real AtariVox: files 65 to 95 are free.
+          Games have reserved pages of these save files: {{ saveFileOwners.slice(0, 6).join(', ') }}<template v-if="saveFileOwners.length > 6"> and {{ saveFileOwners.length - 6 }} more</template>. Files 65 to 95 are free.
         </div>
         <v-divider class="voice-dictionary-divider" />
         <div class="voice-dictionary-section">
-        <div class="option-section-header voice-dictionary-header" @click="dictionaryOpen = !dictionaryOpen">
-          <v-btn icon small :title="dictionaryOpen ? 'Hide the dictionary' : 'Show the dictionary'">
-            <v-icon>{{ dictionaryOpen ? 'mdi-chevron-down' : 'mdi-chevron-right' }}</v-icon>
-          </v-btn>
-          <span class="text-subtitle-1">Dictionary</span>
+        <section-header label="Dictionary" :collapsed="!dictionaryOpen" expand-title="Show the dictionary" collapse-title="Hide the dictionary" class="voice-dictionary-header" @toggle="dictionaryOpen = !dictionaryOpen">
           <!-- Not a hint of a field: the hints are hidden by Expert mode, and the count is always shown. -->
           <span class="voice-dictionary-count">{{ builtinWordCount.toLocaleString() }} built-in words<template v-if="importedWordCount">, {{ importedWordCount }} imported</template></span>
-        </div>
+        </section-header>
         <div v-if="dictionaryOpen" class="voice-dictionary" @click.stop>
           <div class="voice-dictionary-large">
             <v-btn
@@ -236,10 +231,10 @@
               @input="soundsEdited = true"
               @keydown.enter="handleAddWord"
             />
-            <v-btn icon small title="Say it" class="soundfx-bank-btn soundfx-icon-btn-size" :disabled="!newSounds.trim()" @click="() => handleSaySounds(newSounds)">
+            <v-btn icon small title="Say it" class="flat-icon-btn" :disabled="!newSounds.trim()" @click="() => handleSaySounds(newSounds)">
               <v-icon>mdi-play</v-icon>
             </v-btn>
-            <v-btn icon small title="Add the word to the dictionary of the project" class="soundfx-bank-btn soundfx-icon-btn-size" :disabled="!canAddWord" @click="handleAddWord">
+            <v-btn icon small title="Add the word to the dictionary of the project" class="flat-icon-btn" :disabled="!canAddWord" @click="handleAddWord">
               <v-icon>mdi-plus</v-icon>
             </v-btn>
           </div>
@@ -255,18 +250,18 @@
               single-line
               class="voice-dictionary-sounds"
               :class="{'voice-dictionary-sounds-project': entry.project}"
-              :title="entry.project ? (entry.builtIn ? 'The project says this word differently from the built-in dictionary' : 'A word of the dictionary of the project') : (entry.large ? 'A word of the large dictionary: change it to make a way of the project' : 'A word of the built-in dictionary: change it to make a way of the project')"
+              :title="entry.project ? (entry.builtIn ? 'Changed from the built-in dictionary' : 'A word of this project') : (entry.large ? 'From the large dictionary' : 'From the built-in dictionary')"
               @change="(value) => handleEditWord(entry, value)"
             />
-            <v-btn icon small title="Say it" class="soundfx-bank-btn soundfx-icon-btn-size" @click="() => handleSaySounds(entry.words)">
+            <v-btn icon small title="Say it" class="flat-icon-btn" @click="() => handleSaySounds(entry.words)">
               <v-icon>mdi-play</v-icon>
             </v-btn>
             <v-btn
               v-if="entry.project"
               icon
               small
-              :title="entry.builtIn ? 'Back to the way the built-in dictionary says it' : 'Remove the word from the dictionary of the project'"
-              class="soundfx-bank-btn soundfx-icon-btn-size"
+              :title="entry.builtIn ? 'Back to the built-in way' : 'Remove the word'"
+              class="flat-icon-btn"
               @click="() => handleRemoveWord(entry)"
             >
               <v-icon>{{ entry.builtIn ? 'mdi-restore' : 'mdi-delete' }}</v-icon>
@@ -285,49 +280,35 @@
         <v-list class="soundfx-list">
           <v-list-item v-for="(voice, index) in state.voices" :key="voice.id" class="entry-list-item">
             <v-list-item-content>
-              <v-card
-                outlined
-                :ripple="false"
+              <entry-card
                 class="soundfx-card"
                 :class="[dragCardClass(index), {'soundfx-card-selected': selectedCardIds.includes(voice.id), 'soundfx-card-collapsed': isCollapsed(voice)}]"
                 v-on="dragTargetListeners(index)"
-                @mousedown.shift.prevent
-                @click.stop="(event) => selectCard(voice.id, event)"
+                noun="voice"
+                part="soundfx"
+                :collapsed="isCollapsed(voice)"
+                :handle-attrs="dragAttrs(index)"
+                :handle-listeners="dragHandleListeners(index)"
+                shift-select
+                @select="(event) => selectCard(voice.id, event)"
+                @toggle="() => toggleCollapsed(voice)"
               >
-                <div
-                  class="soundfx-drag-handle"
-                  title="Drag to reorder"
-                  v-bind="dragAttrs(index)"
-                  v-on="dragHandleListeners(index)"
-                />
-                <v-btn
-                  :title="isCollapsed(voice) ? 'Expand this voice' : 'Collapse this voice'"
-                  icon
-                  small
-                  absolute
-                  top
-                  left
-                  class="soundfx-collapse-btn"
-                  @click="() => toggleCollapsed(voice)"
-                >
-                  <v-icon>{{ isCollapsed(voice) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                </v-btn>
-                <div class="soundfx-id-badge">ID:{{ voice.id }}</div>
+                <div class="soundfx-id-badge card-id-badge">ID:{{ voice.id }}</div>
 
-                <div class="soundfx-toolbar-top-right">
+                <div class="soundfx-toolbar-top-right card-corner-toolbar flat-icon-row">
                   <confirm-delete-menu
                     v-if="state.voices.length > 1"
                     :title="deleteQuestion(voice.id, 'voice', 1)"
                     :selected="selectedCardId === voice.id && selectedCardIds.includes(voice.id)"
                     :activator-title="`Delete voice ${voice.name}`"
-                    icon-btn-class="soundfx-delete-btn soundfx-icon-btn-size"
+                    icon-btn-class="soundfx-delete-btn"
                     @confirm="() => handleDelete(voice)"
                   />
                   <v-btn
                     icon
                     small
                     title="Back to the voice the chip has at start"
-                    class="soundfx-play-btn soundfx-icon-btn-size"
+                    class="soundfx-play-btn flat-icon-btn"
                     @click.stop="() => handleReset(voice)"
                   >
                     <v-icon>mdi-restore</v-icon>
@@ -336,7 +317,7 @@
                     icon
                     small
                     title="Duplicate this voice"
-                    class="soundfx-play-btn soundfx-icon-btn-size"
+                    class="soundfx-play-btn flat-icon-btn"
                     @click.stop="() => handleDuplicate(voice)"
                   >
                     <v-icon>mdi-content-duplicate</v-icon>
@@ -346,7 +327,7 @@
                     small
                     :title="speakingId === voice.id ? 'Speaking...' : 'Hear this voice'"
                     :loading="speakingId === voice.id"
-                    class="soundfx-play-btn soundfx-icon-btn-size"
+                    class="soundfx-play-btn flat-icon-btn"
                     @click.stop="() => handleSpeak(voice)"
                   >
                     <v-icon>mdi-play</v-icon>
@@ -381,7 +362,7 @@
                     />
                   </div>
                 </v-card-text>
-              </v-card>
+              </entry-card>
             </v-list-item-content>
           </v-list-item>
         </v-list>
@@ -404,7 +385,10 @@
 </template>
 
 <script>
-import {computed, defineComponent, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch} from '@vue/composition-api';
+import EntryCard from '../components/EntryCard.vue';
+import {computed, defineComponent, getCurrentInstance, onBeforeUnmount, ref, watch} from '@vue/composition-api';
+import SectionHeader from '../components/SectionHeader.vue';
+import {useScrolledFlag} from '../hooks/pinned-toolbar';
 import {useCollapsedIds} from '../hooks/collapse';
 import {useCardSelection} from '../hooks/card-selection';
 import {useDragReorder} from '../hooks/drag-reorder';
@@ -440,7 +424,7 @@ const CONTROLS = [
 // The Voice tab, shown while the AtariVox is on (Options tab): cards of voices (see utils/speakjet.js), kept with the text messages (state.voices).
 // A message picks its voice on its card, a speech block in its field.
 export default defineComponent({
-  components: {ConfirmDeleteMenu, DimControls, VoiceBankImportDialog},
+  components: {EntryCard, SectionHeader, ConfirmDeleteMenu, DimControls, VoiceBankImportDialog},
   setup() {
     const instance = getCurrentInstance();
     const {isCollapsed, toggleCollapsed} = useCollapsedIds('voices', false);
@@ -779,16 +763,8 @@ export default defineComponent({
       importOpen.value = false;
     };
 
-    // The toolbar grows and gains a line once the tab is scrolled, as the Sound tab's does.
-    const isToolbarScrolled = ref(false);
-    let scrollContainer = null;
-    const handleScroll = (event) => {
-      isToolbarScrolled.value = event.target.scrollTop > 0;
-    };
-    onMounted(() => {
-      scrollContainer = instance.proxy.$el.querySelector('.editor-container');
-      if (scrollContainer) scrollContainer.addEventListener('scroll', handleScroll);
-    });
+    // The toolbar grows and gains a line once the tab is scrolled (hooks/pinned-toolbar.js).
+    const isToolbarScrolled = useScrolledFlag();
     const speakingId = ref(null);
     const handleSpeak = async (voice) => {
       if (speakingId.value === voice.id) {
@@ -805,7 +781,6 @@ export default defineComponent({
     };
     onBeforeUnmount(() => {
       stopSpeech();
-      if (scrollContainer) scrollContainer.removeEventListener('scroll', handleScroll);
     });
     return {selectedCardId, selectedCardIds, selectCard, deselectCard, dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, state, controls: CONTROLS, handleChange, setValue, handleAdd, handleReset, handleDelete, handleDuplicate, isCollapsed, toggleCollapsed, speakingId, handleSpeak,
       deleteQuestion, saveFileStart, saveFileEnd, saveFileOwners, saveFileItems, saveFileEndItems, handleSaveFiles, selectedVoices, selectedVoice, reorderCanUndo, reorderCanRedo, tryUndoReorder, tryRedoReorder, UNDO_TITLE, REDO_TITLE,
@@ -827,19 +802,10 @@ export default defineComponent({
 
 /* The toolbar: the same sticky bar, spacing and icon colors as the Sound tab's. */
 .soundfx-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background-color: #fff;
-  padding-top: 4px;
-  padding-bottom: 4px;
   margin-left: -16px;
   margin-right: -16px;
-  padding-left: 16px;
-  padding-right: 16px;
   /* Close under the intro text while it is not pinned, as the Music tab's toolbar is. */
   margin-top: -10px;
-  transition: padding 0.15s ease;
   --toolbar-bleed: 16px;
 }
 
@@ -855,7 +821,7 @@ export default defineComponent({
   min-height: 28px;
 }
 
-.soundfx-toolbar-row >>> .soundfx-icon-btn-size {
+.soundfx-toolbar-row >>> .flat-icon-btn {
   margin: 0;
 }
 
@@ -867,51 +833,8 @@ export default defineComponent({
   display: none;
 }
 
-.soundfx-toolbar-scrolled {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-.desaturate-app-colors .soundfx-toolbar {
-  background-color: #e1e1e1;
-}
-
 .soundfx-dim-section {
   padding-top: 0;
-}
-
-.soundfx-bank-btn {
-  margin-left: 0 !important;
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-.soundfx-bank-btn::before {
-  display: none;
-}
-
-.soundfx-bank-btn >>> .v-icon {
-  color: rgba(0, 0, 0, 0.38) !important;
-  transition: color 0.15s ease;
-}
-
-/* Disabled: dimmed like the icons of the other tabs' toolbars (see GraphicEditorToolbar.vue). */
-.soundfx-bank-btn.v-btn--disabled >>> .v-icon {
-  color: rgba(0, 0, 0, 0.18) !important;
-}
-
-.soundfx-bank-btn:hover >>> .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.soundfx-bank-btn:active >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
-}
-
-.entry-list-item {
-  padding-left: 0;
-  padding-right: 0;
 }
 
 .soundfx-list {
@@ -923,31 +846,13 @@ export default defineComponent({
   align-items: start;
 }
 
-.entry-list-item >>> .v-list-item__content {
-  padding: 0;
-  overflow: visible;
-  min-width: 0;
-}
-
-
 .soundfx-card {
   position: relative;
   width: 100%;
 }
 
 .soundfx-id-badge {
-  position: absolute;
   top: 10px;
-  left: 32px;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.6;
-}
-
-.soundfx-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
 }
 
 .soundfx-name-row {
@@ -969,24 +874,6 @@ export default defineComponent({
 .soundfx-stop-btn,
 .soundfx-play-btn {
   flex: 0 0 auto;
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-.soundfx-stop-btn::before,
-.soundfx-play-btn::before {
-  display: none;
-}
-
-.soundfx-stop-btn >>> .v-icon,
-.soundfx-play-btn >>> .v-icon {
-  color: rgba(0, 0, 0, 0.38) !important;
-  transition: color 0.15s ease;
-}
-
-.soundfx-stop-btn:hover >>> .v-icon,
-.soundfx-play-btn:hover >>> .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
 }
 
 .soundfx-name-section {
@@ -1005,27 +892,12 @@ export default defineComponent({
 }
 
 .soundfx-toolbar-top-right {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
   align-items: center;
   z-index: 1;
 }
 
 .soundfx-toolbar-top-right >>> .soundfx-delete-btn {
   box-shadow: none !important;
-}
-
-
-/* The top strip of a card is the handle to drag it by, and the marks of a card being dragged and of the place it would go (the same as the Sound tab's). */
-.soundfx-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
 }
 
 .drag-reorder-dragging {

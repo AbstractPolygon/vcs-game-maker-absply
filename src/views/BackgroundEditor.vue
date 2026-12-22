@@ -11,14 +11,11 @@
       <v-card-title>Playfield</v-card-title>
       <v-card-text class="tab-intro-section">
         <p class="v-messages theme--light v-messages__message background-intro-paragraph">
-          Draw full-screen playfield backgrounds here, then set one as the active background
-          with a "Background" block (Actions tab). Each pixel is either on or off; if "Enable
-          per-row playfield colors (pfcolors)" is turned on (Options tab), each row can have
-          its color instead of one fixed color for the whole background.
+          Draw playfield backgrounds. Show one with a "Background" block.
         </p>
 
         <!-- The folders are pinned above the toolbar of the graphics (which sticks just under them), as on the Sprite tab. -->
-        <div ref="folderToolbar" class="playfield-folder-toolbar tight-under-intro" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
+        <div ref="folderToolbar" class="playfield-folder-toolbar tab-folder-toolbar tight-under-intro" :class="{'folder-toolbar-pinned': folderToolbarPinned}">
           <card-folder-bar
             :folders="foldersOf()"
             :current="openFolderId()"
@@ -35,6 +32,7 @@
 
         <graphic-editor-toolbar
           ref="graphicToolbar"
+          :class="{'tiles-toolbar': tilemapOn}"
           :active-editor="effectiveEditor"
           :card-columns.sync="cardColumns"
           card-columns-what="backgrounds"
@@ -49,6 +47,7 @@
             <editor-zoom v-model="zoom" />
           </template>
           <template v-slot:before-tools>
+            <transparency-checker-toggle />
             <pixel-grid-toggle v-model="showPixelGrid" />
             <pixel-grid-toggle
               v-model="showPixelGridLabels"
@@ -160,26 +159,18 @@
             <quick-color-palette v-model="selectedQuickColor" :active-editor="effectiveEditor" />
           </template>
         </graphic-editor-toolbar>
-        <div v-if="tilemapOn" class="tiles-section" :style="{'--tiles-sticky-top': `${folderToolbarHeight + graphicToolbarHeight}px`}">
+        <div
+          v-if="tilemapOn"
+          class="tiles-section"
+          :class="{'tiles-section-lined': pfColorsEnabled || bkColorsEnabled}"
+          :style="{'--tiles-sticky-top': `${folderToolbarHeight + graphicToolbarHeight}px`}">
           <!-- A line above (the toolbar's line is over the Quick colors when they show) and one under, like the Text tab's font editor. The line
-               above is the section's first pixel: pinned, the toolbar's line is drawn over it (one line, no space between). -->
+               above is the section's first pixel, on the toolbar's last (styles/playfield-cards.css): one line, at rest and pinned. -->
           <v-divider v-if="pfColorsEnabled || bkColorsEnabled" class="tiles-divider tiles-divider-top" />
-          <div class="option-section-header" @click="toggleTilesInPlace">
-            <v-btn
-              icon
-              small
-              :title="isTilesCollapsed(tilesEntry) ? 'Expand this section' : 'Collapse this section'"
-            >
-              <v-icon>{{ isTilesCollapsed(tilesEntry) ? 'mdi-chevron-right' : 'mdi-chevron-down' }}</v-icon>
-            </v-btn>
-            <span class="text-subtitle-1">Tiles (beta 0.5)</span>
-          </div>
+          <section-header label="Tiles (beta 0.5)" :collapsed="isTilesCollapsed(tilesEntry)" @toggle="toggleTilesInPlace" />
           <div v-if="!isTilesCollapsed(tilesEntry)" class="option-section-content">
             <p class="v-messages theme--light v-messages__message">
-              Tiles are 8 pixels wide and numbered in this order for the Set playfield tile block (the tiles the backgrounds have that are not here
-              follow them). To place a tile in a background, select the tile, turn on the Stamp tool (after the Pencil) and click the background card.
-              A background converted to tiles shows the number of each cell's tile: the Stamp sets a cell's tile, and drawing in a cell
-              changes its tile everywhere it is used.
+              Tiles for the Set playfield tile block. Place one with the Stamp tool.
             </p>
             <p v-if="tilesMessage" class="v-messages theme--light v-messages__message tiles-message">{{ tilesMessage }}</p>
             <div class="tiles-controls">
@@ -196,7 +187,7 @@
                 small
                 text
                 class="plain-btn"
-                title="Make tiles of the backgrounds' patterns (one for a pattern and its mirror image) and keep every background as tiles: its pixels then follow its tiles"
+                title="Turn the backgrounds into tiles"
                 @click="openMakeTiles"
               >
                 <v-icon left small>mdi-auto-fix</v-icon>Playfield to tiles
@@ -237,14 +228,14 @@
                       v-if="showNarrowTilesOption"
                       v-model="makeTilesNarrow"
                       label="Try 4-pixel tiles"
-                      title="Also works out the tiles 4 pixels wide (8 to a row), and makes them so when they take fewer bytes than the tile width above"
+                      title="Use 4-pixel tiles when they are smaller"
                       :disabled="makeTilesSizeLocked"
                       hide-details
                       dense
                       class="make-tiles-narrow"
                     />
                     <p v-if="makeTilesSizeLocked" class="v-messages theme--light v-messages__message make-tiles-hint">
-                      The tiles there are keep their size: tick Replace existing tiles to choose another.
+                      Tick Replace existing tiles to change the size.
                     </p>
                   </v-card-text>
                   <v-card-actions>
@@ -317,6 +308,8 @@
                   :noDrawing="stampOn"
                   :outsideHistory="true"
                   :hideToolbar="true"
+                  :offChecker="showChecker"
+                  :offCheckerOver="true"
                   :showGrid="showPixelGrid && tileZoom >= 0.5"
                   :showCellIds="showPixelGrid && showPixelGridLabels && !tilesSheet"
                   @input="(pixels) => handleTileInput(tile, pixels)"
@@ -327,7 +320,7 @@
                       icon
                       small
                       title="Copy this tile's image"
-                      class="player-icon-btn-size"
+                      class="flat-icon-btn"
                       @click="() => handleCopyTile(tile)"
                     >
                       <v-icon>mdi-content-copy</v-icon>
@@ -337,7 +330,7 @@
                       small
                       :disabled="!copiedTilePixels"
                       title="Paste the copied image onto this tile"
-                      class="player-icon-btn-size"
+                      class="flat-icon-btn"
                       @click="() => handlePasteTile(tile)"
                     >
                       <v-icon>mdi-content-paste</v-icon>
@@ -346,25 +339,24 @@
                   <template v-slot:badge>
                     <template v-if="!tilesSheet">
                     <div
-                      class="background-drag-handle"
+                      class="background-drag-handle card-drag-handle"
                       title="Drag to reorder"
                       v-bind="tileDragAttrs(number)"
                       v-on="tileDragHandleListeners(number)"
                     />
                     <div class="tile-id-badge" title="The number of this tile for the Set playfield tile block">ID:{{ number }}</div>
-                    <div class="tile-corner-toolbar">
+                    <div class="tile-corner-toolbar card-corner-toolbar flat-icon-row">
                       <confirm-delete-menu
                         :title="tileDeleteQuestion(tile.id, 'tile')"
                         :selected="tile.id === selectedTileId && selectedTileIds.includes(tile.id)"
                         :activator-title="tileDeleteQuestion(tile.id, 'tile').replace('?', '')"
-                        icon-btn-class="player-icon-btn-size"
                         @confirm="handleDeleteTile(tile)"
                       />
                       <v-btn
                         icon
                         small
                         title="Duplicate this tile"
-                        class="titlescreen-play-btn player-icon-btn-size"
+                        class="titlescreen-play-btn flat-icon-btn"
                         @click.stop="() => handleDuplicateTile(tile)"
                       >
                         <v-icon>mdi-content-duplicate</v-icon>
@@ -388,34 +380,20 @@
             v-bind:key="background.id"
           >
             <v-list-item-content>
-              <v-card
-                outlined
-                :ripple="false"
+              <entry-card
                 class="background-card"
                 :class="[dragCardClass(index), {'background-card-selected': selectedCardIds.includes(background.id), 'background-card-open': !isCollapsed(background)}]"
                 v-on="dragTargetListeners(index)"
-                @click.stop="handleSelectBackgroundCard(background.id, $event)"
+                noun="background"
+                part="background"
+                :collapsed="isCollapsed(background)"
+                :handle-attrs="dragAttrs(index)"
+                :handle-listeners="cardHandleListeners(index)"
+                @select="handleSelectBackgroundCard(background.id, $event)"
+                @toggle="() => toggleCollapsed(background)"
               >
-                <div
-                  class="background-drag-handle"
-                  title="Drag to reorder"
-                  v-bind="dragAttrs(index)"
-                  v-on="cardHandleListeners(index)"
-                />
                 <v-list-item-title>
-                  <v-btn
-                    :title="isCollapsed(background) ? 'Expand this background' : 'Collapse this background'"
-                    icon
-                    small
-                    absolute
-                    top
-                    left
-                    class="background-collapse-btn"
-                    @click="() => toggleCollapsed(background)"
-                  >
-                    <v-icon>{{ isCollapsed(background) ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
-                  </v-btn>
-                  <div class="background-id-badge">ID:{{ background.id }}<graphic-bytes :measured="measuredGraphicBytes.backgrounds[background.id]"
+                  <div class="background-id-badge card-id-badge">ID:{{ background.id }}<graphic-bytes :measured="measuredGraphicBytes.backgrounds[background.id]"
                     :graphic="background" :estimate="backgroundBytesEstimate(background)" /></div>
                   <div class="background-name-row">
                     <v-text-field
@@ -456,7 +434,7 @@
                       :value="background.pfres || defaultPfres"
                       :placeholder="String(defaultPfres)"
                       persistent-placeholder
-                      :title="`How many rows this background has on screen, 1 to 192. Left empty it uses the project's pfres (${defaultPfres}, set in Options).`"
+                      :title="`Rows on screen, 1 to 192. Empty: ${defaultPfres} (Options tab).`"
                       @input="(value) => value !== '' && handleChangeBackgroundPfres(background, value)"
                       @change="(value) => handleChangeBackgroundPfres(background, value)"
                     />
@@ -470,7 +448,7 @@
                       :value="background.pfColorRows || background.pixels.length"
                       :placeholder="String(background.pixels.length)"
                       persistent-placeholder
-                      title="How many rows of colors the playfield colors have, spread over the height of the picture. Left empty it is the number of rows of the picture."
+                      title="Rows of playfield colors. Empty: one a row."
                       @input="(value) => value !== '' && handleTypeColorRows(background, 'pf', value)"
                       @change="(value) => handleLeaveColorRows(background, 'pf', value)"
                     >
@@ -488,7 +466,7 @@
                       :value="background.bkColorRows || background.pixels.length"
                       :placeholder="String(background.pixels.length)"
                       persistent-placeholder
-                      title="How many rows of colors the background colors have, spread over the height of the picture. Left empty it is the number of rows of the picture."
+                      title="Rows of background colors. Empty: one a row."
                       @input="(value) => value !== '' && handleTypeColorRows(background, 'bk', value)"
                       @change="(value) => handleLeaveColorRows(background, 'bk', value)"
                     >
@@ -498,18 +476,17 @@
                     </v-text-field>
                   </div>
 
-                  <div class="background-corner-toolbar">
+                  <div class="background-corner-toolbar card-corner-toolbar flat-icon-row">
                     <confirm-delete-menu
                       v-if="state.backgrounds.length > 1"
                       :title="deleteQuestion(background.id, 'background', 1)"
                       :selected="background.id === selectedCardId && selectedCardIds.includes(background.id)"
                       :activator-title="deleteQuestion(background.id, 'background', 1).replace('?', '')"
-                      icon-btn-class="player-icon-btn-size"
                       @confirm="handleDeleteBackground(background)"
                     />
                     <pixel-grid-toggle
                       v-if="kernelIsDpcPlus"
-                      class="player-icon-btn-size background-corner-toggle"
+                      class="flat-icon-btn background-corner-toggle"
                       tall
                       :value="!!background.groupPfres"
                       icon="mdi-view-column"
@@ -521,7 +498,7 @@
                       icon
                       small
                       title="Duplicate this background"
-                      class="titlescreen-play-btn player-icon-btn-size"
+                      class="titlescreen-play-btn flat-icon-btn"
                       @click.stop="() => handleDuplicateBackground(background)"
                     >
                       <v-icon>mdi-content-duplicate</v-icon>
@@ -531,7 +508,7 @@
                       icon
                       small
                       title="Copy this background's playfield row colors only"
-                      class="player-icon-btn-size copy-paste-color-btn"
+                      class="flat-icon-btn copy-paste-color-btn"
                       @click="() => handleCopyBackgroundRowColors(background)"
                     >
                       <v-icon>mdi-content-copy</v-icon>
@@ -543,7 +520,7 @@
                       small
                       :disabled="!copiedBackgroundRowColors"
                       title="Paste copied playfield row colors only onto this background"
-                      class="player-icon-btn-size copy-paste-color-btn"
+                      class="flat-icon-btn copy-paste-color-btn"
                       @click="() => handlePasteBackgroundRowColors(background)"
                     >
                       <v-icon>mdi-content-paste</v-icon>
@@ -554,7 +531,7 @@
                       icon
                       small
                       title="Copy this background's background row colors only"
-                      class="player-icon-btn-size copy-paste-color-btn"
+                      class="flat-icon-btn copy-paste-color-btn"
                       @click="() => handleCopyBackgroundBkRowColors(background)"
                     >
                       <v-icon>mdi-content-copy</v-icon>
@@ -566,7 +543,7 @@
                       small
                       :disabled="!copiedBackgroundBkRowColors"
                       title="Paste copied background row colors only onto this background"
-                      class="player-icon-btn-size copy-paste-color-btn"
+                      class="flat-icon-btn copy-paste-color-btn"
                       @click="() => handlePasteBackgroundBkRowColors(background)"
                     >
                       <v-icon>mdi-content-paste</v-icon>
@@ -580,7 +557,7 @@
                       small
                       :disabled="buildInProgress && testingId !== background.id"
                       :loading="testingId === background.id"
-                      class="titlescreen-play-btn player-icon-btn-size"
+                      class="titlescreen-play-btn flat-icon-btn"
                       @click.stop="() => handleTestBackground(background)"
                     >
                       <v-icon>mdi-play</v-icon>
@@ -626,7 +603,7 @@
                           min="1"
                           max="192"
                           :value="rows"
-                          :title="`How many rows playfield column ${group + 1} (pixels ${group * 8} to ${group * 8 + 7}) has on screen, 1 to 192.`"
+                          :title="`Rows of column ${group + 1} on screen, 1 to 192.`"
                           @change="(value) => handleChangeGroupPfres(background, group, value)"
                         />
                       </div>
@@ -656,6 +633,8 @@
                         :rowColorsFine="fineColors(editorRowColors(background), rows)"
                         :rowBackdropFine="fineColors(editorBkRowColors(background), rows)"
                         :allowChangingHeight="false"
+                        :offChecker="showChecker"
+                        :offCheckerOver="true"
                         :showGrid="showPixelGrid"
                         :showCellIds="showPixelGrid && showPixelGridLabels"
                         :cellIdColumnOffset="group * 8"
@@ -677,12 +656,12 @@
                       </div>
                       <!-- The same buttons under the picture as a background without groups has (see the actions of PixelEditor.vue): clear the
                            playfield colors, copy, paste and clear, clear the background colors. -->
-                      <div v-if="pfColorsEnabled" class="group-tools group-tools-left">
+                      <div v-if="pfColorsEnabled" class="group-tools group-tools-left flat-icon-row">
                         <v-btn icon small title="Clear this graphic's color data only (leaves the drawing itself untouched)" @click="() => handleClearPlayfieldRowColors(background)">
                           <v-icon>mdi-invert-colors-off</v-icon>
                         </v-btn>
                       </div>
-                      <div class="group-tools group-tools-center">
+                      <div class="group-tools group-tools-center flat-icon-row">
                         <v-btn icon small title="Copy this background's image (and row colors, if any)" @click="() => handleCopyBackground(background)">
                           <v-icon>mdi-content-copy</v-icon>
                         </v-btn>
@@ -693,8 +672,8 @@
                           <v-icon>mdi-broom</v-icon>
                         </v-btn>
                       </div>
-                      <div v-if="bkColorsEnabled" class="group-tools group-tools-right">
-                        <v-btn icon small title="Clear this graphic's background row colors only (leaves the drawing and the playfield row colors untouched)" @click="() => handleClearBkRowColors(background)">
+                      <div v-if="bkColorsEnabled" class="group-tools group-tools-right flat-icon-row">
+                        <v-btn icon small title="Clear the background row colors" @click="() => handleClearBkRowColors(background)">
                           <v-icon>mdi-invert-colors-off</v-icon>
                         </v-btn>
                       </div>
@@ -717,6 +696,8 @@
                       :rowBackdropFine="fineColors(editorBkRowColors(background), background.pixels.length)"
                       :allowChangingHeight="true"
                       :showClearButton="true"
+                      :offChecker="showChecker"
+                      :offCheckerOver="true"
                       :showGrid="showPixelGrid"
                       :showCellIds="showPixelGrid && showPixelGridLabels"
                       :hideToolbar="true"
@@ -755,7 +736,7 @@
                           icon
                           small
                           title="Copy this background's image (and row colors, if any)"
-                          class="player-icon-btn-size"
+                          class="flat-icon-btn"
                           @click="() => handleCopyBackground(background)"
                         >
                           <v-icon>mdi-content-copy</v-icon>
@@ -765,7 +746,7 @@
                           small
                           :disabled="!copiedBackgroundData"
                           title="Paste copied image (and row colors, if any) onto this background"
-                          class="player-icon-btn-size"
+                          class="flat-icon-btn"
                           @click="() => handlePasteBackground(background)"
                         >
                           <v-icon>mdi-content-paste</v-icon>
@@ -774,7 +755,7 @@
                     </pixel-editor>
                   </div>
                 </v-list-item-subtitle>
-              </v-card>
+              </entry-card>
             </v-list-item-content>
           </v-list-item>
         </v-list>
@@ -797,7 +778,10 @@
   </div>
 </template>
 <script>
+import EntryCard from '../components/EntryCard.vue';
 import Vue from 'vue';
+import SectionHeader from '../components/SectionHeader.vue';
+import {usePinnedFolders} from '../hooks/pinned-toolbar';
 import {computed, defineComponent, getCurrentInstance, onBeforeUnmount, onMounted, ref} from '@vue/composition-api';
 import {max} from 'lodash';
 
@@ -819,6 +803,8 @@ import EditorZoom from '../components/EditorZoom.vue';
 import GraphicEditorToolbar from '../components/GraphicEditorToolbar.vue';
 import PixelEditor from '../components/PixelEditor.vue';
 import PixelGridToggle from '../components/PixelGridToggle.vue';
+import TransparencyCheckerToggle from '../components/TransparencyCheckerToggle.vue';
+import {useTransparencyChecker} from '../hooks/transparency-checker';
 import PlayfieldColorStrip from '../components/PlayfieldColorStrip.vue';
 import QuickColorPalette from '../components/QuickColorPalette.vue';
 import {useBackgroundsStorage, useColorPaletteStorage, useConfigurationStorage,
@@ -865,7 +851,7 @@ let copiedBkColorRows;
 const copiedBackgroundData = ref(null);
 
 export default defineComponent({
-  components: {Background7800Editor, CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, EditorZoom, GraphicBytes, GraphicEditorToolbar, PixelEditor, PixelGridToggle, PlayfieldColorStrip, QuickColorPalette},
+  components: {EntryCard, SectionHeader, Background7800Editor, CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, EditorZoom, GraphicBytes, GraphicEditorToolbar, PixelEditor, PixelGridToggle, TransparencyCheckerToggle, PlayfieldColorStrip, QuickColorPalette},
   setup() {
     const instance = getCurrentInstance();
     const backgroundsStorage = useBackgroundsStorage();
@@ -901,6 +887,7 @@ export default defineComponent({
     // Shared with PlayerEditor.vue's  Player 0/1 tabs (see
     // PixelGridToggle.vue's  comment).
     const showPixelGrid = usePixelGridOverlayStorage();
+    const {showChecker} = useTransparencyChecker();
     // The cards in several columns (the window wide enough for more than one) or in one.
     const cardColumns = useBackgroundCardColumnsStorage();
     // Background-tab-only (see usePixelGridLabelsStorage's  comment) -
@@ -1797,37 +1784,8 @@ export default defineComponent({
       });
     const cardHandleListeners = wrapHandleListeners(dragHandleListeners);
 
-    // How tall the pinned folders are: the toolbar of the graphics sticks under them, not behind them (as on the Sprite tab).
-    const folderToolbar = ref(null);
-    const folderToolbarHeight = ref(0);
-    // Whether the folders are pinned at the top of the tab (scrolled): they get room above them then.
-    const folderToolbarPinned = ref(false);
-    let pinnedContainer = null;
-    // (One pixel less than it is, rounded down: the toolbar under it overlaps its edge instead of leaving a gap that shows what is behind.)
-    const pinnedHeight = (element) => Math.max(0, Math.floor(element.getBoundingClientRect().height) - 1);
-    const updatePinned = () => {
-      const element = folderToolbar.value;
-      if (!element || !pinnedContainer) return;
-      folderToolbarPinned.value = element.getBoundingClientRect().top <= pinnedContainer.getBoundingClientRect().top + 1;
-      folderToolbarHeight.value = pinnedHeight(element);
-    };
-    let folderToolbarObserver = null;
-    onMounted(() => {
-      const element = folderToolbar.value;
-      if (!element) return;
-      folderToolbarHeight.value = pinnedHeight(element);
-      pinnedContainer = element.closest('.editor-container');
-      if (pinnedContainer) {
-        pinnedContainer.addEventListener('scroll', updatePinned);
-        updatePinned();
-      }
-      if (typeof ResizeObserver !== 'undefined') {
-        folderToolbarObserver = new ResizeObserver(() => {
-          folderToolbarHeight.value = pinnedHeight(element);
-        });
-        folderToolbarObserver.observe(element, {box: 'border-box'});
-      }
-    });
+    // The pinned folders: the toolbar of the graphics sticks after them (hooks/pinned-toolbar.js).
+    const {folderToolbar, folderToolbarHeight, folderToolbarPinned} = usePinnedFolders();
     // How tall the toolbar of the graphics is: the Tiles section sticks under it (and the folders above it) when the tab scrolls.
     const graphicToolbarHeight = ref(0);
     let graphicToolbarObserver = null;
@@ -1836,14 +1794,13 @@ export default defineComponent({
       const element = toolbar && toolbar.$el;
       if (!element || typeof ResizeObserver === 'undefined') return;
       graphicToolbarObserver = new ResizeObserver(() => {
-        graphicToolbarHeight.value = pinnedHeight(element);
+        // (Not rounded: the Tiles section under it starts on its last pixel, and pins at the same point of the scroll.)
+        graphicToolbarHeight.value = Math.max(0, element.getBoundingClientRect().height - 1);
       });
       graphicToolbarObserver.observe(element, {box: 'border-box'});
     });
     onBeforeUnmount(() => {
       if (graphicToolbarObserver) graphicToolbarObserver.disconnect();
-      if (folderToolbarObserver) folderToolbarObserver.disconnect();
-      if (pinnedContainer) pinnedContainer.removeEventListener('scroll', updatePinned);
     });
 
     const setRowColors = (background, colors) => {
@@ -1859,7 +1816,6 @@ export default defineComponent({
     const handleRowColorsInput = (background, colors) => {
       recordRowColorsChange(background, setRowColors, colors);
     };
-
 
     // What changes a background's fields without a history (the background row colors, Clear, Paste) is recorded for
     // undo and redo (see recordFieldsChange).
@@ -2069,7 +2025,7 @@ export default defineComponent({
       testingId, buildInProgress, handleTestBackground,
       selectedQuickColor, quickColorPalette,
       handleRowColorsInput, handleMoveRows, handleFlipRowColors, handleClearRowColors, handleClearPlayfieldRowColors, handleClearBkRowColors, editorRowColors, editorBkRowColors, isCollapsed, toggleCollapsed,
-      DEFAULT_BK_ROW_COLOR, zoom, showPixelGrid, showPixelGridLabels, tilemapOn, showTiles, tileGridFor, isTilesCollapsed, toggleTilesInPlace, tilesEntry: {id: 'tiles'}, tileSet, tileRows, handleAddTile,
+      DEFAULT_BK_ROW_COLOR, zoom, showPixelGrid, showChecker, showPixelGridLabels, tilemapOn, showTiles, tileGridFor, isTilesCollapsed, toggleTilesInPlace, tilesEntry: {id: 'tiles'}, tileSet, tileRows, handleAddTile,
       tilesMessage, mappedBackgroundCount, makeTilesVisible, makeTilesReplace, makeTilesWidth, makeTilesHeight, makeTilesHeightItems, makeTilesNarrow, showNarrowTilesOption,
       makeTilesSizeLocked, openMakeTiles, handleMakeTiles, backToPixelsVisible, backToPixelsDeleteTiles, openBackToPixels, TILE_WIDTHS, MAX_TILE_ROWS, tileWidthPx, handleConvertToTileNumbers, handleConvertToPixels,
       handleDeleteTile, handleDuplicateTile, copiedTilePixels, handleCopyTile, handlePasteTile, handleTileInput, selectedTileId, selectedTileIds, deselectTile, handleSelectTile, tileDeleteQuestion,
@@ -2088,64 +2044,14 @@ export default defineComponent({
   },
 });
 </script>
+<style scoped src="../styles/playfield-cards.css"></style>
 <style scoped>
-/* The Tiles section: a plain chevron and title like the Text tab's font editor and the Options tab's sections. */
-/* (No margin under it: the line it ends with is as far above the first card as the cards are from the sides, 16 pixels, as under the toolbar.)
-   Pinned under the toolbar when the tab scrolls, as the toolbar is under the folders (--tiles-sticky-top: their heights), with the tab's color
-   behind it (App.vue has the dark and subdued ones); its tiles scroll inside it past a third of the window, so the cards stay in view. */
-/* (Across the tab's 16px of padding on both sides, as the folders and the toolbar: a selected card's outline, 2 pixels outside the card, showed
-   beside the section in that padding when the card scrolled under it.) */
-.tiles-section {
-  margin-top: 8px;
-  margin-left: -16px;
-  margin-right: -16px;
-  padding: 0 16px;
-  position: sticky;
-  top: var(--tiles-sticky-top, 0px);
-  z-index: 1;
-  background-color: #fff;
-}
-
-.desaturate-app-colors .tiles-section {
-  background-color: #e1e1e1;
-}
-
 /* (The padding keeps a selected tile's outline, drawn 2 pixels outside it, inside the scrolling row: without it the row cut the outline off
    on the edges the tile touches, the top for the first row of tiles, the sides for the first and last tile of a row.) */
 .tiles-section .tiles-row {
   max-height: 33vh;
   overflow-y: auto;
   padding: 3px;
-}
-
-/* The full width of the tab, as the toolbar's line. */
-.tiles-divider {
-  margin: 8px -16px;
-  max-width: none;
-}
-
-/* The line above the section: at its top edge (the section's margin is the room above it). */
-.tiles-divider-top {
-  margin-top: 0;
-}
-
-.option-section-header {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  user-select: none;
-}
-
-.option-section-content {
-  padding-left: 4px;
-}
-
-.tiles-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  margin: 8px 0 12px;
 }
 
 .make-tiles-fields {
@@ -2188,46 +2094,8 @@ export default defineComponent({
   min-width: 100px;
 }
 
-/* The tile sheet (the Tiles section's zoom below 100%): the pictures side by side, with no card, padding, ID or buttons. */
-.tiles-row.tiles-sheet {
-  gap: 0;
-}
-
 .tiles-sheet .tile-card {
   min-width: 0;
-}
-
-.tiles-sheet .tile-card >>> .v-card {
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-
-.tiles-sheet .tile-card >>> .v-card__text {
-  padding: 0;
-}
-
-.tiles-sheet .tile-card >>> .editor-with-sidebar {
-  margin-top: 0;
-}
-
-/* The picture as wide as the zoom makes it (--tile-canvas-width), in the middle of a card the buttons keep wider. */
-.tile-card >>> .proportion-wrapper {
-  flex: 0 0 var(--tile-canvas-width);
-}
-
-.tile-card >>> .editor-with-sidebar {
-  justify-content: center;
-}
-
-/* Above the tiles beside it (in the sheet they touch, and a later tile was drawn over the outline). */
-.tile-card-selected {
-  z-index: 1;
-}
-
-.tile-card-selected >>> .v-card {
-  border-color: var(--v-primary-base, #1976d2) !important;
-  outline: 2px solid var(--v-primary-base, #1976d2) !important;
 }
 
 /* The ID as a frame's (PlayerEditor.vue's .frame-number-badge), the corner buttons as its .frame-corner-toolbar. */
@@ -2239,19 +2107,6 @@ export default defineComponent({
   opacity: 0.75;
   margin-top: -8px;
   pointer-events: none;
-}
-
-/* (No gap: the delete icon is drawn narrower than its button, so the buttons side by side already have room between their icons.) */
-.tile-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-}
-
-/* The picture under the corner buttons. */
-.tile-card >>> .editor-with-sidebar {
-  margin-top: 6px;
 }
 
 /* max-width is set inline from the zoom factor. */
@@ -2272,78 +2127,6 @@ export default defineComponent({
   width: 100%;
 }
 
-/* v-list-item's  default 0 16px padding stacks on top of v-card-text's,
-   pushing the graphic card in further than the Score tab's, which sits
-   directly in a v-card-text with no list-item wrapper. Zeroing both sides
-   (not just left, as this used to) keeps the card's right edge from sitting
-   16px further in than its left edge. */
-/* padding-top/bottom zeroed too (not just left/right) - Vuetify's
-   default vertical list-item padding was adding extra space between grid
-   ROWS on top of .background-list's 8px row gap, without adding
-   anything similar between columns (that's handled entirely by the grid's
-   column-gap), so rows visibly had more space than columns despite the
-   grid's gap being uniform. Zeroing this leaves the grid's gap as the
-   only source of spacing in either direction, matching row/column spacing
-   exactly. */
-.entry-list-item {
-  padding: 0;
-}
-
-/* v-list-item__content (a Vuetify-owned element between .entry-list-item
-   and .background-card, not directly reachable without a deep selector)
-   carries its default 12px top/bottom padding - on top of the grid's
-   row gap AND .background-card's 12px padding, this was adding a
-   third, easy-to-miss source of extra space above/below each card. */
-/* overflow: visible added alongside the padding reset (see MusicEditor.vue's
-   identical fix) - stops this element's default "overflow: hidden" from
-   clipping a selected card's 2px outline - min-width: 0 has to come
-   with it (same comment there for the full explanation): overflow: visible
-   silently undoes a flex item's default 0 min-width, letting it refuse
-   to shrink below its widest content instead of the tab's width. */
-.entry-list-item >>> .v-list-item__content {
-  padding: 0;
-  overflow: visible;
-  min-width: 0;
-}
-
-/* Same grid layout as TextEditor.vue's .text-list - lets more than one
-   background card fit per row on a wide enough window/zoom level instead of
-   each always spanning a full row, at the user's request. Unlike
-   .text-list's static minmax(280px, 1fr), the column size here is bound
-   inline (see the template) to a literal editorWidth - not minmax(editorWidth,
-   1fr) - since a background card's width is exactly the graphic's width,
-   with nothing that benefits from stretching wider: 1fr would have grown
-   the single column (and so the card) to fill the entire remaining row
-   whenever only one fit, making it far wider than the graphic actually
-   needs. A literal, fixed track size means each column is always exactly
-   editorWidth, however many fit, with any leftover row space simply left
-   empty instead of stretched into a card.
-
-   "+ 24px" accounts for .background-card's 12px padding on each side
-   (below) - editorWidth alone is only the pixel editor's inner width,
-   so a column sized to exactly that was 24px too narrow for the card
-   actually wrapping it, and the card's real (wider) box overflowed into
-   its neighbor's column instead of fitting in its. */
-/* margin-top restores the gap above the FIRST row that used to come from
-   v-list-item__content's 12px top padding (see .entry-list-item's
-   comment on zeroing that) - zeroing it fixed the (unwanted) extra space
-   BETWEEN rows, but also removed the (wanted) space between the editor-zoom
-   control above and the first row, which this puts back without
-   reintroducing any inter-row gap (a margin on the grid container itself
-   only affects space before its first row, not the row gap between items). */
-.background-list {
-  display: grid;
-  gap: 8px;
-  align-items: start;
-  /* Tighter than the 12px this used to be (matching the old margin-top
-     comment further up, before the sticky toolbar row existed) - see
-     PlayerEditor.vue's identical .animation-list rule for why: the toolbar
-     row directly above already has its top/bottom padding, so the old
-     value on top of that read as too much combined space before the first
-     card. */
-  margin-top: 4px;
-}
-
 /* Same rounded, thin-bordered look as the Sound/Data/Text/Music tabs'
    per-item cards (e.g. SoundFXEditor's .soundfx-card) - this one wraps
    directly around the existing v-list-item-title/subtitle content (rather
@@ -2358,34 +2141,6 @@ export default defineComponent({
    fixed column, so it rendered visibly narrower than an expanded card
    (whose pixel editor forces the full editorWidth) instead of both being
    the same width the grid already allocated for them. */
-/* The folders stay at the top of the tab when it scrolls, across its full width like the toolbars of the other tabs (the tab's 16px of padding is
-   cancelled and put back); the toolbar of the graphics sticks just under them. The same as the Sprite tab's. */
-.playfield-folder-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background-color: #fff;
-  margin-left: -16px;
-  margin-right: -16px;
-  padding: 2px 16px 0;
-  --toolbar-bleed: 16px;
-}
-
-.playfield-folder-toolbar >>> .card-folder-bar {
-  margin-top: 0;
-}
-
-.playfield-folder-toolbar.folder-toolbar-pinned {
-  padding-top: 10px;
-}
-
-.playfield-folder-toolbar + .graphic-editor-toolbar {
-  padding-top: 8px;
-}
-
-.desaturate-app-colors .playfield-folder-toolbar {
-  background-color: #e1e1e1;
-}
 
 .background-card {
   position: relative;
@@ -2431,55 +2186,9 @@ export default defineComponent({
   padding-bottom: 0 !important;
 }
 
-/* Only this top strip is draggable (see hooks/drag-reorder.js's
-   comment on why) - covers the same header band the collapse/ID/delete
-   controls already occupy. Sits behind them (they're later in DOM order,
-   so they paint on top and stay clickable) but in front of everything
-   else, so a click-and-drag gesture anywhere else in the card still selects
-   text/drags the pixel editor instead of starting a reorder drag. */
-.background-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 32px;
-  cursor: grab;
-}
-
-.drag-reorder-dragging {
-  opacity: 0.4;
-}
-
-/* Which side of THIS card a dragged one would land on (see
-   entryDragOverSide/dragOverSideFor) - left/right, not hooks/
-   drag-reorder.js's top-border convention, since .background-list is a
-   CSS grid that can put more than one card on the same row (see its
-   comment) - left/right is what actually reflects reading-order position
-   within it. */
-.drag-reorder-side-before {
-  border-left: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-.drag-reorder-side-after {
-  border-right: 3px solid var(--v-primary-base, #1976d2) !important;
-}
-
-/* Sits in v-list-item-title, which (unlike the pixel editor's  toolbar)
-   is always rendered regardless of collapse state, so the toolbar stays
-   visible on a collapsed card instead of disappearing along with the pixel
-   editor. Same "one flex row of whichever buttons are actually present"
-   reasoning as PlayerEditor.vue's .frame-corner-toolbar - the color
-   copy/paste pair is only shown while per-row playfield colors is on. */
 /* The columns toggle in the corner: the same size as the buttons beside it (the toolbar's gap is the space between them). */
 .background-corner-toolbar .background-corner-toggle {
   margin-left: 0;
-}
-.background-corner-toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
 }
 
 /* Same reasoning as PlayerEditor.vue's  identical rule - lets the
@@ -2501,13 +2210,6 @@ export default defineComponent({
   color: rgba(0, 0, 0, 0.7);
   pointer-events: none;
 }
-
-/* .player-icon-btn-size's size/disabled-opacity/icon-font-size rules,
-   and .delete-icon-btn.player-icon-btn-size's mdi-delete size bump -
-   see App.vue's shared, unscoped copy (moved there once confirmed
-   byte-identical to PlayerEditor.vue's copy of this exact class name -
-   scoped CSS can't share a rule across components even under the same
-   class name, so each tab using it still has to apply it here). */
 
 /* The "Set height" button passed into GraphicEditorToolbar.vue's
    "after-tools" slot - see PlayerEditor.vue's identical rule for why this
@@ -2554,28 +2256,6 @@ export default defineComponent({
 .unified-toolbar-scale-checkbox {
   margin-top: -30px;
   padding-left: 16px;
-}
-
-/* Absolutely positioned (matching Text/SoundFX/Data/Music's  collapse
-   button placement exactly) rather than flowed in a flex row alongside the
-   ID badge - the row wrapper this used to sit in is gone; .background-
-   name-field's margin-top (below) makes room for both this and the
-   badge to sit above it instead. */
-.background-collapse-btn {
-  top: 2px !important;
-  left: 4px !important;
-  box-shadow: none !important;
-}
-
-/* Same placement/style as every other tab's "ID: N" badge (see
-   MusicEditor.vue's .music-id-badge). */
-.background-id-badge {
-  position: absolute;
-  top: 8px;
-  left: 32px;
-  font-size: 0.75rem;
-  font-family: monospace;
-  opacity: 0.6;
 }
 
 /* Same reasoning as TextEditor.vue's .text-name-field - reserves room below
@@ -2683,27 +2363,6 @@ export default defineComponent({
   grid-column: 3;
   justify-content: center;
 }
-.group-tools >>> .v-btn {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  min-width: 0;
-  height: 26px;
-  width: 26px;
-}
-.group-tools >>> .v-btn::before {
-  display: none;
-}
-.group-tools >>> .v-btn .v-icon {
-  font-size: 19px;
-  color: rgba(0, 0, 0, 0.38) !important;
-  transition: color 0.15s ease, transform 0.08s ease;
-}
-.group-tools >>> .v-btn:hover .v-icon {
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-.group-tools >>> .v-btn:active .v-icon {
-  transform: scale(0.82);
-}
 .group-editors .group-editor {
   flex: 1 1 0;
   min-width: 0;
@@ -2731,9 +2390,5 @@ export default defineComponent({
 /* No drop shadow on floating (absolute-positioned) buttons - delete, add, etc. */
 .v-btn--absolute {
   box-shadow: none !important;
-}
-.titlescreen-play-btn:active >>> .v-icon,
-.titlescreen-play-btn.v-btn--loading >>> .v-icon {
-  color: var(--v-primary-base, #1976d2) !important;
 }
 </style>
