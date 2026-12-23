@@ -51,7 +51,7 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     await sleep(300);
   };
   const buttons = () => evaluate(`JSON.stringify(['left to right', 'upside down'].map((what) => { const b = [...document.querySelectorAll('.v-main button')]
-    .find((x) => (x.getAttribute('title') || '').includes(what)); return b ? what + ' ' + (b.classList.contains('v-btn--active') ? 'on' : 'off') : what + ' none'; }))`);
+    .find((x) => (x.getAttribute('title') || '').startsWith('Flip the') && (x.getAttribute('title') || '').includes(what)); return b ? what + ' ' + (b.classList.contains('v-btn--active') ? 'on' : 'off') : what + ' none'; }))`);
   let wrong = 0;
   const check = async (label, list) => {
     const cells = await cellsOf();

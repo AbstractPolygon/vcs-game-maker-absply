@@ -1,6 +1,7 @@
-// Steps for cdp2c.cjs (spritereset7800): the Palettes reset button (asked 2026-12-21). Loads VCSGM_PATH, opens tab TAB (player: Sprites)
-// tab, drags palette card 0 after card 1 (the project's palettes change), then prints the reset button's state and icon colors at rest
-// and on hover, clicks it (the project's palettes back to the defaults), and Undo.
+// Steps for cdp2c.cjs (spritereset7800): the Palettes reset buttons (asked 2026-12-21; one on each card since 2026-12-22). Loads
+// VCSGM_PATH, opens tab TAB (player: Sprites) tab, drags palette card 0 after card 1 (the project's palettes change), then prints card
+// 0's reset button's state and icon colors at rest and on hover, clicks the resets of cards 0 and 1 (the project's palettes back to the
+// defaults; two Undo steps), and Undo.
 // usage (from tests/browser): VCSGM_PATH=.../pictures_7800.vcsgm [TAB=background] STEPS=./spritereset7800.cjs node cdp2c.cjs
 module.exports = async ({send, evaluate, sleep, APP}) => {
   await send('Page.addScriptToEvaluateOnNewDocument', {source: `if (!sessionStorage.__t) { sessionStorage.__t = '1'; localStorage.clear();
@@ -41,7 +42,7 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
   await sleep(300);
   console.log('hover', await button());
   await send('CSS.forcePseudoState', {nodeId: btn.result.nodeId, forcedPseudoClasses: []});
-  await evaluate(`document.querySelector('.palettes-7800-reset-btn').click()`);
+  await evaluate(`[...document.querySelectorAll('.palettes-7800-reset-btn')].slice(0, 2).forEach((b) => b.click())`);
   await sleep(800);
   console.log('reset', await stored(), await button());
   await evaluate(`document.querySelector('.graphic-editor-toolbar').__vue__.handleUndo()`);

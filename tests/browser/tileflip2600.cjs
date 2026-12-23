@@ -60,7 +60,7 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     await sleep(300);
   };
   const flips = () => evaluate(`JSON.stringify(['left to right', 'upside down'].map((what) => { const b = [...document.querySelectorAll('button')]
-    .find((x) => (x.getAttribute('title') || '').includes(what)); return b ? what + ':' + (b.classList.contains('v-btn--active') ? 'on' : 'off') : what + ':none'; }))`);
+    .find((x) => (x.getAttribute('title') || '').startsWith('Flip the') && (x.getAttribute('title') || '').includes(what)); return b ? what + ':' + (b.classList.contains('v-btn--active') ? 'on' : 'off') : what + ':none'; }))`);
   const tool = (title) => evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('title') || '').startsWith('${title}'));
     if (!b) return 'none'; if (!b.classList.contains('v-btn--active')) b.click(); return 'ok'; })()`);
   console.log('select', await evaluate(`(() => { const cards = [...document.querySelectorAll('.tile-card')]; if (!cards[${pick}]) return 'none'; cards[${pick}].click(); return 'ok'; })()`));

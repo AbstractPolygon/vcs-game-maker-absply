@@ -11,7 +11,9 @@
 // a symbol, a symbol+offset (lst+3) or a hex address ($2200). Prints a line for each frame from `from` to `to` (1 and 60) whose number is a
 // multiple of `every` (1): the frame and the values in decimal (HEX=1: hex).
 // INPUT presses and lets go of controls at frames: "frame:control:down|up,..." with the controls of the key mapping (up, down, left, right,
-// fire, fire2 of the left joystick; r.up ... of the right one) and the console's reset, select and pause, e.g. INPUT=30:fire2:down,32:fire2:up.
+// fire, fire2 of the left joystick; r.up ... of the right one) and the console's reset, select and pause, e.g. INPUT=30:fire2:down,32:fire2:up;
+// and the keys of a keypad, k0.1 to k0.9, k0.*, k0.0, k0.# for the left port's (k1. for the right one's), e.g. INPUT=10:k0.5:down: they
+// play while the build reads the port as a keypad (CONTROLLERS=0:keypad, as the app plugs it in for such a build).
 // CONTROLLERS plugs paddles, driving controllers, trak-balls or mice in (the worker's setControllers): "port:kind,...", e.g.
 // CONTROLLERS=0:paddle,1:stmouse. POINTER moves the mouse over the picture at frames (the page's pointer message):
 // "frame:x:y:dx:dy:buttons,..." with x and y 0 to 1, dx in pixels (160 across), dy in lines, buttons 1 the left held, 2 the right, 3 both.
@@ -60,7 +62,9 @@ const ask = (name, id) => {
 // Every control gets a separate key (the codes are only names here).
 const CONTROLS = ['up', 'down', 'left', 'right', 'fire', 'fire2'];
 const mapping = [...CONTROLS.map((control) => ({code: 'L_' + control, port: 'left', kind: 'joystick', control})),
-  ...CONTROLS.map((control) => ({code: 'R_' + control, port: 'right', kind: 'joystick', control}))];
+  ...CONTROLS.map((control) => ({code: 'R_' + control, port: 'right', kind: 'joystick', control})),
+  ...['0', '1'].flatMap((pad) => [...'123456789*0#'].map((control) =>
+    ({code: `K${pad}_${control}`, port: pad === '1' ? 'right' : 'left', kind: 'keypad', control})))];
 send({type: 'call', name: 'setKeyMapping', args: [mapping]});
 const SWITCHES = {reset: 'Reset', select: 'Select', pause: 'Pause'};
 const input = new Map();
@@ -71,6 +75,7 @@ const input = new Map();
 });
 const apply = (frame) => (input.get(frame) || []).forEach(({control, down}) => {
   if (SWITCHES[control]) send({type: 'call', name: (down ? 'press' : 'release') + SWITCHES[control], args: []});
+  else if (/^k[01]\./.test(control)) send({type: 'key', code: `K${control[1]}_${control.slice(3)}`, down});
   else if (control.startsWith('r.')) send({type: 'key', code: 'R_' + control.slice(2), down});
   else send({type: 'key', code: 'L_' + control, down});
 });
