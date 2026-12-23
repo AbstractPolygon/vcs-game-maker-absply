@@ -4,6 +4,8 @@
 //
 //   node tests/js7800/framepng.cjs rom.a78 frame out.png
 //
+// RAW=out.json writes the frame's pixels too ({width, height, pixels: the ABGR words row after row}), for js7800/fliptiles.cjs.
+//
 // INPUT presses and lets go of controls as in ramwatch.cjs ("frame:control:down|up,...").
 const fs = require('fs');
 const vm = require('vm');
@@ -72,6 +74,7 @@ const hex = (color) => '#' + [color & 0xff, (color >>> 8) & 0xff, (color >>> 16)
 [...colors.entries()].sort((a, b) => b[1].count - a[1].count).forEach(([color, e]) =>
   console.log(`${hex(color)} ${e.count} pixels, box ${e.x0},${e.y0} to ${e.x1},${e.y1}`));
 if (!colors.size) console.log('all black');
+if (process.env.RAW) fs.writeFileSync(process.env.RAW, JSON.stringify({width, height, pixels: Array.from(pixels)}));
 
 if (outPath) {
   const crcTable = Array.from({length: 256}, (_, n) => {
