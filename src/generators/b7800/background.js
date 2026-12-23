@@ -39,7 +39,7 @@ import {encodeIndexedPng} from '../../utils/png-indexed';
 import {FORMATS_7800, backgroundPaletteColor7800, backgroundScreenColor7800Of, clampValue, incgraphicColors, palettes7800Of,
   pngIndexOf} from '../../utils/sprite-7800';
 import {backgroundTileSets7800, backgroundTiles7800, ensureTiles7800, mapRowsOf, scoreShown7800, screenTilesAcrossOf, tileBandPalette7800,
-  tileClocksOf, tileFormatOf, tileWidthOf} from '../../utils/tiles-7800';
+  cellTileId7800, cellTurn7800, tileClocksOf, tileFormatOf, tileWidthOf, turnedPixels7800} from '../../utils/tiles-7800';
 
 // (The PNG's colors only have to differ: incgraphic reads the index.)
 const PNG_PALETTE = Array.from({length: 16}, (_, i) => [(i * 53) & 255, (i * 97 + 40) & 255, (i * 151 + 80) & 255]);
@@ -82,11 +82,36 @@ export default (BlocklyArg, B) => {
       setOfBackground.set(background.id, setKeys.indexOf(key));
     });
     if (!setKeys.length) setKeys.push(backgroundTileSets7800(copy, null).join(','));
-    const charSets = setKeys.map((key) => {
-      const tiles = backgroundTiles7800(copy, {tileSets7800: key.split(',').map(Number)});
+    const charSets = setKeys.map((key, place) => {
+      const setTiles = backgroundTiles7800(copy, {tileSets7800: key.split(',').map(Number)});
+      // (Each mirrored or flipped tile the set's maps use: a character after the tiles, the tile's pixels turned round, as
+      // MARIA has no way to turn one; none when a tile already has those pixels, palettes and Solid (a tile that mirrors itself). Its id
+      // is the cell's, so a cell finds its character as the others do; turnOf the tile it is.)
+      const tileById = new Map(setTiles.map((tile) => [tile.id, tile]));
+      const turned = [...new Set(copy.backgrounds.filter((background) => (setOfBackground.get(background.id) || 0) === place)
+          .flatMap((background) => background.map7800.cells.flat())
+          .filter((cell) => cellTurn7800(cell) && tileById.has(cellTileId7800(cell))))].sort((a, b) => a - b);
+      const keyOf = (tile, pixels) => JSON.stringify([pixels, tile.solid, ...[null, 'top', 'bottom'].map((band) => tileBandPalette7800(tile, band, step))]);
+      const tiles = setTiles.slice();
       const indexOfId = new Map(tiles.map((tile, i) => [tile.id, i]));
+      const indexOfKey = new Map();
+      tiles.forEach((tile, i) => {
+        if (!indexOfKey.has(keyOf(tile, tile.pixels))) indexOfKey.set(keyOf(tile, tile.pixels), i);
+      });
+      turned.forEach((cell) => {
+        const tile = tileById.get(cellTileId7800(cell));
+        const pixels = turnedPixels7800(tile.pixels, cellTurn7800(cell));
+        const key = keyOf(tile, pixels);
+        if (!indexOfKey.has(key)) {
+          indexOfKey.set(key, tiles.length);
+          tiles.push({...tile, id: cell, pixels, turnOf: tile.id});
+        }
+        indexOfId.set(cell, indexOfKey.get(key));
+      });
       return {
         tiles,
+        // (The tiles the blocks number: the turned ones after them are the maps'.)
+        tileCount: setTiles.length,
         // (A tile's character: its number times a character's bytes, the empty tile being 0.)
         charOf: (id) => (indexOfId.has(id) ? bytes * (indexOfId.get(id) + 1) : 0),
         palettes: tiles.map((tile) => tileBandPalette7800(tile, null, step)),
@@ -107,6 +132,9 @@ export default (BlocklyArg, B) => {
       charSets,
       setOf: (id) => setOfBackground.get(id) || 0,
       tileCount: Math.max(...charSets.map((set) => set.tiles.length)),
+      // (The most tiles the blocks number in one, the turned tiles after them left out; whether a map has a turned tile.)
+      blockTileCount: Math.max(...charSets.map((set) => set.tileCount)),
+      turned: charSets.some((set) => set.tiles.length > set.tileCount),
       // (A tile's character in a background's character set.)
       charOf: (id, backgroundId) => charSets[setOfBackground.get(backgroundId) || 0].charOf(id),
       // (The palettes of the tiles of every character set, one after the other, as bandPalettes: what they use.)
@@ -149,12 +177,16 @@ export default (BlocklyArg, B) => {
     const row = value(block, 'Y') || value(block, 'ROW') || '0';
     return [`${v('_bgcc')} = ${column}`, `${v('_bgcr')} = ${row}`];
   };
-  // Reads the cell into a byte: its tile's number (0 none, and outside the map), or whether its tile is solid.
+  // Reads the cell into a byte: its tile's number (0 none, and outside the map), or whether its tile is solid. (A mirrored or flipped
+  // tile's character is past the tiles: _tilebase gives the number of the tile it is, see backgroundProgram.)
   const readCell = (block, how) => {
     const result = B.preambleResult();
     const skip = B.newLabel('bgget');
+    const base = how === 'tile' && B.backgroundData().turned;
+    if (base) use({tilebase: true});
     return [...cellLines(block), 'asm', 'jsr _bgcell', `beq ${skip}`, 'ldy #0', 'lda (temp8),y', ...charToTile(),
-      ...(how === 'solid' ? ['tax', 'lda _tilesolid,x'] : []), `@${skip}`, `sta ${result}`, 'end', result].join('\n');
+      ...(how === 'solid' ? ['tax', 'lda _tilesolid,x'] : []), ...(base ? ['tax', 'lda _tilebase,x'] : []), `@${skip}`, `sta ${result}`,
+      'end', result].join('\n');
   };
   // A cell's character in A made its tile's number (the character divided by a character's bytes).
   const charToTile = () => (B.backgroundData().bytes === 2 ? ['lsr'] : []);
@@ -168,7 +200,7 @@ export default (BlocklyArg, B) => {
   forBlock['background_tile_set'] = function(block) {
     // (Tile n is the Playfield tab's Tile n: character 2n, n with Double-wide tiles off; numbers past the last tile are the empty tile.)
     const tile = value(block, 'TILE') || '0';
-    const count = B.backgroundData().tileCount;
+    const count = B.backgroundData().blockTileCount;
     const charVar = v('_bgch');
     return [`${charVar} = ${tile}`, `if ${charVar} > ${count} then ${charVar} = 0`].join('\n') + '\n' + writeCell(block, B.backgroundData().bytes === 2 ? `${charVar} * 2` : charVar);
   };
@@ -358,6 +390,7 @@ export default (BlocklyArg, B) => {
     if (width / tileWidth * bytes > 256) {
       throw new Error(`The tiles and the score's digits are ${width / tileWidth * bytes} bytes across, more than the 256 of a graphics block: ` +
         (data.charSets.length > 1 ? 'take tiles away from the tile sets a background uses together' : 'take tiles away') +
+        (data.turned ? ' (a mirrored or flipped tile on a map takes the room of a tile)' : '') +
         ' (or the secondary score font, or letters from the messages shown)');
     }
     const colors = incgraphicColors(format);
@@ -547,11 +580,14 @@ export default (BlocklyArg, B) => {
     const palTable = (palettes) => [0, 0, ...padded(palettes).flatMap((palette) => [palette << 5, 0])];
     const solidTable = (tiles) => [0, ...padded(tiles.map((tile) => (tile.solid ? 1 : 0)))];
     const firstSolidChar = (tiles) => data.bytes * (Math.max(0, tiles.findIndex((tile) => tile.solid)) + 1);
+    // (By character, the number of the tile it shows, for a mirrored or flipped tile the number of the tile it turns: the Get tile block's.)
+    const baseTable = (set) => [0, ...padded(set.tiles.map((tile, i) => (tile.turnOf ? set.tiles.findIndex((other) => other.id === tile.turnOf) : i) + 1))];
     const setTables = !multiSet ? [] : [
       ...(onePalette ? [] : [{name: '_tilepalc', of: (set) => palTable(set.palettes)}]),
       ...bandTables.map((band) => ({name: `_tilepal${band[0]}`, of: (set) => palTable(set.bandPalettes[band])})),
       {name: '_tilesolid', of: (set) => solidTable(set.tiles)},
       {name: '_tilefsc', of: (set) => [firstSolidChar(set.tiles)]},
+      ...(this.bg.tilebase ? [{name: '_tilebase', of: baseTable}] : []),
     ].map((table) => ({...table, length: table.of(data.charSets[0]).length}));
     setTables.forEach(({name, length}) => {
       if (this.devVar(name, length) !== name) throw new Error(`The table ${name} has another name`);
@@ -894,6 +930,7 @@ export default (BlocklyArg, B) => {
         ...byteRows(`_bandz${band[0]}`, bandConfigs.configs.map((config) => (band === 'top' ? config.top : config.bottom ? zoneCount - config.bottom : 255))),
       ]),
       ...(multiSet ? [] : byteRows('_tilesolid', solidTable(data.charSets[0].tiles))),
+      ...(multiSet || !this.bg.tilebase ? [] : byteRows('_tilebase', baseTable(data.charSets[0]))),
       // (Each character set's tables, and by set where they are; by background id its set, 255 for none.)
       ...setTables.flatMap(({name, of}) => [...data.charSets.flatMap((set, k) => byteRows(`${name}${k}`, of(set))),
         ...byteRows(`${name}lo`, data.charSets.map((_, k) => `<${name}${k}`)), ...byteRows(`${name}hi`, data.charSets.map((_, k) => `>${name}${k}`))]),

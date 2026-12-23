@@ -4,7 +4,8 @@
 // background's map7800, and the tiles it uses are made from its tilesets' pictures and added to the tile set (utils/tiles-7800.js).
 // 7800basic's incmapfile reads the same files: one layer of tile numbers, each tileset a picture of characters side by side (the PNG an
 // incgraphic reads, a PNG pixel a pixel of the format). Read here as well: CSV and base64 layers (plain, zlib or gzip), tilesets in .tsx
-// files, tilesets of separate images, flipped tiles (a flipped copy of the tile).
+// files, tilesets of separate images, flipped tiles (the cell mirrors or flips the tile, as the Playfield tab's Flip buttons do; a rotated
+// one is put in unrotated).
 // Answered 2026-12-15: the map and its tiles; a tile in the palette that fits its colors best, each pixel the nearest color of that palette
 // (the palettes stay as they are); a tile of another size is cut or filled with see-through pixels, with a note.
 // A pixel is see-through when its alpha is under half, or in an indexed PNG when it has the PNG's color 0 (incgraphic's see-through index).
@@ -12,7 +13,7 @@
 
 import {FORMATS_7800, palettesUsableOf, shownColor} from './sprite-7800';
 import {NTSC_7800_COLORS} from './palette-7800';
-import {MAX_MAP_HEIGHT_7800, MAX_MAP_WIDTH_7800, MAX_TILES_7800, resizeMap} from './tiles-7800';
+import {MAX_MAP_HEIGHT_7800, MAX_MAP_WIDTH_7800, MAX_TILES_7800, TILE_FLIP_7800, TILE_MIRROR_7800, resizeMap, turnedCell7800} from './tiles-7800';
 
 const FLIP_H = 0x80000000;
 const FLIP_V = 0x40000000;
@@ -267,15 +268,12 @@ export const importTmx7800 = async (files, project) => {
     }
     if (rect.width !== tileWidth || rect.height !== tileHeight) sizesSeen.add(`${rect.width}x${rect.height}`);
     if (raw & (FLIP_D | ROTATE_HEX)) diagonal += 1;
-    // The tile's pixels in the project's tile size (cut, or see-through where the picture has none), flipped as the map shows it.
-    const flipH = !!(raw & FLIP_H);
-    const flipV = !!(raw & FLIP_V);
+    // The tile's pixels in the project's tile size (cut, or see-through where the picture has none); the map's flips are the cell's turn.
+    const turn = (raw & FLIP_H ? TILE_MIRROR_7800 : 0) | (raw & FLIP_V ? TILE_FLIP_7800 : 0);
     const rgbOf = (x, y) => {
-      const sx = flipH ? rect.width - 1 - x : x;
-      const sy = flipV ? rect.height - 1 - y : y;
       if (x >= rect.width || y >= rect.height) return null;
-      const px = rect.x + sx;
-      const py = rect.y + sy;
+      const px = rect.x + x;
+      const py = rect.y + y;
       if (px < 0 || py < 0 || px >= image.width || py >= image.height) return null;
       const at = (py * image.width + px) * 4;
       const rgb = [image.rgba[at], image.rgba[at + 1], image.rgba[at + 2]];
@@ -297,14 +295,14 @@ export const importTmx7800 = async (files, project) => {
     const pixels = picture.map((row) => row.map((rgb) => (rgb ? nearest(best.colors, rgb).value : 0)));
     const key = keyOf(best.palette, pixels);
     if (known.has(key)) {
-      idOf.set(raw, known.get(key));
+      idOf.set(raw, turnedCell7800(known.get(key), turn));
       continue;
     }
     const tile = {id: nextId, pixels, palette7800: best.palette, solid};
     nextId += 1;
     known.set(key, tile.id);
     newTiles.push(tile);
-    idOf.set(raw, tile.id);
+    idOf.set(raw, turnedCell7800(tile.id, turn));
   }
   if (project.tiles.length + newTiles.length > MAX_TILES_7800) {
     throw new Error(`the map needs ${newTiles.length} new tiles, and the tile set has room for ${Math.max(0, MAX_TILES_7800 - project.tiles.length)} ` +

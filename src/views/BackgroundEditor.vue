@@ -38,9 +38,11 @@
           card-columns-what="backgrounds"
           :stamp-on="tilemapOn ? stampOn : null"
           :stamp-flip="stampFlip"
+          :stamp-flip-v="stampFlipV"
           :stamp-disabled="!tileSet.tiles.length"
           @update:stampOn="setStampOn"
           @update:stampFlip="setStampFlip"
+          @update:stampFlipV="setStampFlipV"
           @height-hotkey="handleSetHeightHotkey"
         >
           <template v-slot:zoom>
@@ -817,7 +819,7 @@ import {resizePixelMatrixHeight, scaleRowColors} from '../utils/pixels';
 import {isPxe, pfWidthOf} from '../utils/pxe';
 import {DEFAULT_TILE_ROWS, MAX_TILE_ROWS, NARROW_ARM_EXTRA_BYTES, NARROW_TILE_WIDTH, planStandardTilemap, planTilemap, standardTileCodeBytes, tileAt, tileColumnsOf,
   tileSetHeight, tileSetWidth, tileUnitOf, TILE_FLIP_BIT, TILE_WIDTHS} from '../generators/bbasic/pf-tiles';
-import {bestTileHeight, cellPixels, flipRows, mapOfPixels, pixelsOfMap, samePixels, tileableBackgrounds} from '../utils/tilemap-edit';
+import {bestTileHeight, cellOf, cellParts, cellPixels, mapOfPixels, pixelsOfMap, samePixels, tileableBackgrounds, turnRows} from '../utils/tilemap-edit';
 import {rowColorsForMove} from '../utils/row-color-move';
 import {CLOCK_ASPECT_PER_LINE_PAIR} from '../utils/pixel-aspect';
 import {backgroundColorRows, backgroundHasColorRows, colorsAtRows, DEFAULT_BACKGROUNDS, DEFAULT_ROW_COLOR, DEFAULT_BK_ROW_COLOR, clearRowColors, backgroundDataRows, dpcPlusPfresOf,
@@ -1097,15 +1099,15 @@ export default defineComponent({
               map[cellRow][column] = stamp.id;
               continue;
             }
-            // (A cell with a tile flipped changes the tile with the cell's pixels flipped back.)
-            const cellId = map[cellRow][column];
-            const flipped = typeof cellId === 'number' && cellId < 0;
-            const index = tiles.findIndex((tile) => tile.id === (flipped ? -cellId : cellId));
+            // (A cell with a tile flipped changes the tile with the cell's pixels flipped back: the rows the cell shows.)
+            const {id: cellId, mirror, flip} = cellParts(map[cellRow][column]);
+            const index = tiles.findIndex((tile) => tile.id === cellId);
             if (index < 0) {
               map[cellRow][column] = addTile(now);
             } else {
               const old = cellPixels(tiles[index].pixels, 0, 0, height, width);
-              const merged = [...(flipped ? flipRows(now) : now).slice(0, rowsHere), ...old.slice(rowsHere)];
+              const turned = turnRows(now, mirror, flip);
+              const merged = old.map((row, k) => ((flip ? height - 1 - k : k) < rowsHere ? turned[k] : row));
               tiles[index] = {...tiles[index], pixels: merged};
             }
           }
@@ -1215,10 +1217,15 @@ export default defineComponent({
     const setStampOn = (on) => {
       stampOn.value = on;
     };
-    // The Flip button beside it: the tile is placed flipped left to right (the build keeps it as the same tile, flipped).
+    // The Flip buttons beside it: the tile is placed flipped left to right (the build keeps it as the same tile, flipped), and upside down
+    // (asked 2026-12-22: the build keeps that as another tile, of the pixels upside down).
     const stampFlip = ref(false);
     const setStampFlip = (on) => {
       stampFlip.value = on;
+    };
+    const stampFlipV = ref(false);
+    const setStampFlipV = (on) => {
+      stampFlipV.value = on;
     };
     const stampFor = () => {
       if (!tilemapOn.value || !stampOn.value) return null;
@@ -1226,7 +1233,8 @@ export default defineComponent({
       const tile = tiles.find((other) => other.id === stampTileId.value) || tiles[0];
       if (!tile) return null;
       const pixels = cellPixels(tile.pixels || [], 0, 0, tileRows.value, tileWidthPx.value);
-      return {rows: tileRows.value, width: tileWidthPx.value, pixels: stampFlip.value ? flipRows(pixels) : pixels, id: stampFlip.value ? -tile.id : tile.id};
+      return {rows: tileRows.value, width: tileWidthPx.value, pixels: turnRows(pixels, stampFlip.value, stampFlipV.value),
+        id: cellOf(tile.id, stampFlip.value, stampFlipV.value)};
     };
     // A background kept as tile numbers takes tiles with every drawing tool (asked 2026-12-17), as a second console map does: the tile
     // selected (the first until one is; flipped with Flip), the Eraser the empty tile (made when there is none). Its cells' tile ids
@@ -1240,8 +1248,8 @@ export default defineComponent({
       const tiles = tileSet.value.tiles;
       const tile = tiles.find((other) => other.id === stampTileId.value) || tiles[0];
       const pixels = tile ? cellPixels(tile.pixels || [], 0, 0, tileRows.value, tileWidthPx.value) : [];
-      const id = tile ? (stampFlip.value ? -tile.id : tile.id) : emptyTileId();
-      return {rows: tileRows.value, width: tileWidthPx.value, pixels: stampFlip.value ? flipRows(pixels) : pixels, id, eraseId: emptyTileId(),
+      const id = tile ? cellOf(tile.id, stampFlip.value, stampFlipV.value) : emptyTileId();
+      return {rows: tileRows.value, width: tileWidthPx.value, pixels: turnRows(pixels, stampFlip.value, stampFlipV.value), id, eraseId: emptyTileId(),
         map: background.tileMap};
     };
     // The cells a tool put tiles in (one Undo step for a stroke): the map and the pixels drawn again from it.
@@ -1288,11 +1296,11 @@ export default defineComponent({
       // A background kept as tile numbers: the numbers of its tiles in the section (a dash for one that was deleted).
       if (background.tileMap) {
         const numberOf = new Map(tileSet.value.tiles.map((tile, number) => [tile.id, number]));
-        // (A tile flipped left to right: its number and an arrow.)
-        const label = (id) => {
-          const flipped = typeof id === 'number' && id < 0;
-          const number = numberOf.get(flipped ? -id : id);
-          return number === undefined ? '-' : `${number}${flipped ? '\u2194' : ''}`;
+        // (A tile flipped left to right: its number and an arrow; upside down, an up and down arrow.)
+        const label = (cell) => {
+          const {id, mirror, flip} = cellParts(cell);
+          const number = numberOf.get(id);
+          return number === undefined ? '-' : `${number}${mirror ? '\u2194' : ''}${flip ? '\u2195' : ''}`;
         };
         return {rows: tileRows.value, width: tileWidthPx.value, numbers: background.tileMap.map((cells) => cells.map(label))};
       }
@@ -2029,7 +2037,7 @@ export default defineComponent({
       tilesMessage, mappedBackgroundCount, makeTilesVisible, makeTilesReplace, makeTilesWidth, makeTilesHeight, makeTilesHeightItems, makeTilesNarrow, showNarrowTilesOption,
       makeTilesSizeLocked, openMakeTiles, handleMakeTiles, backToPixelsVisible, backToPixelsDeleteTiles, openBackToPixels, TILE_WIDTHS, MAX_TILE_ROWS, tileWidthPx, handleConvertToTileNumbers, handleConvertToPixels,
       handleDeleteTile, handleDuplicateTile, copiedTilePixels, handleCopyTile, handlePasteTile, handleTileInput, selectedTileId, selectedTileIds, deselectTile, handleSelectTile, tileDeleteQuestion,
-      tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners, tileCardDragAttrs, tileCardListeners, stampOn, setStampOn, stampFor, cellStampFor, handleStampCells, handleSelectBackgroundCard, handleDeselectCards, tileAspectRatio, tileCardStyle, tileZoom, tilesSheet, TILE_ZOOM_LEVELS, stampFlip, setStampFlip, cardColumns, editorWidth, pfWidth, backgroundRows, pfColorsEnabled, bkColorsEnabled, handleBkRowColorsInput,
+      tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners, tileCardDragAttrs, tileCardListeners, stampOn, setStampOn, stampFor, cellStampFor, handleStampCells, handleSelectBackgroundCard, handleDeselectCards, tileAspectRatio, tileCardStyle, tileZoom, tilesSheet, TILE_ZOOM_LEVELS, stampFlip, setStampFlip, stampFlipV, setStampFlipV, cardColumns, editorWidth, pfWidth, backgroundRows, pfColorsEnabled, bkColorsEnabled, handleBkRowColorsInput,
       dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners,
       visibleEntries, foldersOf, openFolderId, openFolder, refresh, handleAddFolder, handleDeleteFolder, handleDropCards, draggingCardIndex, cardHandleListeners,
       folderToolbar, folderToolbarHeight, folderToolbarPinned, graphicToolbarHeight,

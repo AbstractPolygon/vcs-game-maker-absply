@@ -12,7 +12,7 @@ import {processBackgroundStorageDefaults} from '../blocks/background';
 import {options7800Of} from '../hooks/rom-7800';
 import {FORMATS_7800, backgroundPalettes7800Of, backgroundScreenColor7800Of, color7800ToCss, formatOf, framePaletteOf, palettes7800Of,
   screenColor7800Of, shownColor, shownCss} from './sprite-7800';
-import {ensureTiles7800, mapRowsOf, scoreShown7800, tileBandPalette7800, tileClocksOf, tileFormatOf} from './tiles-7800';
+import {ensureTiles7800, mapRowsOf, scoreShown7800, tileBandPalette7800, tileClocksOf, tileFormatOf, tileTurns7800} from './tiles-7800';
 import {MISSILE_WIDTHS, SCENE_FLAG_ANIMATION, SCENE_FLAG_COLOR, SCENE_FLAG_SIZE, isScenePlayer} from './scene';
 
 // What the picture needs from the project: the screen (its format and lines), the tiles (format, size in clocks and lines, each tile's
@@ -31,12 +31,13 @@ export const scene7800Setup = (config, backgroundsStorage) => {
   const picturesOf = (backgroundId) => {
     if (!picturesById.has(backgroundId)) {
       const shownPalettes = palettesOf(backgroundId);
-      picturesById.set(backgroundId, new Map((data.tiles7800 || []).map((tile) => {
+      picturesById.set(backgroundId, new Map((data.tiles7800 || []).flatMap((tile) => {
         const palette = tileBandPalette7800(tile, null, step);
-        return [tile.id, (tile.pixels || []).map((row) => row.map((_, x) => {
+        // (A mirrored or flipped tile's too, by its cell.)
+        return tileTurns7800(tile).map(([cell, pixels]) => [cell, pixels.map((row) => row.map((_, x) => {
           const shown = shownColor(format, palette, row, x);
           return shown && shown.color ? shownCss(shown, shownPalettes) : null;
-        }))];
+        }))]);
       })));
     }
     return picturesById.get(backgroundId);

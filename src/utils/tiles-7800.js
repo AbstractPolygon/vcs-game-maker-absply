@@ -5,7 +5,7 @@
 //   tiles7800: [{id, pixels (rows of numbers, 0 see-through, as a sprite frame's), palette7800, solid, and palette7800Top and
 //     palette7800Bottom: its palette in the zones of the top and bottom status bands, when it differs (asked 2026-12-17)}], id 1 and up;
 //   tileFormat7800: the graphics format of every tile (one of the two the display mode shows, see utils/sprite-7800.js);
-//   each background's map7800: {width, height, cells: rows of tile ids, 0 for no tile}.
+//   each background's map7800: {width, height, cells: rows of tile ids (with a turn: TILE_MIRROR_7800 below), 0 for no tile}.
 // A tile is two bytes wide (7800basic's doublewide characters, the Options tab's Double-wide tiles): 8 color clocks (20 across the
 // screen) in 160A, 320A and 320D, 4 (40 across) in 160B, 320B and 320C, whose bytes hold fewer pixels; one byte wide, half as wide, with
 // Double-wide tiles off (options.charBytes 1, see hooks/rom-7800.js). It is a zone tall. The blocks test the solid tiles where the 2600
@@ -42,6 +42,31 @@ export const tileWidthOf = (format, bytes = TILE_BYTES_7800) => bytes * (FORMATS
 export const tileClocksOf = (format, bytes = TILE_BYTES_7800) =>
   tileWidthOf(format, bytes) / (/^320/.test((FORMATS_7800[format] || FORMATS_7800['160A']).screen) ? 2 : 1);
 export const screenTilesAcrossOf = (format, bytes = TILE_BYTES_7800) => 160 / tileClocksOf(format, bytes);
+
+// A map cell's tile can be mirrored (left to right) and flipped (upside down): the cell is the tile's id with these bits (asked 2026-12-22).
+// MARIA draws a character only as it is, so the build makes a character of each mirrored or flipped tile a map uses (generators/b7800/
+// background.js backgroundData): the tile's pixels turned round, after the tiles.
+export const TILE_MIRROR_7800 = 1 << 16;
+export const TILE_FLIP_7800 = 1 << 17;
+const TILE_ID_MASK_7800 = TILE_MIRROR_7800 - 1;
+// The turns a cell can have besides none, as their bits.
+export const TILE_TURNS_7800 = [TILE_MIRROR_7800, TILE_FLIP_7800, TILE_MIRROR_7800 | TILE_FLIP_7800];
+// A cell's tile id (0 for none), and its turn bits.
+export const cellTileId7800 = (cell) => (Number(cell) || 0) & TILE_ID_MASK_7800;
+export const cellTurn7800 = (cell) => (Number(cell) || 0) & (TILE_MIRROR_7800 | TILE_FLIP_7800);
+// A cell of a tile with a turn (none for no tile).
+export const turnedCell7800 = (id, turn) => (id ? id | turn : 0);
+// A tile's pixels as a cell with this turn shows them.
+export const turnedPixels7800 = (pixels, turn) => {
+  let rows = (pixels || []).map((row) => (Array.isArray(row) ? row.slice() : []));
+  if (turn & TILE_FLIP_7800) rows = rows.reverse();
+  if (turn & TILE_MIRROR_7800) rows = rows.map((row) => row.reverse());
+  return rows;
+};
+// A tile's pixels as every cell of it can show them: [cell, pixels] with no turn and with each turn (for the pictures of the maps: a turned
+// tile's colors are made from its turned pixels, as some formats' colors depend on the column).
+export const tileTurns7800 = (tile) => [[tile.id, tile.pixels || []],
+  ...TILE_TURNS_7800.map((turn) => [tile.id | turn, turnedPixels7800(tile.pixels, turn)])];
 
 // The tile rows a screen shows (the zones), and those a map has at first: one fewer with the score line at the bottom.
 export const screenTileRows = (options) => Math.floor(options.screenHeight / options.zoneHeight);
@@ -116,7 +141,7 @@ export const normalizeMap = (map, tileIds, width, height) => {
   const h = clampInt(map && map.height, 1, MAX_MAP_HEIGHT_7800, height);
   const ids = new Set(tileIds);
   const sized = resizeMap(map || {cells: []}, w, h);
-  sized.cells = sized.cells.map((row) => row.map((id) => (ids.has(id) ? id : 0)));
+  sized.cells = sized.cells.map((row) => row.map((cell) => (ids.has(cellTileId7800(cell)) ? turnedCell7800(cellTileId7800(cell), cellTurn7800(cell)) : 0)));
   return sized;
 };
 
@@ -183,7 +208,7 @@ export const backgroundTileSets7800 = (data, background) => {
   const chosen = new Set(background && Array.isArray(background.tileSets7800) ? background.tileSets7800 : []);
   const setOfTile = new Map(((data && data.tiles7800) || []).map((tile) => [tile.id, tileSetOf7800(data, tile, sets)]));
   const cells = (background && background.map7800 && background.map7800.cells) || [];
-  const onMap = new Set(cells.flatMap((row) => row.filter((id) => id && setOfTile.has(id)).map((id) => setOfTile.get(id))));
+  const onMap = new Set(cells.flatMap((row) => row.map(cellTileId7800).filter((id) => id && setOfTile.has(id)).map((id) => setOfTile.get(id))));
   const used = sets.filter((set) => chosen.has(set.id) || onMap.has(set.id)).map((set) => set.id);
   return used.length ? used : [sets[0].id];
 };
@@ -192,7 +217,7 @@ export const backgroundMapTileSets7800 = (data, background) => {
   const sets = tileSets7800Of(data);
   const setOfTile = new Map(((data && data.tiles7800) || []).map((tile) => [tile.id, tileSetOf7800(data, tile, sets)]));
   const cells = (background && background.map7800 && background.map7800.cells) || [];
-  return [...new Set(cells.flatMap((row) => row.filter((id) => id && setOfTile.has(id)).map((id) => setOfTile.get(id))))];
+  return [...new Set(cells.flatMap((row) => row.map(cellTileId7800).filter((id) => id && setOfTile.has(id)).map((id) => setOfTile.get(id))))];
 };
 // The tiles of a background's sets, in the order of the sets.
 export const backgroundTiles7800 = (data, background) => {

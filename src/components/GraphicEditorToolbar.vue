@@ -45,12 +45,14 @@
         </div>
       </div>
       </div>
-      <!-- The tile tools (the Playfield tab with the tilemap on): Stamp places the selected tile, Flip places it flipped left to right. -->
-      <div v-if="stampOn !== null" class="get-tools flat-icon-row">
+      <!-- The tile tools: Stamp places the selected tile (the Playfield tab with the tilemap on), the Flip buttons turn the tile placed, left
+           to right and upside down (a second console's maps have them without the Stamp: tileFlips). -->
+      <div v-if="stampOn !== null || tileFlips" class="get-tools flat-icon-row">
         <div class="get-group get-group-tools">
         <v-divider class="get-inner-divider get-group-divider" vertical />
-        <v-btn-toggle :value="[stampOn && 'stamp', stampFlip && 'flip'].filter(Boolean)" multiple borderless>
+        <v-btn-toggle :value="[stampOn && 'stamp', stampFlip && 'flip', stampFlipV && 'flipv'].filter(Boolean)" multiple borderless>
           <v-btn
+            v-if="stampOn !== null"
             icon
             small
             title="Stamp: click to place the selected tile"
@@ -63,12 +65,22 @@
           <v-btn
             icon
             small
-            title="Flip the stamped tile left to right"
+            :title="`Flip the ${stampOn !== null ? 'stamped tile' : 'tile painted'} left to right (X)`"
             value="flip"
             :disabled="stampDisabled"
             @click="$emit('update:stampFlip', !stampFlip)"
           >
             <v-icon>mdi-swap-horizontal</v-icon>
+          </v-btn>
+          <v-btn
+            icon
+            small
+            :title="`Flip the ${stampOn !== null ? 'stamped tile' : 'tile painted'} upside down (Y)`"
+            value="flipv"
+            :disabled="stampDisabled"
+            @click="$emit('update:stampFlipV', !stampFlipV)"
+          >
+            <v-icon>mdi-swap-vertical</v-icon>
           </v-btn>
         </v-btn-toggle>
         </div>
@@ -339,8 +351,11 @@ export default {
     // The Stamp tool after the Pencil (the Playfield tab's tiles): whether it is on (the caller keeps it; use .sync), or null for no Stamp tool.
     // Choosing another tool turns it off.
     stampOn: {type: Boolean, default: null},
-    // Whether the Stamp places its tile flipped left to right (use .sync).
+    // Whether the Stamp places its tile flipped left to right, and upside down (use .sync).
     stampFlip: {type: Boolean, default: false},
+    stampFlipV: {type: Boolean, default: false},
+    // The Flip buttons without the Stamp (a second console's maps: they turn the tile painted).
+    tileFlips: {type: Boolean, default: false},
     stampDisabled: {type: Boolean, default: false},
     // False for a tab whose graphics have no row colors to paint (the Score tab): the color swatch and the eyedropper that goes with it are left out.
     showColorSwatch: {type: Boolean, default: true},
@@ -578,6 +593,14 @@ export default {
         }
         return;
       }
+      // X and Y: the tile Flip buttons (only where the toolbar has them), with no card selected too.
+      if ((key.toLowerCase() === 'x' || key.toLowerCase() === 'y') && !event.shiftKey && (this.stampOn !== null || this.tileFlips)) {
+        if (this.stampDisabled) return;
+        event.preventDefault();
+        if (key.toLowerCase() === 'x') this.$emit('update:stampFlip', !this.stampFlip);
+        else this.$emit('update:stampFlipV', !this.stampFlipV);
+        return;
+      }
       // Grid/XY work with no card selected at all (see above); everything
       // below acts on the currently selected card/frame, so there's nothing
       // to do without one. (The keys of the tools a tab uses without a canvas, its tile maps' tools, still pick them.)
@@ -643,13 +666,6 @@ export default {
       if (key.toLowerCase() === 'h') {
         event.preventDefault();
         this.$emit('height-hotkey');
-        return;
-      }
-      // X: the tile Flip (only where the toolbar has the tile tools).
-      if (key.toLowerCase() === 'x' && !event.shiftKey && this.stampOn !== null) {
-        if (this.stampDisabled) return;
-        event.preventDefault();
-        this.$emit('update:stampFlip', !this.stampFlip);
         return;
       }
       const tool = TOOL_HOTKEYS[key.toLowerCase()];

@@ -33,6 +33,9 @@
       :show-color-swatch="false"
       :show-eyedropper="true"
       :tools-without-canvas="TILE_MAP_TOOLS"
+      tile-flips
+      :stamp-flip.sync="paintMirror"
+      :stamp-flip-v.sync="paintFlip"
     >
       <template v-slot:zoom>
         <editor-zoom v-model="zoom" />
@@ -514,7 +517,7 @@ import {DEFAULT_PALETTES_7800, FORMATS_7800, FORMAT_DESCRIPTIONS_7800, backgroun
 import {MAX_MAP_HEIGHT_7800, MAX_MAP_WIDTH_7800, MAX_TILES_7800, emptyMap, ensureTiles7800, fitTilePixels,
   mapRowsOf, newMapSize7800, resizeMap, scoreShown7800, screenTileRows, screenTilesAcrossOf, solidBlockTile, tileClocksOf, tileFormatOf, tileWidthOf,
   TILE_BAND_PALETTE_FIELDS_7800, backgroundMapTileSets7800, backgroundTileSets7800, defaultTileSetName7800, tileBandPalette7800,
-  tileSetOf7800, tileSets7800Of} from '../utils/tiles-7800';
+  tileSetOf7800, tileSets7800Of, TILE_FLIP_7800, TILE_MIRROR_7800, cellTileId7800, cellTurn7800, tileTurns7800} from '../utils/tiles-7800';
 
 // The Tiles section's zoom steps (the 2600 tab's): below 100% the tiles are a sheet.
 const TILE_ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
@@ -626,10 +629,11 @@ export default defineComponent({
       const pictures = {};
       allTiles.value.forEach((tile) => {
         const palette = tileBandPalette7800(tile, band, step.value);
-        pictures[tile.id] = (tile.pixels || []).map((row) => row.map((_, x) => {
+        // (A mirrored or flipped tile's too, by its cell.)
+        tileTurns7800(tile).forEach(([cell, pixels]) => pictures[cell] = pixels.map((row) => row.map((_, x) => {
           const shown = shownColor(format.value, palette, row, x);
           return shown && shown.color ? shownCss(shown, palettesShown) : null;
-        }));
+        })));
       });
       return pictures;
     };
@@ -713,14 +717,26 @@ export default defineComponent({
       if (editor && tile) handleActivate(editor, tile);
     });
     // (With a block picked, its tiles are the ones marked.)
-    const isTileSelected = (id) => (mapBrush.value ? mapBrush.value.cells.some((row) => row.includes(id)) : paintTileId.value === id) ||
+    const isTileSelected = (id) => (mapBrush.value ? mapBrush.value.cells.some((row) => row.some((cell) => cellTileId7800(cell) === id)) : paintTileId.value === id) ||
       selectedTileIds.value.includes(id);
     // What a click on a map puts there: the Empty tile with the toolbar's Eraser picked (it removes tiles), else the block picked or the
     // tile selected.
     const pixelTool = usePixelTool();
+    // The toolbar's Flip buttons turn what is painted (asked 2026-12-22): mirrored left to right, flipped upside down, a block of tiles
+    // as a whole (its columns or rows the other way round too). A cell keeps its tile's id with the turn bits (utils/tiles-7800.js).
+    const paintMirror = ref(false);
+    const paintFlip = ref(false);
+    const turnBrush = (brush) => {
+      const turn = (paintMirror.value ? TILE_MIRROR_7800 : 0) | (paintFlip.value ? TILE_FLIP_7800 : 0);
+      if (!turn) return brush;
+      let cells = brush.cells.map((row) => row.map((cell) => (cell ? cell ^ turn : 0)));
+      if (paintMirror.value) cells = cells.map((row) => row.slice().reverse());
+      if (paintFlip.value) cells = cells.slice().reverse();
+      return {...brush, cells};
+    };
     const mapPaintBrush = computed(() => {
       if (pixelTool.value === 'eraser') return {width: 1, height: 1, cells: [[0]]};
-      return mapBrush.value || {width: 1, height: 1, cells: [[paintTileId.value]]};
+      return turnBrush(mapBrush.value || {width: 1, height: 1, cells: [[paintTileId.value]]});
     });
     // The tiles a delete takes: the selected ones when this is one of them (never the Empty tile, and never every tile).
     const tilesToDelete = (tile) => {
@@ -879,12 +895,12 @@ export default defineComponent({
         data.value.tiles7800 = data.value.tiles7800.filter((tile) => !doomed.includes(tile.id));
         Vue.set(data.value, 'tileSets7800', tileSets.value.filter((set) => set.id !== setId).map((set) => ({...set})));
         backgrounds.value.forEach((background) => {
-          background.map7800.cells = background.map7800.cells.map((row) => row.map((id) => (doomed.includes(id) ? 0 : id)));
+          background.map7800.cells = background.map7800.cells.map((row) => row.map((cell) => (doomed.includes(cellTileId7800(cell)) ? 0 : cell)));
           if (Array.isArray(background.tileSets7800)) Vue.set(background, 'tileSets7800', background.tileSets7800.filter((id) => id !== setId));
         });
       });
       if (doomed.includes(paintTileId.value)) paintTileId.value = 0;
-      if (mapBrush.value && mapBrush.value.cells.some((row) => row.some((id) => doomed.includes(id)))) mapBrush.value = null;
+      if (mapBrush.value && mapBrush.value.cells.some((row) => row.some((cell) => doomed.includes(cellTileId7800(cell))))) mapBrush.value = null;
       if (doomed.includes(activeTileId.value)) {
         activeTileId.value = null;
         activeEditor.value = null;
@@ -990,11 +1006,11 @@ export default defineComponent({
       change([{owner: data.value, fields: ['tiles7800']}, ...allMaps()], () => {
         data.value.tiles7800 = data.value.tiles7800.filter((other) => !doomed.includes(other.id));
         backgrounds.value.forEach((background) => {
-          background.map7800.cells = background.map7800.cells.map((row) => row.map((id) => (doomed.includes(id) ? 0 : id)));
+          background.map7800.cells = background.map7800.cells.map((row) => row.map((cell) => (doomed.includes(cellTileId7800(cell)) ? 0 : cell)));
         });
       });
       if (doomed.includes(paintTileId.value)) paintTileId.value = (tiles.value[0] || data.value.tiles7800[0] || {}).id || 0;
-      if (mapBrush.value && mapBrush.value.cells.some((row) => row.some((id) => doomed.includes(id)))) mapBrush.value = null;
+      if (mapBrush.value && mapBrush.value.cells.some((row) => row.some((cell) => doomed.includes(cellTileId7800(cell))))) mapBrush.value = null;
       if (doomed.includes(activeTileId.value)) {
         activeTileId.value = null;
         activeEditor.value = null;
@@ -1052,16 +1068,22 @@ export default defineComponent({
       if (cardBox.top - 3 < rowBox.top) row.scrollTop -= rowBox.top - cardBox.top + 3;
       else if (cardBox.bottom + 3 > rowBox.bottom) row.scrollTop += Math.min(cardBox.bottom + 3 - rowBox.bottom, cardBox.top - 3 - rowBox.top);
     });
-    // A right click picks the tile of the cell to draw with (the Tiles row scrolls to it), a right drag the block of cells it covered;
-    // the Eraser gives way to the Pencil, so the next click paints with it.
+    // A right click picks the tile of the cell to draw with (the Tiles row scrolls to it; the Flip buttons take the cell's turn), a right
+    // drag the block of cells it covered (painted as it is: the Flip buttons go off); the Eraser gives way to the Pencil, so the next click
+    // paints with it.
     const handlePick = (background, {x, y, width, height}) => {
       const cells = background.map7800.cells;
       if (pixelTool.value === 'eraser') pixelTool.value = 'pencil';
       if (width === 1 && height === 1) {
-        handleSelectTile(cells[y][x] || 0);
-        scrollToTileCard(cells[y][x] || 0);
+        const cell = cells[y][x] || 0;
+        handleSelectTile(cellTileId7800(cell));
+        scrollToTileCard(cellTileId7800(cell));
+        paintMirror.value = !!(cellTurn7800(cell) & TILE_MIRROR_7800);
+        paintFlip.value = !!(cellTurn7800(cell) & TILE_FLIP_7800);
         return;
       }
+      paintMirror.value = false;
+      paintFlip.value = false;
       deselectTile();
       mapBrush.value = {width, height, cells: cells.slice(y, y + height).map((row) => row.slice(x, x + width).map((id) => id || 0))};
     };
@@ -1198,7 +1220,7 @@ export default defineComponent({
       paletteBandCardsSelected, paletteBandCardTitle, handleSelectBandPalette, tileAspect, tileBoxWidth, tileBoxHeight,
       mapCardWidth, cardColumns, tileZoom, tilesSheet, tileCardStyle, TILE_ZOOM_LEVELS, isTilesCollapsed, toggleTilesInPlace, tilesEntry: {id: 'tiles'},
       showPixelGrid, tileOffColor, drawValue, indexColors, drawColor, cellColors, normalizer, activeTileId, activeEditor, activeTile, handleActivate,
-      tilePictures, mapTilePictures, mapRowColors, screenCssOf, screenByteOf, handleSetScreenColor, backgroundScreenColor7800Of, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
+      paintMirror, paintFlip, tilePictures, mapTilePictures, mapRowColors, screenCssOf, screenByteOf, handleSetScreenColor, backgroundScreenColor7800Of, paintTileId, mapPaintBrush, selectedTileId, selectedTileIds, handleSelectTile, isTileSelected, tileDeleteQuestion,
       tileDragAttrs, tileDragCardClass, tileDragHandleListeners, tileDragTargetListeners, tileCardDragAttrs, tileCardListeners,
       selectedMapId, selectedMapIds, selectedBackground, BANDS_7800, bandItems, bandValue, handleSetBand, selectBandCard, selectMap, mapDeleteQuestion, isMapCollapsed, toggleMapCollapsed,
       dragAttrs, dragCardClass, dragHandleListeners, dragTargetListeners, handleDeselectCards, graphicToolbarHeight,
