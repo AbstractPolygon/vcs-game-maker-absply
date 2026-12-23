@@ -203,6 +203,7 @@
                           :text-color="isTriggerSelected(scene, index) ? 'white' : null"
                           :class="{'scene-chip-idle': !isTriggerSelected(scene, index)}"
                           style="--scene-chip-colour: #ff4081"
+                          title="Click to select. Ctrl+C copies it, Ctrl+V pastes the copy into the selected scene"
                           @click.stop="selectTrigger(scene, index)"
                         >{{ index + 1 }} {{ trigger.name }}</v-chip>
                       </div>
@@ -760,6 +761,9 @@ const COPY_STRETCH = [1, 1, 1, 1, 1, 2, 1, 4];
 const PLAYER_WIDTH_LABELS = ['1 copy', '2 copies, close', '2 copies, medium', '3 copies, close', '2 copies, wide', 'Double-sized',
   '3 copies, medium', 'Quad-sized'];
 
+// The trigger Ctrl+C copied last ({trigger, from: its scene's id, last: where it was pasted last in that scene}), for Ctrl+V on any scene while the app is open (see handleCopyPasteKey).
+let copiedTrigger = null;
+
 export default defineComponent({
   components: {EntryCard, CardFolderBar, ColorSwatchPicker, ConfirmDeleteMenu, EditorZoom, GraphicBytes, PixelGridToggle},
   setup() {
@@ -936,6 +940,49 @@ export default defineComponent({
         event.preventDefault();
         handleRemoveObject(scene);
       }
+    };
+    // Ctrl+C (Cmd+C) with a trigger selected copies it; Ctrl+V (Cmd+V) puts a copy of it in the scene selected (its card, or the scene of
+    // what is selected) and selects it (asked 2026-12-22): its name made unique there, and in the scene it came from moved 8 right and 8
+    // down from the last paste, kept on the screen. The copy stays while the app is open, for another scene too. Never in a text field.
+    const handleCopyPasteKey = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      const letter = (event.key || '').toLowerCase();
+      if (letter !== 'c' && letter !== 'v') return;
+      const target = event.target;
+      if (target && target.closest && target.closest('input, textarea, select, [contenteditable], .v-menu__content, [role="listbox"]')) return;
+      if (letter === 'c') {
+        const scene = selected.value && scenes.value.find(({table}) => table.id === selected.value.scene);
+        const trigger = scene && selected.value.trigger !== undefined ? selectedTrigger(scene) : null;
+        if (!trigger) return;
+        event.preventDefault();
+        copiedTrigger = {trigger: structuredClone(trigger), from: scene.table.id};
+        return;
+      }
+      if (!copiedTrigger) return;
+      const scene = scenes.value.find(({table}) => table.id === selectedCardId.value) ||
+        (selected.value && scenes.value.find(({table}) => table.id === selected.value.scene)) || null;
+      if (!scene) return;
+      event.preventDefault();
+      const copy = structuredClone(copiedTrigger.trigger);
+      const names = new Set((scene.triggers || []).map((trigger) => trigger.name));
+      if (names.has(copy.name)) {
+        let number = 1;
+        const base = `${copy.name} copy`;
+        copy.name = base;
+        while (names.has(copy.name)) copy.name = `${base} ${++number}`;
+      }
+      if (copiedTrigger.from === scene.table.id) {
+        const last = copiedTrigger.last || copy;
+        copy.left = clampTo(last.left + 8, 0, Math.max(0, SCENE_SCREEN_WIDTH - copy.width));
+        copy.top = clampTo(last.top + 8, 0, Math.max(0, sceneLines() - copy.height));
+        // (The next paste in that scene goes 8 on from this one; in another, at the place copied.)
+        copiedTrigger.last = {left: copy.left, top: copy.top};
+      }
+      const index = (scene.triggers || []).length;
+      withScene(scene, (next) => {
+        next.triggers.push(copy);
+      });
+      selectTrigger(scene, index);
     };
     const handleHistoryHotkey = (event) => {
       const history = undoRedoKind(event);
@@ -1997,6 +2044,7 @@ export default defineComponent({
       window.addEventListener('keydown', handleHistoryHotkey);
       window.addEventListener('keydown', handleArrowKeys);
       window.addEventListener('keydown', handleDeleteKey);
+      window.addEventListener('keydown', handleCopyPasteKey);
       window.addEventListener('resize', redraw);
       redraw();
     });
@@ -2006,6 +2054,7 @@ export default defineComponent({
       window.removeEventListener('keydown', handleHistoryHotkey);
       window.removeEventListener('keydown', handleArrowKeys);
       window.removeEventListener('keydown', handleDeleteKey);
+      window.removeEventListener('keydown', handleCopyPasteKey);
       window.removeEventListener('resize', redraw);
       if (resizeObserver) resizeObserver.disconnect();
     });

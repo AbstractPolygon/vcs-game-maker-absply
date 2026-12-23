@@ -21,6 +21,7 @@ import {clampFrameDuration} from '../../utils/duration';
 import {encodeIndexedPng} from '../../utils/png-indexed';
 import {FORMATS_7800, clampValue, formatOf, hasFramePalette, incgraphicColors, paletteOf, pngIndexOf} from '../../utils/sprite-7800';
 import {playfieldToMatrix} from '../../utils/pixels';
+import {CLOCK_ASPECT} from '../../utils/pixel-aspect';
 import {isIdMode} from '../../blocks/name-or-id';
 
 // (The PNG's colors only have to differ: incgraphic reads the index.)
@@ -31,6 +32,9 @@ const BLOCK_BYTES = 256;
 const OBJECT_NAMES = ['missile0', 'missile1', 'ball'];
 const OBJECT_WIDTHS = [1, 2, 4, 8];
 const OBJECT_ROWS = 16;
+// Even out left and right speed: a pixel across is 256ths of itself on the screen, as a line down (1 / CLOCK_ASPECT, utils/pixel-aspect.js:
+// a 160 pixel is 1.82 lines wide as the emulator shows it; 141 is 0.551). Halving (asked 2026-12-22) made it feel too slow.
+export const EVEN_X_256THS = Math.round(256 / CLOCK_ASPECT);
 
 // A frame's pixels as rows of color numbers (0 see-through): the Sprites tab keeps them as rows of numbers (1 on a 2600 project; see
 // utils/pixels.js for how a project file writes them).
@@ -120,6 +124,11 @@ export default (Blockly, B) => {
     const sprite = spriteOf(block);
     const property = propertyOf(block);
     const delta = value(block, 'DELTA', B.ORDER_ADDITION) || '0';
+    // (With Even out left and right speed, x by the amount times EVEN_X_256THS / 256, by _evenx: the amount as a velocity, its high byte.)
+    if (property === 'x' && B.evenX) {
+      B.halfXUsed = true;
+      return [`temp4 = ${delta}`, 'asm', 'lda #0', 'sta temp3', `ldx #${sprite}`, 'jsr _evenx', 'end'].join('\n') + '\n';
+    }
     if (property === 'x' || property === 'y') {
       const name = at(`_spr${property}`, sprite);
       return `${name} = ${name} + ${delta}\n`;
@@ -224,6 +233,23 @@ export default (Blockly, B) => {
   // ---------------------------------------------------------------- Collisions
   // The 7800 has no collision hardware: two sprites collide when their boxes (the frame each is on, its full width and height whatever
   // pixels are lit) overlap, tested by the subroutine _sprhit (see spriteProgram). A hidden sprite never collides.
+  // The sprites the program's blocks name (a Player dropdown, a sprite's property such as player5x, a missile's or the ball's), the
+  // scenes' sprites among them (their blocks are made from the scene): player0 ... player31, missile0, missile1, ball. A trigger's
+  // sprites (its SPRITES field, every sprite unless its card says less) are left out: a trigger tests only these (asked 2026-12-22: a
+  // trigger naming all 32 made them all shown at 0, 0, an extra sprite on the screen and too many in its zones for their tiles).
+  B.namedSprites = function() {
+    if (this.namedSpritesMade) return this.namedSpritesMade;
+    const names = new Set();
+    this.enabledBlocks.forEach((block) => block.inputList.forEach((input) => input.fieldRow.forEach((field) => {
+      if (!field.name || field.name === 'SPRITES' || !field.getValue) return;
+      const value = String(field.getValue());
+      if (field.name === 'PLAYER' && /^\d+$/.test(value)) names.add(`player${value}`);
+      const name = /^(player\d+|missile[01]|ball)/.exec(value);
+      if (name) names.add(name[1]);
+    })));
+    this.namedSpritesMade = names;
+    return names;
+  };
   const slotOfName = (block, name) => {
     const player = /^player(\d+)$/.exec(name);
     if (player) {
@@ -427,7 +453,18 @@ export default (Blockly, B) => {
     const arr = (name, i) => `${this.devVar(name)}[${i}]`;
     // Setting an animation: _sprw the sprite, _sprv the animation, _sprfr the frame to start on (255: the frame it is on), _spran 1 to
     // play once; setting a frame: _sprw and _sprfr. (A frame past the end is the last one; an animation past the end is the first.)
+    // Even out left and right speed (asked 2026-12-22): _evenx adds the velocity in temp3 (256ths) and temp4 (pixels, signed) times
+    // EVEN_X_256THS / 256 to sprite X's x and its 256ths (_fx), so a pixel across goes as far on the screen as a line down. |v| times
+    // the number, a bit at a time from the top into temp5, temp7 and temp8; the sign put back; its upper two bytes added. (Y is used.)
+    const evenX = this.halfXUsed ? ['asm', '@_evenx', 'lda temp4', 'sta temp6', 'bpl _evenx1', 'lda #0', 'sec', 'sbc temp3', 'sta temp3',
+      'lda #0', 'sbc temp4', 'sta temp4', '@_evenx1', 'lda #0', 'sta temp5', 'sta temp7', 'sta temp8', `lda #${EVEN_X_256THS}`, 'sta temp9',
+      'ldy #8', '@_evenx2', 'asl temp5', 'rol temp7', 'rol temp8', 'asl temp9', 'bcc _evenx3', 'lda temp5', 'clc', 'adc temp3', 'sta temp5',
+      'lda temp7', 'adc temp4', 'sta temp7', 'lda temp8', 'adc #0', 'sta temp8', '@_evenx3', 'dey', 'bne _evenx2', 'lda temp6',
+      'bpl _evenx4', 'lda #0', 'sec', 'sbc temp7', 'sta temp7', 'lda #0', 'sbc temp8', 'sta temp8', '@_evenx4', 'lda temp7', 'clc',
+      `adc ${this.devVar('_fx')},x`, `sta ${this.devVar('_fx')},x`, 'lda temp8', `adc ${this.devVar('_sprx')},x`, `sta ${this.devVar('_sprx')},x`,
+      'rts', 'end', ''] : [];
     const subroutines = [
+      ...evenX,
       '@_sprsetanim',
       `if ${anim} >= ${list.length} then ${anim} = 0`,
       // (255: the frame it is on when the animation stays the same, else the first.)

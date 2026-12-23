@@ -104,7 +104,9 @@ export default (Blockly, B) => {
     B.boxTablesUsed = true;
     const num = (field) => Math.max(0, Math.min(255, Number(block.getFieldValue(field)) || 0));
     const [left, top, width, height] = ['LEFT', 'TOP', 'WIDTH', 'HEIGHT'].map(num);
-    const sprites = block.getFieldValue('SPRITES').split(',').filter(Boolean);
+    // (Only the sprites the program uses: B.namedSprites, b7800/sprites.js.)
+    const named = B.namedSprites();
+    const sprites = block.getFieldValue('SPRITES').split(',').filter((name) => name && named.has(name));
     const slot = (name) => B.slotOfName(block, name);
     const label = B.newLabel('trg').slice(1);
     const scene = asmBit(sceneBit(block.getFieldValue('SCENE')));

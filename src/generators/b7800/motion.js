@@ -14,6 +14,7 @@
 // Gravity's targets, the sprites move by their velocities, a fired object that has gone off the screen stops, the seeks step, and the
 // locked sprites are put by the sprites they are locked to.
 import {resolveEnclosingFrameInterval} from '../bbasic/sprites';
+import {EVEN_X_256THS} from './sprites';
 
 // The steps of a mode's directions: [x, y] by direction.
 const directionsOf = (mode) => {
@@ -465,6 +466,12 @@ export default (Blockly, B) => {
   B.motionProgram = function(count) {
     const m = this.motion;
     const used = m.velocity.size || m.gravity.size || m.seek.size || m.lock.size;
+    // (With Even out left and right speed the moves across go by _evenx, and a Change x by block keeps its 256ths in _fx: b7800/sprites.js.)
+    if (this.evenX && (m.velocity.size || m.gravity.size || m.seek.size)) this.halfXUsed = true;
+    if (this.halfXUsed) {
+      v('_fx');
+      this.devVars.get(v('_fx')).bytes = count;
+    }
     if (!used) return null;
     const t = temps();
     const arrays = [...(m.velocity.size ? ['_vxl', '_vxh', '_vyl', '_vyh', '_fx', '_fy'] : []),
@@ -510,12 +517,15 @@ export default (Blockly, B) => {
       const fire = m.fire.get(name);
       const add = (fraction, position, lo, hi) => [`lda ${v(fraction)},x`, 'clc', `adc ${v(lo)},x`, `sta ${v(fraction)},x`,
         `lda ${v(position)},x`, `adc ${v(hi)},x`, `sta ${v(position)},x`];
+      // (Across with Even out left and right speed: the velocity by _evenx, b7800/sprites.js.)
+      const addX = (lo, hi) => (this.evenX ? [`lda ${v(lo)},x`, 'sta temp3', `lda ${v(hi)},x`, 'sta temp4', 'jsr _evenx'] :
+        add('_fx', '_sprx', lo, hi));
       // (Check playfield while moving: from where it was, a pixel at a time, see _bgstep in b7800/solid.js.)
       const stepped = m.pfcheck.has(name);
       common.push(...frameMasked(fire ? fire.throttle : 1, skip), 'asm', `ldx #${slot}`,
           ...(stepped ? [`lda ${v('_sprx')},x`, `sta ${v('_sbox')}`, `lda ${v('_spry')},x`, `sta ${v('_sboy')}`] : []),
-          ...(m.velocity.has(name) ? [...add('_fx', '_sprx', '_vxl', '_vxh'), ...add('_fy', '_spry', '_vyl', '_vyh')] : []),
-          ...(m.gravity.has(name) ? [...add('_fx', '_sprx', '_gxl', '_gxh'), ...add('_fy', '_spry', '_gyl', '_gyh')] : []),
+          ...(m.velocity.has(name) ? [...addX('_vxl', '_vxh'), ...add('_fy', '_spry', '_vyl', '_vyh')] : []),
+          ...(m.gravity.has(name) ? [...addX('_gxl', '_gxh'), ...add('_fy', '_spry', '_gyl', '_gyh')] : []),
           ...(stepped ? ['jsr _bgstep'] : []),
           'end', `@${skip}`);
     });
@@ -547,14 +557,20 @@ export default (Blockly, B) => {
     // Move to: up to the speed an axis toward the target (x first, then y, with "one axis at a time"); arrived once there, when it moved
     // since its target was set (a bit kept for it).
     m.seek.forEach(({slot, throttle}, name) => {
-      const [skip, xdone, xless, xset, ydone, yless, yset] = Array.from({length: 7}, () => this.newLabel('seek'));
+      const [skip, xdone, xless, xset, ydone, yless, yset, xodd] = Array.from({length: 8}, () => this.newLabel('seek'));
       const [tx, ty, speed] = ['_skx', '_sky', '_sks'].map((prefix) => v(`${prefix}${name}`));
       const axis = (position, target, done, less, set) => [`${t.A} = ${at(position, slot)}`, `if ${t.A} = ${target} then goto ${done}`,
         `${bit(`seekmoved_${name}`)} = 1`, `if ${t.A} > ${target} then goto ${less}`, `${t.B} = ${target} - ${t.A}`, `if ${t.B} > ${speed} then ${t.B} = ${speed}`,
         `${t.A} = ${t.A} + ${t.B}`, `goto ${set}`, `@${less}`, `${t.B} = ${t.A} - ${target}`, `if ${t.B} > ${speed} then ${t.B} = ${speed}`,
         `${t.A} = ${t.A} - ${t.B}`, `@${set}`, `${at(position, slot)} = ${t.A}`];
+      // (With Even out left and right speed, x moves on EVEN_X_256THS of 256 frames, counted in _fx; on the others it waits, and with one
+      // axis at a time y does too.)
+      const oddX = this.evenX ? [`goto ${xdone}`, `@${xodd}`, `${t.A} = ${at('_sprx', slot)}`, `if ${t.A} = ${tx} then goto ${xdone}`,
+        `if ${bit(`axis_${name}`)} then goto ${skip}`] : [];
       common.push(`if !${bit(`seek_${name}`)} then goto ${skip}`, ...frameMasked(throttle, skip),
-          ...axis('_sprx', tx, xdone, xless, xset), `if ${bit(`axis_${name}`)} then goto ${skip}`, `@${xdone}`,
+          ...(this.evenX ? ['asm', `ldx #${slot}`, `lda ${v('_fx')},x`, 'clc', `adc #${EVEN_X_256THS}`, `sta ${v('_fx')},x`, 'lda #0', 'rol',
+            `sta ${t.A}`, 'end', `if !${t.A} then goto ${xodd}`] : []),
+          ...axis('_sprx', tx, xdone, xless, xset), `if ${bit(`axis_${name}`)} then goto ${skip}`, ...oddX, `@${xdone}`,
           ...axis('_spry', ty, ydone, yless, yset), `@${ydone}`,
           `${t.A} = ${at('_sprx', slot)}`, `if ${t.A} <> ${tx} then goto ${skip}`, `${t.A} = ${at('_spry', slot)}`,
           `if ${t.A} <> ${ty} then goto ${skip}`, `${bit(`seek_${name}`)} = 0`, `if ${bit(`seekmoved_${name}`)} then ${bit(`arrived_${name}`)} = 1`, `@${skip}`);

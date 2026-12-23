@@ -16,9 +16,10 @@
        a copy of the project's to start with (asked 2026-12-17), so a change on another tab does not reach them.
        A card dragged onto another place in its row puts its colors there (asked 2026-12-17), the others moving along; what is drawn
        keeps its palette numbers. In the main row with a background selected that is the background's order alone.
-       Reset (asked 2026-12-20: "add a way to reset default palettes back to their original colors") puts a selected background's or the
-       title's palettes back to the project's; one Undo step. With neither (asked 2026-12-21: on the Sprites and Playfield tabs too, the
-       section the same on every tab) it puts the project's palettes back to the default colors, on every tab that shows them. A card clicked is the palette
+       Reset (asked 2026-12-20: "add a way to reset default palettes back to their original colors"; on each card after its last color,
+       asked 2026-12-22) puts that palette back to what it follows, one Undo step: a selected background's or the title's to the project's,
+       a background's band palette to the project's band palette, the project's to the default colors (on every tab that shows them;
+       asked 2026-12-21: the section the same on every tab), the project's band palette to the project's. A card clicked is the palette
        Ctrl+C (Cmd+C) copies its three colors from and Ctrl+V (Cmd+V) pastes them into (asked the same day: no buttons, the keys), from
        one tab to another too; a click elsewhere lets it go. -->
   <div ref="root" class="palettes-7800-root" :class="{'palettes-7800-collapsed': collapsed}">
@@ -38,16 +39,6 @@
         :title="`The colors of background ${background.id}: ${setCount} changed from the project's`">
         background {{ background.id }}{{ setCount ? `, ${setCount} changed` : '' }}
       </div>
-      <v-btn
-        icon
-        small
-        :disabled="!canReset"
-        :title="resetTitle"
-        class="palettes-7800-reset-btn flat-icon-btn"
-        @click="resetPalettes"
-      >
-        <v-icon>mdi-restore</v-icon>
-      </v-btn>
     </div>
     <template v-if="!collapsed">
       <div v-for="row in rows" :key="row.key" class="palettes-7800-row">
@@ -93,6 +84,19 @@
                 @input="(byte) => setColor(row, palette, c, byte)"
               />
             </span>
+            <!-- (Its Reset, after its last color; a click on it, on when off too, never picks the card.) -->
+            <span class="palette-7800-reset" @click.stop>
+              <v-btn
+                icon
+                small
+                :disabled="!canResetPalette(row, palette)"
+                :title="resetPaletteTitle(row, palette)"
+                class="palettes-7800-reset-btn flat-icon-btn"
+                @click="resetPalette(row, palette)"
+              >
+                <v-icon>mdi-restore</v-icon>
+              </v-btn>
+            </span>
           </div>
         </div>
       </div>
@@ -135,7 +139,7 @@ import {useCollapsedIds} from '../hooks/collapse';
 import {moveCards} from '../hooks/drag-reorder';
 import {movePalettes7800} from '../hooks/palette-move-7800';
 import {recordReorder} from '../hooks/reorder-history';
-import {BANDS_7800, backgroundBandColors7800, backgroundBands7800, backgroundSetsBand7800, bandColorsApart7800} from '../utils/bands-7800';
+import {BANDS_7800, backgroundBandColors7800, backgroundBands7800, bandColorsApart7800} from '../utils/bands-7800';
 import {recordFieldsChange} from '../utils/row-color-history';
 import {BAND_PALETTE_FIELDS_7800, DEFAULT_PALETTES_7800, backgroundPaletteColor7800, bandPalettes7800Of, backgroundPalettes7800Of, paletteColorsApart7800,
   backgroundScreenColor7800Of, palettes7800Of, screenColor7800Of, shownScreenColor7800Of} from '../utils/sprite-7800';
@@ -453,7 +457,9 @@ export default defineComponent({
     });
     // A palette's three colors put in at once (pasted), one Undo step: in the project's or a band's row as a color changed there, in a
     // background's or the title's as setBackgroundColor puts each.
-    const putPaletteColors = (row, palette, colors) => {
+    const putPaletteColors = (shown, palette, colors) => {
+      // (The row as it is now, not as it was drawn: two changes before the next drawing each keep the other's.)
+      const row = rows.value.find((each) => each.key === shown.key) || shown;
       if (!row.perColor) {
         const next = row.palettes.map((list) => list.slice());
         next[palette] = colors.slice();
@@ -469,40 +475,24 @@ export default defineComponent({
       recordFieldsChange([{owner, fields: ['palettes7800']}], () => Vue.set(owner, 'palettes7800', next), {afterChange: props.saveBackground});
       props.saveBackground();
     };
-    // Reset: a background's or the title's palettes back to the project's (see the top); a background's band palettes too, the bands it
-    // sets keeping their zones.
-    const resetTitle = computed(() => (props.background ? `Reset background ${props.background.id}'s palettes` +
-      `${BANDS_7800.some((band) => backgroundSetsBand7800(props.background, band)) ? ' and band palettes' : ''} to the project's colors` :
-      props.colorOwner ? `Reset the palettes of ${props.colorOwnerName} to the project's colors` :
-      'Reset the project\'s palettes to the default colors (every tab)'));
-    // (Disabled when every color is already what Reset gives.)
-    const canReset = computed(() => {
-      const row = rows.value.find((each) => each.key === 'main');
-      if (!row) return false;
-      const config = configurationStorage.value || {};
-      if (!row.perColor) return JSON.stringify(palettes.value) !== JSON.stringify(DEFAULT_PALETTES_7800);
-      return !!(paletteColorsApart7800(config, row.owner) || (row.owner !== props.colorOwner && bandColorsApart7800(config, row.owner)));
-    });
-    const resetPalettes = () => {
-      const row = rows.value.find((each) => each.key === 'main');
-      if (!row) return;
-      if (!row.perColor) {
-        if (canReset.value) putRowPalettes(row, DEFAULT_PALETTES_7800.map((list) => list.slice()));
-        return;
-      }
-      const owner = row.owner;
-      const keepsAll = owner === props.colorOwner;
-      const next = keepsAll ? palettes.value.map((list) => list.slice()) : DEFAULT_PALETTES_7800.map((list) => list.map(() => null));
-      const config = configurationStorage.value || {};
-      const bandFields = keepsAll ? [] : BANDS_7800.filter((band) => backgroundSetsBand7800(owner, band))
-          .map((band) => BAND_PALETTE_FIELDS_7800[band]).filter((field) => field in owner);
-      // (Nothing to do when every color is the project's already.)
-      if (!paletteColorsApart7800(config, owner) && !(keepsAll ? 0 : bandColorsApart7800(config, owner))) return;
-      recordFieldsChange([{owner, fields: ['palettes7800', ...bandFields]}], () => {
-        Vue.set(owner, 'palettes7800', next);
-        bandFields.forEach((field) => Vue.delete(owner, field));
-      }, {afterChange: props.saveBackground});
-      props.saveBackground();
+    // Each card's Reset (asked 2026-12-22: on each palette, after its third color): the palette back to what it follows. The project's
+    // to the default colors; a background's or the title's to the project's; a background's band palette to the project's band
+    // palette, the project's band palette to the project's (what bandPalettes7800Of gives for a color it does not set).
+    const paletteDefault = (row, palette) => {
+      if (row.band) return row.owner ? bandPalettes7800Of(configurationStorage.value || {}, row.band)[palette] : palettes.value[palette];
+      return row.perColor ? palettes.value[palette] : DEFAULT_PALETTES_7800[palette];
+    };
+    // (Off when it is that already: its colors, and none marked as set apart from them.)
+    const canResetPalette = (row, palette) => JSON.stringify(row.palettes[palette]) !== JSON.stringify(paletteDefault(row, palette)) ||
+      [0, 1, 2].some((c) => isColorSet(row, palette, c));
+    const resetPaletteTitle = (row, palette) => {
+      const name = `${row.label ? row.label + ', ' : ''}P${palette}`;
+      if (row.band) return `Reset ${name} to ${row.owner ? 'the project\'s band colors' : 'the colors of the project\'s P' + palette}`;
+      if (!row.perColor) return `Reset ${name} to the default colors (every tab)`;
+      return `Reset ${name} to the project's colors`;
+    };
+    const resetPalette = (row, palette) => {
+      if (canResetPalette(row, palette)) putPaletteColors(row, palette, paletteDefault(row, palette).slice());
     };
     // The card clicked last ({row: its row's key, palette}), until a click outside the palettes: what Ctrl+C and Ctrl+V work on.
     const root = ref(null);
@@ -543,7 +533,7 @@ export default defineComponent({
       document.removeEventListener('pointerdown', onPointerDown, true);
     });
     return {palettes, rows, collapsed, toggle, setCount, isRowCollapsed, toggleRow, setColor, colorTitle, shownScreenColor, screenColorTitle, setScreenColor,
-      dragStart, dragOver, dragLeave, dragEnd, drop, dragClass, isColorSet, clearBackgroundColor, resetTitle, canReset, resetPalettes, root, focusPalette,
+      dragStart, dragOver, dragLeave, dragEnd, drop, dragClass, isColorSet, clearBackgroundColor, resetPaletteTitle, canResetPalette, resetPalette, root, focusPalette,
       isFocused};
   },
 });
@@ -577,7 +567,13 @@ export default defineComponent({
   transform: translateY(-2px);
 }
 
-/* With a background selected: whose colors, and how many it sets, beside the label. */
+/* With a background selected: whose colors, and how many it sets, beside the label, on its line (asked 2026-12-22: centered on the label
+   in its smaller size, it did not line up with it in every font): the two lined up by their baselines, the chevron still centered. */
+.palettes-7800-section-label,
+.palettes-7800-set-count {
+  align-self: baseline;
+}
+
 .palettes-7800-set-count {
   font-size: 11px;
   color: rgba(0, 0, 0, 0.6);
@@ -645,12 +641,14 @@ export default defineComponent({
   outline-offset: 2px;
 }
 
-/* The graphic editor toolbar's button size (26px, its icon 19px), its middle level with the fold chevron's (the label's small letters;
-   level with the label's box it looked too high), kept from making the label row taller; its colors for each state are App.vue's
-   (.palettes-7800-reset-btn). */
+/* A card's Reset, after its last color: the graphic editor toolbar's button size (26px, its icon 19px), kept from making the card
+   taller; its colors for each state are those of every .flat-icon-btn. */
+.palette-7800-reset {
+  display: inline-flex;
+}
+
 .palettes-7800-reset-btn {
-  margin: -8px 0 -8px 2px;
-  transform: translateY(-3px);
+  margin: -8px -4px -8px 0;
 }
 
 /* Rearranging: the card dragged, and the edge of the card it would go beside. */

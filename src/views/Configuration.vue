@@ -47,6 +47,16 @@
             hint="Pixels across and colors per sprite."
             persistent-hint
           />
+          <!-- (A 160 pixel is 1.82 times as wide as a line is high: the moves across by 141/256, asked 2026-12-22; generators/b7800.js evenX.) -->
+          <v-checkbox
+            :input-value="configurationState.evenSpeed7800 === true"
+            :disabled="!String(configurationState.displayMode7800 || '160A').startsWith('160')"
+            @change="(on) => { configurationState.evenSpeed7800 = !!on; handleChangeConfiguration(); }"
+            label="Even out left and right speed"
+            hint="Sprites move 0.55 of a pixel across for each 1 they are moved (a pixel is 1.82 lines wide), so left and right look as fast as up and down. 160 modes only."
+            persistent-hint
+            class="option-switch"
+          />
           <!-- (On unless turned off: a project from before the setting had tiles 2 bytes wide.) -->
           <v-checkbox
             :input-value="configurationState.doubleWide7800 !== false"

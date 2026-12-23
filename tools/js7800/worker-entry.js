@@ -210,7 +210,7 @@ const STEP_CYCLES = 128;
 // The +1 order of a 2-bit Gray code, as 7800basic's rotationalcompare counts it (old 00, new 10: +1).
 const GRAY = [0, 2, 3, 1];
 const RELATIVE = ['driving', 'trakball', 'stmouse', 'amigamouse'];
-const newPort = (kind) => ({kind, x: {target: 0, at: 0, last: 0, way: 0}, y: {target: 0, at: 0, last: 0, way: 0}});
+const newPort = (kind) => ({kind, keys: new Set(), x: {target: 0, at: 0, last: 0, way: 0}, y: {target: 0, at: 0, last: 0, way: 0}});
 const ports = [newPort('joystick'), newPort('joystick')];
 const pointer = {x: 0.5, y: 0.5, left: false, right: false};
 // The ports read in turn this frame (their indexes, the right port first), the one being read (its place in that list, -1 before the
@@ -224,6 +224,24 @@ const startFrameReads = () => {
 };
 // The paddles' capacitors: the cycle the dump stopped (null while it dumps).
 const pots = {released: null};
+
+// ---- Keypads -----------------------------------------------------------------------------------------
+// A port the program reads as a keypad (setControllers' 'keypad'): its keys are the keypad bindings of the key mapping for that port, and
+// the joystick bindings of that port are off (as on the 2600, see handleKey). 7800basic scans a keypad a row a frame (its keypadrowselect
+// and keypadcolumnread): it drives the row low on SWCHA (the left port's bits 4 to 7 are the rows 1 2 3, 4 5 6, 7 8 9 and * 0 #, the right
+// port's bits 0 to 3), and a held key of a low row pulls its column low: INPT0, INPT1 and INPT4 (the right port's INPT2, INPT3 and INPT5)
+// are the left, middle and right column. What the RIOT drives on SWCHA: the program's last writes to SWCHA (its output register) and CTLSWA
+// (which lines are outputs; an input line is not driven, so reads 1).
+const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+const riotA = {dra: 0, ctlswa: 0};
+const keypadColumnLow = (index, column) => {
+  const out = (~riotA.ctlswa | riotA.dra) & 0xFF;
+  const rows = index ? out & 0xF : out >> 4;
+  for (let row = 0; row < 4; row++) {
+    if (!(rows & (1 << row)) && ports[index].keys.has(KEYPAD_KEYS[row * 3 + column])) return true;
+  }
+  return false;
+};
 
 // A step of an axis toward where the mouse took it, when the last was STEP_CYCLES ago or more; its way (1 for +1) is the trak-ball's
 // direction line, which changes only with a step (7800basic counts any change of the lines as a step, and starts from 0).
@@ -273,10 +291,14 @@ Memory.SetPotHook({
     if (value & 0x80) pots.released = null;
     else if (pots.released === null) pots.released = cycle;
   },
-  // Whether paddle n's capacitor has charged; a mouse's pin 9 line (INPT1, INPT3: its right button, 0 while held) and pin 5 (not
-  // grounded); null for the others, INPTn as JS7800 has it.
+  // Bit 7 of INPTn (0 to 5): whether paddle n's capacitor has charged; a mouse's pin 9 line (INPT1, INPT3: its right button, 0 while held)
+  // and pin 5 (not grounded); a keypad's column (above: 0 while a held key's row is driven low); null for the others, INPTn as JS7800 has
+  // it (INPT4 and INPT5, the fire buttons, but for a keypad).
   pot: (n, cycle) => {
-    const port = ports[n >> 1];
+    const index = n < 4 ? n >> 1 : n - 4;
+    const port = ports[index];
+    if (port.kind === 'keypad') return !keypadColumnLow(index, n < 4 ? n & 1 : 2);
+    if (n >= 4) return null;
     if (/mouse/.test(port.kind)) return n & 1 ? !pointer.right : true;
     if (port.kind !== 'paddle') return null;
     if (pots.released === null) return false;
@@ -310,9 +332,10 @@ const handlePointer = (message) => {
 // ---- AtariVox ----------------------------------------------------------------------------------------
 // The program's writes to SWCHA and CTLSWA are the serial line to the speech chip and the memory's bus, and a read of SWCHA shows the chip's
 // READY line on bit 1 and the memory's data line on bit 2 (see tools/js7800/build.js, which has the core call the hook); then the lines of a
-// driving controller, trak-ball or mouse (above).
+// driving controller, trak-ball or mouse (above). The writes also select a keypad's row (above).
 Memory.SetPortHook({
   write: (register, value, cycle) => {
+    riotA[register ? 'ctlswa' : 'dra'] = value;
     if (state.atariVox) state.atariVox.write(register, value, cycle);
   },
   read: (value) => controllerSwcha(state.atariVox ? state.atariVox.read(value) : value),
@@ -378,6 +401,8 @@ const start = () => {
   // (The console's cycle count starts again at 0: so does the AtariVox's line.)
   state.atariVox = null;
   if (state.atariVoxPlugged) plugAtariVox();
+  riotA.dra = 0;
+  riotA.ctlswa = 0;
   ProSystem.Reset(() => {
     state.running = true;
   });
@@ -471,12 +496,23 @@ const runTick = (timestamp) => {
   }
 };
 
+// A key's bindings: a port's keypad bindings while it is a keypad (its keys held, by their name: '1' to '9', '*', '0', '#'), its joystick
+// bindings while it is not (a key can be both, the default mapping's are).
 const handleKey = (code, down) => {
-  const binding = state.keyMapping.find((entry) => entry.code === code && entry.kind !== 'keypad');
-  if (!binding) return;
-  const index = INPUT[binding.control];
-  if (index === undefined || index > INPUT.fire2) return;
-  state.input[index + PORT_OFFSET[binding.port === 'right' ? 'right' : 'left']] = !!down;
+  state.keyMapping.filter((entry) => entry.code === code).forEach((binding) => {
+    const side = binding.port === 'right' ? 'right' : 'left';
+    const port = ports[side === 'right' ? 1 : 0];
+    if ((binding.kind === 'keypad') !== (port.kind === 'keypad')) return;
+    if (port.kind === 'keypad') {
+      if (!KEYPAD_KEYS.includes(binding.control)) return;
+      if (down) port.keys.add(binding.control);
+      else port.keys.delete(binding.control);
+      return;
+    }
+    const index = INPUT[binding.control];
+    if (index === undefined || index > INPUT.fire2) return;
+    state.input[index + PORT_OFFSET[side]] = !!down;
+  });
 };
 
 const CALLS = {
@@ -522,7 +558,7 @@ const CALLS = {
     state.difficultyPro[port === 'right' ? 'right' : 'left'] = !!pro;
     applySwitches();
   },
-  // No keypad on the 7800 backend yet.
+  // (The keypads are plugged in by setControllers, from what the build reads: see above.)
   setKeypadMode: () => {},
   setAtariVox: (enabled) => {
     state.atariVoxPlugged = !!enabled;
@@ -530,11 +566,11 @@ const CALLS = {
     else if (state.running && !state.atariVox) plugAtariVox();
   },
   // What is plugged into the ports: {0: kind, 1: kind} (the left and right port), each 'paddle', 'driving', 'trakball', 'stmouse',
-  // 'amigamouse' or a joystick for anything else (see above).
+  // 'amigamouse', 'keypad' or a joystick for anything else (see above).
   setControllers: (kinds) => {
     [0, 1].forEach((index) => {
       const kind = kinds && kinds[index];
-      ports[index] = newPort(['paddle', ...RELATIVE].includes(kind) ? kind : 'joystick');
+      ports[index] = newPort(['paddle', 'keypad', ...RELATIVE].includes(kind) ? kind : 'joystick');
     });
   },
   setKeyMapping: (mapping) => {

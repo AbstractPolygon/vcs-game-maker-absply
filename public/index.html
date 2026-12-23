@@ -491,11 +491,15 @@
 
       // What a 7800 program reads in its ports, {port: kind} (see loadInEmulator in src/hooks/rom-7800.js): paddles, a driving
       // controller, a trak-ball or a mouse, which the JS7800 worker plugs in (its setControllers) and the mouse over the picture drives
-      // (the 'pointer' messages below; see tools/js7800/worker-entry.js). Kept for a replacement worker.
+      // (the 'pointer' messages below; see tools/js7800/worker-entry.js), or a keypad, played with the keypad keys of the key mapping
+      // (so the page forwards those keys for its port, as for a 2600 keypad). Kept for a replacement worker.
       let controllers7800 = {};
-      const controllers7800Plugged = () => gopher2600RunningBackend === 'js7800' && Object.keys(controllers7800).length > 0;
+      const controllers7800Plugged = () => gopher2600RunningBackend === 'js7800' &&
+        Object.values(controllers7800).some((kind) => kind !== 'keypad');
       window.gopher2600.setControllers7800 = (kinds) => {
         controllers7800 = kinds && typeof kinds === 'object' ? {...kinds} : {};
+        gopher2600KeypadMode.left = controllers7800[0] === 'keypad';
+        gopher2600KeypadMode.right = controllers7800[1] === 'keypad';
         if (gopher2600RunningBackend === 'js7800') gopher2600Worker.postMessage({type: 'call', name: 'setControllers', args: [controllers7800]});
       };
       // The mouse over the picture: where it is (0 to 1 across and down), how far it moved (dx in the 7800's 160 pixels across, dy

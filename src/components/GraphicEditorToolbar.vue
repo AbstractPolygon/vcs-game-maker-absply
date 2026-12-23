@@ -45,14 +45,12 @@
         </div>
       </div>
       </div>
-      <!-- The tile tools: Stamp places the selected tile (the Playfield tab with the tilemap on), the Flip buttons turn the tile placed, left
-           to right and upside down (a second console's maps have them without the Stamp: tileFlips). -->
-      <div v-if="stampOn !== null || tileFlips" class="get-tools flat-icon-row">
+      <!-- Stamp places the selected tile (the Playfield tab with the tilemap on); its Flip buttons sit after the pixel flips (tileFlipButtons). -->
+      <div v-if="stampOn !== null" class="get-tools flat-icon-row">
         <div class="get-group get-group-tools">
         <v-divider class="get-inner-divider get-group-divider" vertical />
-        <v-btn-toggle :value="[stampOn && 'stamp', stampFlip && 'flip', stampFlipV && 'flipv'].filter(Boolean)" multiple borderless>
+        <v-btn-toggle :value="stampOn ? 'stamp' : null" borderless>
           <v-btn
-            v-if="stampOn !== null"
             icon
             small
             title="Stamp: click to place the selected tile"
@@ -61,26 +59,6 @@
             @click="$emit('update:stampOn', !stampOn)"
           >
             <v-icon>mdi-stamper</v-icon>
-          </v-btn>
-          <v-btn
-            icon
-            small
-            :title="`Flip the ${stampOn !== null ? 'stamped tile' : 'tile painted'} left to right (X)`"
-            value="flip"
-            :disabled="stampDisabled"
-            @click="$emit('update:stampFlip', !stampFlip)"
-          >
-            <v-icon>mdi-swap-horizontal</v-icon>
-          </v-btn>
-          <v-btn
-            icon
-            small
-            :title="`Flip the ${stampOn !== null ? 'stamped tile' : 'tile painted'} upside down (Y)`"
-            value="flipv"
-            :disabled="stampDisabled"
-            @click="$emit('update:stampFlipV', !stampFlipV)"
-          >
-            <v-icon>mdi-swap-vertical</v-icon>
           </v-btn>
         </v-btn-toggle>
         </div>
@@ -275,6 +253,30 @@
         <v-btn icon small title="Flip vertically (Shift+V) - only the selected pixels when a selection is active" :disabled="!activeEditor" @click="() => activeEditor.flipVertical()">
           <v-icon>mdi-flip-vertical</v-icon>
         </v-btn>
+        <!-- The tile Flip buttons: they turn the tile placed (the Stamp's, or a second console map's: tileFlips), left to right (X) and
+             upside down (Y), with no card selected too. -->
+        <v-btn-toggle v-if="tileFlipButtons" :value="[stampFlip && 'flip', stampFlipV && 'flipv'].filter(Boolean)" multiple borderless>
+          <v-btn
+            icon
+            small
+            :title="`Flip the ${stampOn !== null ? 'stamped tile' : 'tile painted'} left to right (X)`"
+            value="flip"
+            :disabled="stampDisabled"
+            @click="$emit('update:stampFlip', !stampFlip)"
+          >
+            <v-icon>mdi-swap-horizontal</v-icon>
+          </v-btn>
+          <v-btn
+            icon
+            small
+            :title="`Flip the ${stampOn !== null ? 'stamped tile' : 'tile painted'} upside down (Y)`"
+            value="flipv"
+            :disabled="stampDisabled"
+            @click="$emit('update:stampFlipV', !stampFlipV)"
+          >
+            <v-icon>mdi-swap-vertical</v-icon>
+          </v-btn>
+        </v-btn-toggle>
         </div>
         <div class="get-group get-group-tools">
         <v-divider class="get-inner-divider get-group-divider" vertical />
@@ -393,6 +395,10 @@ export default {
     };
   },
   computed: {
+    // The tile Flip buttons (and their X and Y keys): with the Stamp, or on a second console's maps.
+    tileFlipButtons() {
+      return this.stampOn !== null || this.tileFlips;
+    },
     eyedropperShown() {
       return this.showEyedropper === null ? this.showColorSwatch : this.showEyedropper;
     },
@@ -594,7 +600,7 @@ export default {
         return;
       }
       // X and Y: the tile Flip buttons (only where the toolbar has them), with no card selected too.
-      if ((key.toLowerCase() === 'x' || key.toLowerCase() === 'y') && !event.shiftKey && (this.stampOn !== null || this.tileFlips)) {
+      if ((key.toLowerCase() === 'x' || key.toLowerCase() === 'y') && !event.shiftKey && this.tileFlipButtons) {
         if (this.stampDisabled) return;
         event.preventDefault();
         if (key.toLowerCase() === 'x') this.$emit('update:stampFlip', !this.stampFlip);

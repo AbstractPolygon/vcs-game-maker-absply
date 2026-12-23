@@ -103,6 +103,10 @@ B7800.init = function(workspace) {
   this.nameDB_.populateProcedures(workspace);
   this.config = (useConfigurationStorage() && useConfigurationStorage().value) || {};
   this.options = options7800Of(this.config);
+  // The Options tab's Even out left and right speed (a 160 mode only): the sprites' moves across by 141/256, kept in 256ths of a pixel in
+  // _fx (b7800/sprites.js, b7800/motion.js); halfXUsed once a block keeps them.
+  this.evenX = this.config.evenSpeed7800 === true && String(this.config.displayMode7800 || '160A').startsWith('160');
+  this.halfXUsed = false;
   // The Save game and Load game blocks: the variables they keep (the Options tab's Saved variables), see game_save in b7800/blocks.js.
   this.saveGameUsed = usesSaveGame(this.enabledBlocks);
   this.savedVariables = this.saveGameUsed ? savedVariablesOf(this.config, workspace) : [];
@@ -156,6 +160,7 @@ B7800.init = function(workspace) {
   this.repeatDepthMax = 0;
   // The sprites the blocks name (Player 0 and up), the animation tables they read, and the graphics (see b7800/sprites.js).
   this.spritesUsed = new Set();
+  this.namedSpritesMade = null;
   this.objectsUsed = new Set();
   this.objectSlots = null;
   this.slotCounts = null;
@@ -729,6 +734,14 @@ B7800.finish = function(code) {
   if (bands) tables.push(bands.tables);
   const options = this.options;
   const keypadSetup = [...this.keypadsUsed].sort().map((port) => `changecontrol ${port} keypad`);
+  // (The emulator plugs a keypad into the port, see tools/js7800/worker-entry.js. The AtariVox's lines are the right port's, which a
+  // keypad's row select drives: the two cannot share it.)
+  this.keypadsUsed.forEach((port) => {
+    if (port === '1' && this.speech && (this.speech.used || this.speech.memory)) {
+      throw new Error('The right port (1) is read as a keypad, but the AtariVox blocks use it: read the keypad in the left port (0).');
+    }
+    this.controllerKinds[port] = 'keypad';
+  });
   const controllers = this.controllerSetup();
   // (The characters first: they start a graphics block, see b7800/background.js.)
   // (The other character sets, each starting a graphics block, after the pictures: b7800/background.js characterGraphics.)
