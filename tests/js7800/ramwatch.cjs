@@ -4,7 +4,9 @@
 //   node tests/js7800/ramwatch.cjs rom.a78 rom.sym name[,name...] [from] [to] [every]
 //
 // A name can also be a sound register of the TIA as last written, read from the emulator itself (the worker's tiaSound call; the TIA's
-// registers cannot be read): tia.c0 (AUDC0), tia.f0 (AUDF0), tia.v0 (AUDV0), tia.c1, tia.f1, tia.v1.
+// registers cannot be read): tia.c0 (AUDC0), tia.f0 (AUDF0), tia.v0 (AUDV0), tia.c1, tia.f1, tia.v1; or a POKEY register as last written
+// (the worker's pokeySound call): pk1.0 to pk1.15 the POKEY's (pk1.0 AUDF1, pk1.1 AUDC1, ... pk1.8 AUDCTL, pk1.15 SKCTL), pk2.0 to pk2.15
+// the second POKEY's (at $440, a dual POKEY cartridge).
 // AVOX=1 plugs an AtariVox into the right port (its memory answers; the speech chip does not load in Node, so nothing is heard) and prints
 // the bytes its speech chip was sent at the end.
 // rom.sym is DASM's symbol file of the build (game.bas.symbol.txt; tests/browser/build7800.cjs writes it next to the .a78). A name can be
@@ -44,7 +46,8 @@ const addressOf = (name) => {
 };
 const names = namesArg.split(',');
 const TIA = /^tia\.([cfv])([01])$/;
-const addresses = names.map((name) => (TIA.test(name) ? 0 : addressOf(name)));
+const POKEY = /^pk([12])\.(\d|1[0-5])$/;
+const addresses = names.map((name) => (TIA.test(name) || POKEY.test(name) ? 0 : addressOf(name)));
 
 const workerPath = path.join(__dirname, '..', '..', 'public', 'js7800', 'js7800-worker.js');
 const out = [];
@@ -108,7 +111,10 @@ for (let frame = 1; frame <= to; frame++) {
   send({type: 'call', name: 'peek', args: [addresses, frame]});
   const reply = out.filter((m) => m.type === 'peek' && m.id === frame).pop();
   const sound = names.some((name) => TIA.test(name)) ? ask('tiaSound', 'tia' + frame) : null;
+  const pokeys = names.some((name) => POKEY.test(name)) ? ask('pokeySound', 'pokey' + frame) : null;
   const values = reply.values.map((v, i) => {
+    const pokey = POKEY.exec(names[i]);
+    if (pokey) return pokeys[(Number(pokey[1]) - 1) * 16 + Number(pokey[2])];
     const tia = TIA.exec(names[i]);
     if (!tia) return v;
     const [, reg, ch] = tia;

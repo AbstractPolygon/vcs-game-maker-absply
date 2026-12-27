@@ -3,7 +3,7 @@
 // of keypad 1 is held), builds it, and checks: the page told the worker both ports are keypads ({0: keypad, 1: keypad}); real key
 // presses (CDP Input.dispatchKeyEvent) of the default keypad keys reach the game: W (keypad 0's 5) sets k0 to 5 and counts c5, Numpad 7
 // (keypad 1's 1) sets k1 to 1, and letting go puts them back to 0. SYM is the build's symbol file (tests/browser/build7800.cjs writes
-// it). Prints PASS or FAIL lines.
+// it). Prints PASS or FAIL lines. BACKEND7800=test7800 runs it on the second 7800 emulator.
 module.exports = async ({send, evaluate, sleep, APP, fs}) => {
   const ok = (name, good, detail = '') => console.log(`${good ? 'PASS' : 'FAIL'} ${name} ${detail}`);
   const symbols = {};
@@ -12,7 +12,9 @@ module.exports = async ({send, evaluate, sleep, APP, fs}) => {
     if (m) symbols[m[1]] = parseInt(m[2], 16);
   });
   const addresses = ['k0', 'k1', 'c5', 'a1'].map((name) => symbols[name]);
-  await send('Page.addScriptToEvaluateOnNewDocument', {source: `if (!sessionStorage.__t) { sessionStorage.__t = '1'; localStorage.clear(); localStorage.setItem('vcs-game-maker.showStartupTips','false'); }
+  const settings = process.env.BACKEND7800 ? {backend7800: process.env.BACKEND7800} : {};
+  await send('Page.addScriptToEvaluateOnNewDocument', {source: `if (!sessionStorage.__t) { sessionStorage.__t = '1'; localStorage.clear(); localStorage.setItem('vcs-game-maker.showStartupTips','false');
+    localStorage.setItem('vcs-game-maker.emulatorSettings', JSON.stringify(${JSON.stringify(settings)})); }
     window.__sent = []; window.__peek = null; window.__workers = [];
     const BaseWorker = window.Worker;
     window.Worker = class extends BaseWorker {

@@ -9,10 +9,14 @@ const {pathToFileURL} = require('url');
 
 const root = path.join(__dirname, '..', '..');
 
-// harmony-rom.js imports ./pxe without an extension (webpack's way); a copy of both with the extension added loads in Node.
+// harmony-rom.js imports ./pxe without an extension (webpack's way); a copy of both with the extension added loads in Node. pxe.js
+// imports ./console, which brings in Vue and the project storage: a stand-in with the two functions pxe.js uses takes its place
+// (isPxe, all harmony-rom.js uses, needs neither).
 const load = async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'harmony-rom-'));
-  fs.copyFileSync(path.join(root, 'src', 'utils', 'pxe.js'), path.join(dir, 'pxe.mjs'));
+  const pxe = fs.readFileSync(path.join(root, 'src', 'utils', 'pxe.js'), 'utf8').replace(`from './console'`, `from './console.mjs'`);
+  fs.writeFileSync(path.join(dir, 'pxe.mjs'), pxe);
+  fs.writeFileSync(path.join(dir, 'console.mjs'), 'export const is7800 = () => false;\nexport const spriteCount7800 = () => 0;\n');
   const source = fs.readFileSync(path.join(root, 'src', 'utils', 'harmony-rom.js'), 'utf8').replace(`from './pxe'`, `from './pxe.mjs'`);
   fs.writeFileSync(path.join(dir, 'harmony-rom.mjs'), source);
   return import(pathToFileURL(path.join(dir, 'harmony-rom.mjs')).href);
@@ -86,6 +90,17 @@ const main = async () => {
   const two = new Uint8Array(2048).map((_, i) => i & 255);
   const twoImage = lib.harmonyImageFor(two, std, {'2K4K.arm': new Uint8Array(412)}).image;
   check('2K mirrored', twoImage.length === 412 + 4096 && twoImage[412 + 2048 + 5] === 5);
+  // The Concerto (an Atari 7800 project's SD card): 512K at most, the .a78 header not counted.
+  const a78 = (kb) => {
+    const bytes = new Uint8Array(128 + kb * 1024);
+    bytes[0] = 1;
+    bytes.set([...'ATARI7800'].map((c) => c.charCodeAt(0)), 1);
+    return bytes;
+  };
+  check('Concerto 32k', lib.concertoSdProblem(a78(32)) === '');
+  check('Concerto 512k', lib.concertoSdProblem(a78(512)) === '');
+  check('Concerto 528k refused', /528K.*512K/.test(lib.concertoSdProblem(a78(528))), lib.concertoSdProblem(a78(528)));
+  check('Concerto headerless 513K refused', lib.concertoSdProblem(new Uint8Array(513 * 1024)) !== '');
   process.exit(failed ? 1 : 0);
 };
 
