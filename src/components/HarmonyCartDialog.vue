@@ -5,13 +5,21 @@
         icon
         small
         class="flat-icon-btn"
-        title="Harmony Cart: connect the cart, add bankswitch files, save for its SD card"
+        :title="concerto ? 'Concerto Cart: save the game for its SD card' : 'Harmony Cart: connect the cart, add bankswitch files, save for its SD card'"
         v-bind="attrs"
         v-on="on"
       >
-        <!-- A yin-yang with thinner lines than the icon font's (mdi-yin-yang). In a v-icon element, so the
-             toolbar's icon size and colors (App.vue) apply to it. -->
-        <span class="v-icon notranslate harmony-cart-icon" aria-hidden="true">
+        <!-- A yin-yang with thinner lines than the icon font's (mdi-yin-yang); for the Concerto a cartridge (its body, label, grip
+             lines and the edge that goes into the console; the icon font has none). In a v-icon element, so the toolbar's icon size
+             and colors (App.vue) apply to it. -->
+        <span v-if="concerto" class="v-icon notranslate harmony-cart-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+            <path d="M3 5 H21 V16.5 H17.5 V19.5 H6.5 V16.5 H3 Z" />
+            <rect x="6.5" y="7.5" width="11" height="5.5" rx="0.8" />
+            <path d="M9 18 V19.5 M12 18 V19.5 M15 18 V19.5" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span v-else class="v-icon notranslate harmony-cart-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-width="1.4" />
             <path
@@ -25,18 +33,30 @@
       </v-btn>
     </template>
     <v-card>
-      <v-card-title>Harmony Cart</v-card-title>
+      <v-card-title>{{ concerto ? 'Concerto Cart' : 'Harmony Cart' }}</v-card-title>
       <v-card-text class="harmony-cart-text">
-        <v-radio-group v-model="settings.mode" dense hide-details class="mt-0" :disabled="writing" @change="saveSettings">
+        <!-- The Concerto takes an Atari 7800 game only from its SD card: its USB developer mode is for 2600 games. -->
+        <div v-if="concerto" class="harmony-cart-line mt-0">
+          The Concerto runs Atari 7800 games from its SD card (its USB developer mode is for 2600 games only).
+        </div>
+        <v-radio-group
+          v-else
+          v-model="settings.mode"
+          dense
+          hide-details
+          class="mt-0"
+          :disabled="writing"
+          @change="saveSettings"
+        >
           <v-radio value="developer" label="Developer Mode" />
           <v-radio value="sd" label="SD card" />
           <v-radio value="bios" label="BIOS" />
         </v-radio-group>
-        <template v-if="settings.mode !== 'bios'">
+        <template v-if="mode !== 'bios'">
           <div v-if="disabledReason" class="harmony-cart-line error--text mt-2">{{ disabledReason }}</div>
           <div v-else-if="modeProblem" class="harmony-cart-line error--text mt-2">{{ modeProblem }}</div>
         </template>
-        <template v-if="settings.mode !== 'sd'">
+        <template v-if="mode !== 'sd'">
           <div class="harmony-cart-line mt-2">
             <strong>Cart:</strong>
             {{ cart ? cartText : 'not connected' }}
@@ -48,7 +68,7 @@
             Plug in the cart, then use Connect cart.
           </div>
         </template>
-        <template v-if="settings.mode === 'developer'">
+        <template v-if="mode === 'developer'">
           <div v-if="!romProblem && armName" class="harmony-cart-line">
             <strong>Bankswitch file:</strong> {{ armName }}
             <span v-if="armLoaded">(ready)</span>
@@ -128,7 +148,7 @@
             >
           </div>
         </template>
-        <template v-else-if="settings.mode === 'sd'">
+        <template v-else-if="mode === 'sd'">
           <v-radio-group
             v-model="settings.sdTarget"
             dense
@@ -209,20 +229,20 @@
           </div>
         </template>
         <v-progress-linear
-          v-if="settings.mode !== 'sd' && (writing || progress > 0)"
+          v-if="mode !== 'sd' && (writing || progress > 0)"
           :value="progress"
           height="6"
           rounded
           class="mt-3"
         />
         <div v-if="status" class="harmony-cart-line mt-2" :class="failed ? 'error--text' : ''">{{ status }}</div>
-        <div v-if="log.length && settings.mode !== 'sd'" class="harmony-cart-log">
+        <div v-if="log.length && mode !== 'sd'" class="harmony-cart-log">
           <div v-for="(line, index) in log" :key="index">{{ line }}</div>
         </div>
       </v-card-text>
       <v-card-actions>
         <v-btn
-          v-if="settings.mode !== 'sd' && serialOk"
+          v-if="mode !== 'sd' && serialOk"
           text
           :disabled="writing || searching"
           :loading="searching"
@@ -231,7 +251,7 @@
           Connect cart...
         </v-btn>
         <v-btn
-          v-if="settings.mode === 'sd' && sdSupported"
+          v-if="mode === 'sd' && sdSupported"
           text
           :disabled="sdLoading"
           @click="pickSd"
@@ -242,7 +262,7 @@
         <v-btn v-if="writing" text color="error" @click="cancel">Cancel</v-btn>
         <v-btn v-else text @click="open = false">Close</v-btn>
         <v-btn
-          v-if="settings.mode === 'developer'"
+          v-if="mode === 'developer'"
           text
           color="primary"
           :loading="writing"
@@ -252,7 +272,7 @@
           Write
         </v-btn>
         <v-btn
-          v-else-if="settings.mode === 'sd'"
+          v-else-if="mode === 'sd'"
           text
           color="primary"
           :disabled="!!sdProblem || !!disabledReason"
@@ -268,7 +288,7 @@
 <script>
 import {DEFAULT_CONNECTION_ATTEMPTS, DEFAULT_RETRIES} from '../utils/harmony-cart';
 import {lastSdFolder, listSdRoms, pickSdFolder, sdFolderSupported, writeSdFile} from '../utils/harmony-sd';
-import {harmonyArmFileFor, harmonyImageFor, harmonyNeedsEncore, harmonySdExtensionFor} from '../utils/harmony-rom';
+import {concertoSdProblem, harmonyArmFileFor, harmonyImageFor, harmonyNeedsEncore, harmonySdExtensionFor} from '../utils/harmony-rom';
 import {harmonyCartText, serialSupported, withHarmonyCart} from '../utils/harmony-serial';
 import {addHarmonyArmFiles, clearHarmonyArmFiles, connectHarmonyCart, ensureHarmonyArmFile, useHarmonyArmFetch, useHarmonyArmFiles,
   useHarmonyCart, useHarmonyCartBusy} from '../hooks/harmony-cart';
@@ -302,6 +322,8 @@ export default {
     disabledReason: {type: String, default: ''},
     // The ROM's file name without its extension (the project title and version, as Save ROM uses).
     romName: {type: String, default: 'rom'},
+    // An Atari 7800 project: the popup is the Concerto's, its SD card only (the .a78 saved onto it).
+    concerto: {type: Boolean, default: false},
   },
   setup() {
     return {cartRef: useHarmonyCart(), busyRef: useHarmonyCartBusy(), armFilesRef: useHarmonyArmFiles(), armFetchRef: useHarmonyArmFetch()};
@@ -335,6 +357,10 @@ export default {
     };
   },
   computed: {
+    // The choice shown: the SD card always for the Concerto, else the one picked.
+    mode() {
+      return this.concerto ? 'sd' : this.settings.mode;
+    },
     cart() {
       return this.cartRef;
     },
@@ -351,7 +377,7 @@ export default {
       return Object.keys(this.armFiles).sort();
     },
     armName() {
-      if (!this.rom) return null;
+      if (!this.rom || this.concerto) return null;
       try {
         return harmonyArmFileFor(this.rom, this.configuration);
       } catch (e) {
@@ -374,6 +400,7 @@ export default {
     // What stops saving for the SD card ('' when nothing does): the SD card takes 64K ROMs too (for the Encore).
     sdProblem() {
       if (!this.rom) return 'There is no built ROM yet: use "Update ROM" first.';
+      if (this.concerto) return concertoSdProblem(this.rom);
       try {
         harmonySdExtensionFor(this.rom, this.configuration);
         return '';
@@ -382,13 +409,16 @@ export default {
       }
     },
     modeProblem() {
-      return this.settings.mode === 'sd' ? this.sdProblem : this.romProblem;
+      return this.mode === 'sd' ? this.sdProblem : this.romProblem;
     },
     needsEncore() {
-      return harmonyNeedsEncore(this.rom, this.configuration);
+      return !this.concerto && harmonyNeedsEncore(this.rom, this.configuration);
     },
     sdFileName() {
       if (!this.rom) return '';
+      // (The .a78 as it is, header and all: the Concerto reads the game's type from the header. A single game is found by the first
+      // seven letters of its name, autorom, at the top of the card.)
+      if (this.concerto) return this.settings.sdTarget === 'single' ? 'autorom.a78' : `${this.romName}.a78`;
       try {
         const extension = harmonySdExtensionFor(this.rom, this.configuration);
         // (A single game for the 2600+ is found by its name, at the top of the card; the cart works out its type.)
@@ -407,14 +437,14 @@ export default {
   },
   watch: {
     open(isOpen) {
-      if (isOpen && this.settings.mode === 'sd') this.refreshSd();
+      if (isOpen && this.mode === 'sd') this.refreshSd();
       // (The ROM's bankswitch file, fetched if it is not there yet.)
       if (isOpen && this.armName) ensureHarmonyArmFile(this.armName);
     },
     armName(name) {
       if (this.open && name) ensureHarmonyArmFile(name);
     },
-    'settings.mode'(mode) {
+    mode(mode) {
       if (this.open && mode === 'sd') this.refreshSd();
     },
   },

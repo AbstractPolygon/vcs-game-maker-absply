@@ -694,6 +694,13 @@ export default (Blockly) => {
   Blockly.BBasic['input_controller_get'] = function() {
     return ['0', Blockly.BBasic.ORDER_ATOMIC];
   };
+  // The second console's draw order blocks (blocks/sprites.js): not in the 2600 toolbox; the 2600 draws its two players in a fixed order.
+  Blockly.BBasic['sprite_player_draw_layer'] = function() {
+    return ' rem Draw layer: only on the second console\n';
+  };
+  Blockly.BBasic['sprite_player_draw_order'] = function() {
+    return ' rem Draw order: only on the second console\n';
+  };
   // The second console's Picture blocks (blocks/picture.js): not in the 2600 toolbox either; they do nothing there.
   Blockly.BBasic['picture_show'] = function() {
     return ' rem Show picture: only on the second console\n';

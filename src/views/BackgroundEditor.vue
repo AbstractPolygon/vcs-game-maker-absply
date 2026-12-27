@@ -365,6 +365,16 @@
                       </v-btn>
                     </div>
                     </template>
+                    <!-- (In the tile sheet, below 100%, the card's buttons are gone: the confirmation is kept, with no button, so the Delete key
+                         still deletes the selected tiles, asked 2026-12-23; see hooks/delete-shortcut.js.) -->
+                    <confirm-delete-menu
+                      v-else
+                      no-button
+                      :title="tileDeleteQuestion(tile.id, 'tile')"
+                      :selected="tile.id === selectedTileId && selectedTileIds.includes(tile.id)"
+                      :activator-title="tileDeleteQuestion(tile.id, 'tile').replace('?', '')"
+                      @confirm="handleDeleteTile(tile)"
+                    />
                   </template>
                 </pixel-editor>
               </div>

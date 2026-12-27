@@ -38,6 +38,9 @@ export const lastBankBlocks7800 = (zoneHeight) => Math.max(1, Math.ceil(12288 / 
 export const ZONE_HEIGHTS_7800 = [8, 16];
 export const SCREEN_HEIGHTS_7800 = [192, 208, 224];
 export const DISPLAY_MODES_7800 = ['160A', '320A', '320B'];
+// The ROM Options' Cartridge type (cartType7800, asked 2026-12-24): 'standard' (flat or SuperGame, by the ROM size) or 'mcp', the MCP
+// developer cart (7800basic's set mcpdevcart on: the banks are switched by a write to $3000, not $8000; no difference without banks).
+export const CART_TYPES_7800 = [{text: 'Standard', value: 'standard'}, {text: 'MCP dev cart', value: 'mcp'}];
 // (scorePalette7800 and textPalette7800: the palettes the score's digits and the text are drawn in, see generators/b7800/score.js and
 // text.js; scoreColor7800 the color of its palette the score is drawn in: 7 and 3 is white, as the 2600's score starts. doubleWide7800:
 // 7800basic's set doublewide, characters (the tiles, the score's digits, the letters) 2 bytes wide, or 1 when it is off. pokeySound: the POKEY sound
@@ -48,11 +51,16 @@ export const DISPLAY_MODES_7800 = ['160A', '320A', '320B'];
 // second half of the ROM only the graphics chip reads, asked 2026-12-20; doubleBuffer7800: 7800basic's doublebuffer, the frame drawn into a
 // second set of display lists while the first is shown (generators/b7800.js frameLines), asked 2026-12-21; evenSpeed7800: in a 160 mode, the
 // sprites' moves left and right by 141/256, kept in 256ths of a pixel (a 160 pixel is 1.82 times as wide as a line is high, so a pixel
-// across went 1.82 times as far as a line down), asked 2026-12-22: generators/b7800/sprites.js and motion.js.)
+// across went 1.82 times as far as a line down), asked 2026-12-22: generators/b7800/sprites.js and motion.js; drawByY7800: the sprites drawn in
+// the order of their bottom edges on the screen, the lowest in front (within a draw layer), asked 2026-12-23: generators/b7800/sprites.js.
+// dualPokey7800: with POKEY sound, a second POKEY at $440 (a dual POKEY cartridge): POKEY 5 to 8, channels 6 to 9; pokeyFixed7800: POKEY
+// taken to be at $450 and not looked for (7800basic's set pokeysupport $450; the Concerto's POKEY can not be read, so looking for it fails
+// there), asked 2026-12-23: generators/b7800/sound.js.)
 export const DEFAULTS_7800 = {romSize7800: '32k', zoneHeight7800: 16, screenHeight7800: 192, displayMode7800: '160A',
   sprites7800: DEFAULT_SPRITE_COUNT_7800, scorePalette7800: 7, scoreColor7800: 3, textPalette7800: 0, doubleWide7800: true,
   titlePalettes7800: 4, pokeySound: false, topBand7800: 0, bottomBand7800: 0, pausesGame7800: true, zoneProtection7800: false,
-  debugColor7800: false, bankset7800: false, doubleBuffer7800: false, evenSpeed7800: false};
+  debugColor7800: false, bankset7800: false, doubleBuffer7800: false, evenSpeed7800: false, drawByY7800: false,
+  dualPokey7800: false, pokeyFixed7800: false, cartType7800: 'standard'};
 
 // The most zones a status band takes (topBand7800, bottomBand7800: see generators/b7800/bands.js): a third of the screen, so the sprites'
 // area between them keeps the time 7800basic's work at its top and bottom needs.
@@ -78,6 +86,7 @@ export const options7800Of = (config) => {
     zoneProtection: config.zoneProtection7800 === true,
     debugColor: config.debugColor7800 === true,
     bankset: config.bankset7800 === true,
+    mcpDevCart: config.cartType7800 === 'mcp',
     doubleBuffer: config.doubleBuffer7800 === true,
     // (The name in the .a78 header, see headerName7800Of.)
     headerName: headerName7800Of(config),
@@ -144,7 +153,7 @@ export const tooBigMessage7800 = (text, romSize) => {
 };
 
 // Runs a built ROM in the emulator (the AtariVox option plugs one in, as on the 2600, and the controllers the program reads are plugged
-// into their ports, {port: kind}, driven by the mouse over the picture: see tools/js7800/worker-entry.js).
+// into their ports, {port: kind}, driven by the mouse over the picture: see tools/js7800/worker-entry.js and tools/test7800-wasm/controllers.go).
 const loadInEmulator = (config, output, atariVox, controllers = {}) => {
   try {
     applyEmulatorConsole(config);

@@ -1,6 +1,6 @@
 <template>
   <v-menu v-model="open" top :absolute="!!anchor" :position-x="anchor ? anchor.x : 0" :position-y="anchor ? anchor.y : 0">
-    <template v-slot:activator="{ on, attrs }">
+    <template v-if="!noButton" v-slot:activator="{ on, attrs }">
       <v-btn
         :title="activatorTitleWithKey"
         icon
@@ -66,6 +66,8 @@ export default {
     // confirmation (see hooks/delete-shortcut.js); selectPriority lets a frame win over its card.
     selected: {type: Boolean, default: false},
     selectPriority: {type: Number, default: 0},
+    // No trash-can button: the confirmation is only opened by the Delete key (the tile sheets below 100% zoom, asked 2026-12-23).
+    noButton: {type: Boolean, default: false},
   },
   data() {
     return {

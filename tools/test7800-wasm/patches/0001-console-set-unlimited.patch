@@ -1,0 +1,14 @@
+diff --git a/tools/test7800-wasm/vendor/github.com/jetsetilly/test7800/hardware/limiter.go b/tools/test7800-wasm/vendor/github.com/jetsetilly/test7800/hardware/limiter.go
+index 951a170..167f2ce 100644
+--- a/tools/test7800-wasm/vendor/github.com/jetsetilly/test7800/hardware/limiter.go
++++ b/tools/test7800-wasm/vendor/github.com/jetsetilly/test7800/hardware/limiter.go
+@@ -68,3 +68,9 @@ func (l *limiter) Nudge() {
+ 	default:
+ 	}
+ }
++
++// SetUnlimited makes the console run as fast as it is stepped: the frame limiter's Wait() returns at once. (A change of VCS Game
++// Maker's, tools/test7800-wasm/patches: in the browser the page paces the frames, and a wait would hold up the worker.)
++func (con *Console) SetUnlimited() {
++	con.limit.wait = func() {}
++}

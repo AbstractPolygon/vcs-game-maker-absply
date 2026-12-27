@@ -14,7 +14,11 @@
 // 2 has played to its end, 3 got to its end this frame). Only the sprites the blocks name are kept; they start shown, on animation 0.
 //
 // Every frame (commongamelogic, between clearscreen and drawscreen) each sprite's animation moves on and the shown ones are drawn, the
-// highest number first, so Player 0 is drawn over the others as on the 2600.
+// highest number first, so Player 0 is drawn over the others as on the 2600. The draw order blocks and the Options tab's Draw sprites by
+// height on the screen (asked 2026-12-23) draw them in the order of _sprord instead: a byte a sprite, its place in the table (bits 0 to 5)
+// and its draw layer (bits 6 and 7, 0 to 3), the first drawn first (so behind the others). _sordsort puts it in the order of the layers
+// each frame, keeping the order within a layer, or within a layer by the sprites' bottom edges (the lowest last, in front) with the
+// option on; Bring to front and Send to back move a sprite to the end or the start of the list, so to the front or the back of its layer.
 import {usePlayerAnimationsStorage} from '../../hooks/project';
 import {processPlayerAnimationsStorageDefaults} from '../bbasic/sprites';
 import {clampFrameDuration} from '../../utils/duration';
@@ -137,6 +141,19 @@ export default (Blockly, B) => {
     if (property === 'animation') return setAnimationLines(sprite, `${at('_spra', sprite)} + ${delta}`, 255, !loopOf(block)).join('\n') + '\n';
     if (property === 'frame') return setFrameLines(sprite, `${at('_sprf', sprite)} + ${delta}`).join('\n') + '\n';
     throw notYet(block, property === 'flip' ? 'Horizontal flip' : property);
+  };
+
+  // A sprite's draw layer (0 to 3: a higher layer is drawn in front), and Bring to front / Send to back (in its layer): see the draw
+  // order at the top and in spriteProgram.
+  forBlock['sprite_player_draw_layer'] = function(block) {
+    const sprite = spriteOf(block);
+    B.drawLayersUsed = true;
+    return [`temp2 = ${value(block, 'LAYER') || '0'}`, 'asm', `ldx #${sprite}`, 'jsr _sordlayer', 'end'].join('\n') + '\n';
+  };
+  forBlock['sprite_player_draw_order'] = function(block) {
+    const sprite = spriteOf(block);
+    B.drawOrderUsed = true;
+    return ['asm', `ldx #${sprite}`, `jsr ${block.getFieldValue('ORDER') === 'back' ? '_sordback' : '_sordfront'}`, 'end'].join('\n') + '\n';
   };
 
   forBlock['sprite_player_animation_select'] = function(block) {
@@ -441,9 +458,47 @@ export default (Blockly, B) => {
       ...(this.spriteNoise ? ['_sprno', '_sprnh'] : [])].forEach((name) => {
       this.devVars.get(this.devVar(name)).bytes = count;
     });
+    // (The draw order: see the top. The bottom edges come from the frames' boxes.)
+    const ordered = this.drawLayersUsed || this.drawOrderUsed || this.drawByY;
+    const sorted = this.drawLayersUsed || this.drawByY;
+    if (ordered) this.devVar('_sprord', count);
+    if (this.drawByY) this.boxTablesUsed = true;
     const graphics = this.spriteGraphics();
     const list = graphics.animations;
     const v = (name) => this.devVar(name);
+    const ord = ordered ? v('_sprord') : null;
+    const order = ordered ? v('_spro') : null;
+    // _sordlayer: the layer of sprite X to temp2 (its two low bits, put in bits 6 and 7). _sordfront and _sordback: sprite X to the end and
+    // to the start of the list, the others moved up one. _sordsort: an insertion sort of the list (a few compares a frame when it is in
+    // order already) by the layer, then (by height) the bottom edge _sordbot gives, of the sprite in A: its y and its frame's height (255 at
+    // most). temp1 to temp6 are used, X and Y.
+    const orderLines = ordered ? ['asm',
+      ...(this.drawLayersUsed ? ['@_sordlayer', 'stx temp1', 'lda temp2', 'and #3', 'lsr', 'ror', 'ror', 'sta temp2', `ldx #${count - 1}`,
+        '@_sordl1', `lda ${ord},x`, 'and #$3F', 'cmp temp1', 'beq _sordl2', 'dex', 'bpl _sordl1', 'rts',
+        '@_sordl2', 'ora temp2', `sta ${ord},x`, 'rts'] : []),
+      ...(this.drawOrderUsed ? ['@_sordfront', 'stx temp1', 'ldx #0',
+        '@_sordf1', `lda ${ord},x`, 'and #$3F', 'cmp temp1', 'beq _sordf2', 'inx', `cpx #${count}`, 'bne _sordf1', 'rts',
+        '@_sordf2', `lda ${ord},x`, 'sta temp2',
+        '@_sordf3', `cpx #${count - 1}`, 'beq _sordf4', `lda ${ord}+1,x`, `sta ${ord},x`, 'inx', 'jmp _sordf3',
+        '@_sordf4', 'lda temp2', `sta ${ord},x`, 'rts',
+        '@_sordback', 'stx temp1', `ldx #${count - 1}`,
+        '@_sordb1', `lda ${ord},x`, 'and #$3F', 'cmp temp1', 'beq _sordb2', 'dex', 'bpl _sordb1', 'rts',
+        '@_sordb2', `lda ${ord},x`, 'sta temp2',
+        '@_sordb3', 'cpx #0', 'beq _sordb4', `lda ${ord}-1,x`, `sta ${ord},x`, 'dex', 'jmp _sordb3',
+        '@_sordb4', 'lda temp2', `sta ${ord}`, 'rts'] : []),
+      ...(sorted ? ['@_sordsort', 'lda #1', 'sta temp4',
+        '@_sords1', 'lda temp4', `cmp #${count}`, 'bcs _sords9', 'tay', `lda ${ord},y`, 'sta temp1',
+        ...(this.drawByY ? ['and #$3F', 'jsr _sordbot', 'sta temp2'] : []),
+        '@_sords2', 'cpy #0', 'beq _sords5', `lda ${ord}-1,y`, 'sta temp5', 'and #$C0', 'sta temp3', 'lda temp1', 'and #$C0', 'cmp temp3',
+        'bcc _sords4',
+        ...(this.drawByY ? ['bne _sords5', 'lda temp5', 'and #$3F', 'jsr _sordbot', 'cmp temp2', 'beq _sords5', 'bcc _sords5'] : ['jmp _sords5']),
+        '@_sords4', 'lda temp5', `sta ${ord},y`, 'dey', 'jmp _sords2',
+        '@_sords5', 'lda temp1', `sta ${ord},y`, 'inc temp4', 'jmp _sords1',
+        '@_sords9', 'rts'] : []),
+      ...(this.drawByY ? ['@_sordbot', 'tax', 'stx temp6', `lda ${v('_spra')},x`, 'tax', 'lda _animstart,x', 'ldx temp6', 'clc',
+        `adc ${v('_sprf')},x`, 'tax', 'lda _framehgt,x', 'ldx temp6', 'clc', `adc ${v('_spry')},x`, 'bcc _sordbot1', 'lda #255',
+        '@_sordbot1', 'rts'] : []),
+      'end', ''] : [];
     const effects = this.spriteEffectsProgram(this.slotMark('count'), list[0].name);
     const [w, anim, frame, once, flags, timer, index] = ['_sprw', '_sprv', '_sprfr', '_spran', '_sprflags', '_sprtm', '_spri'].map(v);
     const [px, py] = ['_plotx', '_ploty'].map(v);
@@ -465,6 +520,7 @@ export default (Blockly, B) => {
       'rts', 'end', ''] : [];
     const subroutines = [
       ...evenX,
+      ...orderLines,
       '@_sprsetanim',
       `if ${anim} >= ${list.length} then ${anim} = 0`,
       // (255: the frame it is on when the animation stays the same, else the first.)
@@ -566,9 +622,9 @@ export default (Blockly, B) => {
       // (Not while the title is drawn in its loop: see b7800/titlescreen.js. With a Player card the animations go on, and the page draws
       // Player 0 and 1.)
       ...(this.titleLoopBit() && !this.titlePlayers ? [`if ${this.titleLoopBit()} then goto _sprloopend`] : []),
-      `${index} = ${count}`,
-      '@_sprloop',
-      `${index} = ${index} - 1`,
+      // (In the draw order: the list sorted first.)
+      ...(ordered ? [...(sorted ? ['asm', 'jsr _sordsort', 'end'] : []), `${order} = 0`, '@_sprloop', `${index} = ${arr('_sprord', order)} & 63`] :
+        [`${index} = ${count}`, '@_sprloop', `${index} = ${index} - 1`]),
       `${flags} = ${arr('_sprs', index)} & %11110111`,
       `${once} = ${arr('_spra', index)}`,
       `if ${flags}{2} then goto _sprdraw`,
@@ -604,15 +660,17 @@ export default (Blockly, B) => {
         `${px} = ${px} + ${arr('_sprx', index)}`, plot, `${copies} = _sprcopy3[${copies}]`, `if !${copies} then goto _sprnext`,
         `${px} = ${copies} + ${arr('_sprx', index)}`, plot] : []),
       '@_sprnext',
-      `if ${index} then goto _sprloop`,
+      ...(ordered ? [`${order} = ${order} + 1`, `if ${order} < ${count} then goto _sprloop`] : [`if ${index} then goto _sprloop`]),
       ...(this.titleLoopBit() && !this.titlePlayers ? ['@_sprloopend'] : []),
     ];
     // The sprites the blocks name start shown, on animation 0's first frame, at 0, 0; the missiles and the ball start hidden (height 0),
     // 1 color clock wide, stopped (their frame is their height), the ball in palette 7.
-    const setup = [...[...this.spritesUsed].sort((a, b) => a - b).flatMap((sprite) => [
-      `${arr('_sprs', sprite)} = 1`, ...setAnimationLines(sprite, '0', 0, false)]),
-    ...[...this.objectSlots].flatMap(([name, slot]) => [`${arr('_sprs', slot)} = %100`, `${arr('_spra', slot)} = ${this.objectBase}`,
-      ...(name === 'ball' ? [`${arr('_sprp', slot)} = 7`] : [])])];
+    // (The draw order starts as by number: the highest first, layer 0.)
+    const setup = [...(ordered ? ['asm', `ldx #${count - 1}`, 'ldy #0', '@_sordinit', 'txa', `sta ${ord},y`, 'iny', 'dex', 'bpl _sordinit', 'end'] : []),
+      ...[...this.spritesUsed].sort((a, b) => a - b).flatMap((sprite) => [
+        `${arr('_sprs', sprite)} = 1`, ...setAnimationLines(sprite, '0', 0, false)]),
+      ...[...this.objectSlots].flatMap(([name, slot]) => [`${arr('_sprs', slot)} = %100`, `${arr('_spra', slot)} = ${this.objectBase}`,
+        ...(name === 'ball' ? [`${arr('_sprp', slot)} = 7`] : [])])];
     const starts = [];
     list.reduce((offset, a) => {
       starts.push(offset);

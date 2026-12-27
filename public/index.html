@@ -170,6 +170,8 @@
         // settings dialog: it runs while the project is a 7800 one (see setConsole below), with the
         // dialog's screen effects but the TV signal (see effectsBackend).
         js7800: 'js7800/js7800-worker.js',
+        // The second 7800 emulator (test7800, GPL v3: tools/test7800-wasm), the settings' 7800 emulator choice (backend7800).
+        test7800: 'js/test7800-worker.js',
       };
       const EMULATOR_SETTINGS_KEY = 'vcs-game-maker.emulatorSettings';
       const EMULATOR_SETTINGS_DEFAULTS = {
@@ -186,6 +188,10 @@
         fullscreenScaling: 'qis',
         // The 7800 emulator's palette (JS7800's, see tools/js7800/worker-entry.js): 0 is ProSystem's, the default.
         palette7800: 0,
+        // Which emulator runs a 7800 project ('js7800' or 'test7800'), and test7800's cartridge type and BIOS (see public/js/test7800-worker.js).
+        backend7800: 'js7800',
+        mapper7800: 'AUTO',
+        bios7800: false,
       };
       const readEmulatorSettings = () => {
         try {
@@ -216,7 +222,7 @@
         }
       })();
       const activeEmulatorBackend = () => {
-        if (gopher2600Console === '7800') return 'js7800';
+        if (gopher2600Console === '7800') return emulatorSettings.backend7800 === 'test7800' ? 'test7800' : 'js7800';
         if (gopher2600KeypadFallback) return 'gopher2600';
         return EMULATOR_WORKERS[emulatorSettings.backend] ? emulatorSettings.backend : 'stellerator';
       };
@@ -264,8 +270,10 @@
       // - after the driver has drawn, in the same animation frame.
       // The 7800's frames (JS7800, 320 pixels wide) go the same way, with every effect but the TV
       // signal: 6502.ts's TV signal filter takes only frames 160 pixels wide.
-      const effectsBackend = () => activeEmulatorBackend() === 'stellerator' || activeEmulatorBackend() === 'js7800';
-      const tvSignalOf = () => (activeEmulatorBackend() === 'js7800' ? 'none' : emulatorSettings.tvEmulation);
+      // (test7800's frames are 320 pixels wide too.)
+      const is7800Backend = () => activeEmulatorBackend() === 'js7800' || activeEmulatorBackend() === 'test7800';
+      const effectsBackend = () => activeEmulatorBackend() === 'stellerator' || is7800Backend();
+      const tvSignalOf = () => (is7800Backend() ? 'none' : emulatorSettings.tvEmulation);
       const stelleratorNeedsDriver = () => {
         const e = emulatorSettings;
         // Full screen always goes through the driver, so its resolution setting applies whether
@@ -367,8 +375,12 @@
             window.dispatchEvent(new CustomEvent('emulator-pxe-overrun', {detail: message.message}));
             break;
           case 'crash':
-            // (JS7800 only: the CPU jammed, as 7800basic's crash screens do; App.vue says in the build log what crashed and where)
+            // (The 7800 workers only: the CPU jammed, as 7800basic's crash screens do; App.vue says in the build log what crashed and where)
             window.dispatchEvent(new CustomEvent('emulator-crash', {detail: message}));
+            break;
+          case 'loadError':
+            // (test7800 only: it did not take the ROM, e.g. with a cartridge type the ROM is not; App.vue puts it in the build log)
+            window.dispatchEvent(new CustomEvent('emulator-load-error', {detail: message.message}));
             break;
           case 'tickDone':
             gopher2600TicksInFlight = Math.max(0, gopher2600TicksInFlight - 1);
@@ -413,6 +425,8 @@
       };
 
       let gopher2600RunningBackend = '';
+      // Whether the worker running is one of the 7800's (JS7800 or test7800).
+      const running7800 = () => gopher2600RunningBackend === 'js7800' || gopher2600RunningBackend === 'test7800';
       // Sent to a worker as soon as it is ready: the key bindings, keypads and front-panel
       // switches the page has been told about, so a replacement worker matches its predecessor.
       const replayGopher2600State = () => {
@@ -422,7 +436,7 @@
           if (gopher2600KeypadMode[port]) call('setKeypadMode', [port, true]);
         });
         if (atariVoxWanted()) call('setAtariVox', [true]);
-        if (gopher2600RunningBackend === 'js7800') call('setControllers', [controllers7800]);
+        if (running7800()) call('setControllers', [controllers7800]);
         if (gopher2600Replay.colorMode !== undefined) call('setColorMode', [gopher2600Replay.colorMode]);
         Object.keys(gopher2600Replay.difficulty).forEach((port) =>
           call('setDifficulty', [port, gopher2600Replay.difficulty[port]]));
@@ -449,6 +463,8 @@
         gopher2600Worker.postMessage({type: 'setting', name: 'debugWatch', value: debugWatch});
         gopher2600Worker.postMessage({type: 'setting', name: 'debugIdle7800', value: debugIdle7800});
         gopher2600Worker.postMessage({type: 'setting', name: 'palette7800', value: emulatorSettings.palette7800});
+        gopher2600Worker.postMessage({type: 'setting', name: 'mapper7800', value: emulatorSettings.mapper7800});
+        gopher2600Worker.postMessage({type: 'setting', name: 'bios7800', value: !!emulatorSettings.bios7800});
         // A fatal trap shows up as an error event on the worker (rate-limited
         // below: a ROM that crashes the emulator every frame would otherwise
         // restart it in a tight loop).
@@ -490,17 +506,18 @@
       };
 
       // What a 7800 program reads in its ports, {port: kind} (see loadInEmulator in src/hooks/rom-7800.js): paddles, a driving
-      // controller, a trak-ball or a mouse, which the JS7800 worker plugs in (its setControllers) and the mouse over the picture drives
-      // (the 'pointer' messages below; see tools/js7800/worker-entry.js), or a keypad, played with the keypad keys of the key mapping
-      // (so the page forwards those keys for its port, as for a 2600 keypad). Kept for a replacement worker.
+      // controller, a trak-ball or a mouse, which the 7800 workers plug in (their setControllers) and the mouse over the picture drives
+      // (the 'pointer' messages below; see tools/js7800/worker-entry.js and tools/test7800-wasm/controllers.go), or a keypad, played
+      // with the keypad keys of the key mapping (so the page forwards those keys for its port, as for a 2600 keypad).
+      // Kept for a replacement worker.
       let controllers7800 = {};
-      const controllers7800Plugged = () => gopher2600RunningBackend === 'js7800' &&
+      const controllers7800Plugged = () => running7800() &&
         Object.values(controllers7800).some((kind) => kind !== 'keypad');
       window.gopher2600.setControllers7800 = (kinds) => {
         controllers7800 = kinds && typeof kinds === 'object' ? {...kinds} : {};
         gopher2600KeypadMode.left = controllers7800[0] === 'keypad';
         gopher2600KeypadMode.right = controllers7800[1] === 'keypad';
-        if (gopher2600RunningBackend === 'js7800') gopher2600Worker.postMessage({type: 'call', name: 'setControllers', args: [controllers7800]});
+        if (running7800()) gopher2600Worker.postMessage({type: 'call', name: 'setControllers', args: [controllers7800]});
       };
       // The mouse over the picture: where it is (0 to 1 across and down), how far it moved (dx in the 7800's 160 pixels across, dy
       // in its 240 lines down) and its buttons (1 the left, 2 the right); leaving the picture lets go of the buttons. The right
@@ -535,7 +552,13 @@
         if (emulatorSettings.palette7800 !== previous.palette7800) {
           gopher2600Worker.postMessage({type: 'setting', name: 'palette7800', value: emulatorSettings.palette7800});
         }
-        if (emulatorSettings.backend !== previous.backend) switchGopher2600Worker();
+        if (emulatorSettings.mapper7800 !== previous.mapper7800) {
+          gopher2600Worker.postMessage({type: 'setting', name: 'mapper7800', value: emulatorSettings.mapper7800});
+        }
+        if (!!emulatorSettings.bios7800 !== !!previous.bios7800) {
+          gopher2600Worker.postMessage({type: 'setting', name: 'bios7800', value: !!emulatorSettings.bios7800});
+        }
+        if (emulatorSettings.backend !== previous.backend || emulatorSettings.backend7800 !== previous.backend7800) switchGopher2600Worker();
         // The next frame redraws with the new effects; a paused or idle emulator has none coming.
         stelleratorTargetSize = '';
       };
@@ -555,7 +578,7 @@
       document.addEventListener('fullscreenchange', () => {
         stelleratorTargetSize = '';
       });
-      // Which console the open project is for: '7800' runs the JS7800 worker, anything else the 2600 emulator the
+      // Which console the open project is for: '7800' runs a 7800 worker (JS7800's or test7800's, backend7800), anything else the 2600 emulator the
       // settings pick. The app calls it before it loads a ROM (src/hooks/emulator.js); a switch starts the other worker.
       window.gopher2600.setConsole = (name) => {
         const wanted = gopher2600ConsoleChoice && name === '7800' ? '7800' : '2600';

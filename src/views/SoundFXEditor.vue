@@ -973,7 +973,7 @@ import {processTextStringsStorageDefaults} from '../blocks/text-strings';
 import {frequencyForMidi, midiForPianoIndex, normalizeTiaShape, PIANO_KEY_COUNT} from '../utils/dpc-sound';
 import {tvAudioClockScale} from '../utils/tv-standard';
 import {armSettingsFrom, hasSeparateArm, settingsOfView} from '../utils/chip-settings';
-import {SOUND_CHIP_LABELS, soundChipOf} from '../utils/sound-chip';
+import {SOUND_CHIP_LABELS, dualPokeyOf, soundChipOf} from '../utils/sound-chip';
 import {POKEY_WAVES, pokeyWaveOf} from '../utils/pokey';
 import {AUDC_OPTIONS} from '../blocks/sound';
 import {DEFAULT_SOUND_EFFECTS, processSoundEffectsStorageDefaults, ARPEGGIO_DIVISION_OPTIONS,
@@ -1096,7 +1096,9 @@ export default defineComponent({
     const soundChip = computed(() => soundChipOf(configurationStorage.value || {}));
     const dpcPlusSoundCards = computed(() => !!soundChip.value);
     const chipLabel = computed(() => SOUND_CHIP_LABELS[soundChip.value] || 'ARM');
-    const chipButtonTitle = computed(() => (soundChip.value === 'pokey' ? 'The sound POKEY plays (its channels POKEY 1 to 4)' :
+    // (POKEY 1 to 8 with the dual POKEY option.)
+    const chipButtonTitle = computed(() => (soundChip.value === 'pokey' ?
+      `The sound POKEY plays (its channels POKEY 1 to ${dualPokeyOf(configurationStorage.value || {}) ? 8 : 4})` :
       'The sound the DPC+ chip plays, which the ARM mixes (channels 0, 2 and 3)'));
     const pokeyWaveItems = POKEY_WAVES.map(({value, text}) => ({value, text}));
     const pokeyWaveValue = (soundEffect) => pokeyWaveOf(soundEffect);

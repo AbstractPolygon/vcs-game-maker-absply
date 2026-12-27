@@ -39,6 +39,19 @@ const checkRunsOnHarmony = (rom, config, sd = false) => {
   }
 };
 
+// The Concerto (batari's Atari 7800 cart, the Plus too) holds a game of 512 KB at most (8BitDev's Concerto page), so 7800basic's
+// 528k does not fit. An .a78 starts with a 128-byte header (1, then ATARI7800), which is not in the cart's memory. What stops the ROM
+// going on its SD card, or '' when nothing does.
+const CONCERTO_MAX = 512 * 1024;
+const A78_HEADER = 128;
+
+export const concertoSdProblem = (rom) => {
+  const header = rom.length > A78_HEADER && String.fromCharCode(...rom.subarray(1, 10)) === 'ATARI7800' ? A78_HEADER : 0;
+  const size = rom.length - header;
+  if (size > CONCERTO_MAX) return `This ROM is ${Math.round(size / 1024)}K; the Concerto holds 512K at most.`;
+  return '';
+};
+
 // A 64K ROM, which only the Harmony Encore runs (from its SD card).
 export const harmonyNeedsEncore = (rom, config) => !!rom && rom.length === EF_SIZE && !(config && config.kernel === 'dpcplus');
 

@@ -26,6 +26,32 @@
         />
         <v-select
           v-if="js7800"
+          :value="settings.backend7800"
+          :items="backend7800Items"
+          label="Emulator"
+          :hint="backend7800Note"
+          persistent-hint
+          @change="(value) => update({backend7800: value})"
+        />
+        <v-select
+          v-if="test7800"
+          :value="settings.mapper7800"
+          :items="mapper7800Items"
+          label="Cartridge type"
+          hint="How test7800 reads the ROM. Changing it restarts the ROM."
+          persistent-hint
+          @change="(value) => update({mapper7800: value})"
+        />
+        <v-checkbox
+          v-if="test7800"
+          :input-value="settings.bios7800"
+          label="Run the BIOS"
+          hint="The console's start-up (the Atari logo and the cartridge check) before the game. Changing it restarts the ROM."
+          persistent-hint
+          @change="(value) => update({bios7800: !!value})"
+        />
+        <v-select
+          v-if="js7800 && !test7800"
           :value="settings.palette7800"
           :items="palette7800Items"
           label="Palette"
@@ -151,6 +177,19 @@ export default {
         {text: '6502.ts (fast, screen effects)', value: 'stellerator'},
         {text: 'gopher2600 (cycle-exact WebAssembly)', value: 'gopher2600'},
       ],
+      // The 7800 emulators (see public/index.html).
+      backend7800Items: [
+        {text: 'JS7800 (ProSystem)', value: 'js7800'},
+        {text: 'test7800 (jetsetilly, WebAssembly)', value: 'test7800'},
+      ],
+      // test7800's cartridge types (its -mapper option, see tools/test7800-wasm/main.go).
+      mapper7800Items: [
+        {text: 'Auto (from the .a78 header)', value: 'AUTO'},
+        {text: 'A78 (the header is needed)', value: 'A78'},
+        {text: 'ELF', value: 'ELF'},
+        {text: 'SN', value: 'SN'},
+        {text: 'Eagle', value: 'EAGLE'},
+      ],
       // JS7800's palettes (see tools/js7800/worker-entry.js).
       palette7800Items: [
         {text: 'ProSystem default', value: 0},
@@ -200,10 +239,19 @@ export default {
     stellerator() {
       return this.settings.backend === 'stellerator';
     },
-    // The open project is a 7800 one: the 7800 emulator runs (there is no choice of emulator), with its palette and the effects but
-    // the TV signal (see public/index.html). The dialog shows only the settings of the emulator running.
+    // The open project is a 7800 one: a 7800 emulator runs (JS7800 or test7800, backend7800), with the effects but the TV signal (see
+    // public/index.html). The dialog shows only the settings of the emulator running.
     js7800() {
       return !!this.info && this.info.console === '7800';
+    },
+    // The 7800 project runs on test7800 (the settings' choice for 7800 projects): its cartridge type and BIOS, and its palette.
+    test7800() {
+      return this.js7800 && this.settings.backend7800 === 'test7800';
+    },
+    backend7800Note() {
+      return this.test7800 ?
+        'test7800 is a newer emulator (by the author of gopher2600) with more cartridge types and the console\'s BIOS.' :
+        'JS7800 shows the colors the editors use (ProSystem\'s palette).';
     },
     effects() {
       return this.stellerator || this.js7800;

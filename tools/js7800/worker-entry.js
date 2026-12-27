@@ -46,6 +46,9 @@ import * as Sound from 'js7800/prosystem/Sound.js';
 import * as Memory from 'js7800/prosystem/Memory.js';
 import * as Riot from 'js7800/prosystem/Riot.js';
 import * as Tia from 'js7800/prosystem/Tia.js';
+import * as Pokey from 'js7800/prosystem/Pokey.js';
+// (The second POKEY of a dual POKEY cartridge: build.js makes './Pokey2.js' a second copy of Pokey.js, whoever imports it.)
+import * as Pokey2 from './Pokey2.js';
 import * as Sally from 'js7800/prosystem/Sally.js';
 import {hooks as audioHooks} from './stubs/audio.js';
 import {createAtariVox} from '../stellerator/atarivox.js';
@@ -585,6 +588,10 @@ const CALLS = {
   // program), and the bytes the AtariVox's speech chip has been sent (the last 128).
   tiaSound: (id) => {
     post({type: 'peek', id, values: Tia.GetSoundRegisters()});
+  },
+  // For the tests: the 16 registers of the POKEY and of the second POKEY (at $440) as last written, 32 numbers.
+  pokeySound: (id) => {
+    post({type: 'peek', id, values: [...Pokey.registers.slice(0, 16), ...Pokey2.registers.slice(0, 16)].map((v) => (v === undefined ? 0 : v))});
   },
   atariVoxSent: (id) => {
     post({type: 'peek', id, values: state.atariVox ? state.atariVox.state.sent.slice() : []});

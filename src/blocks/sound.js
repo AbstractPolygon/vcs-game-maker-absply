@@ -3,7 +3,7 @@ import * as Blockly from 'blockly/core';
 import {SOUND_ICON} from './icon';
 import {useConfigurationStorage} from '../hooks/project';
 import {is7800} from '../utils/console';
-import {soundChipOf} from '../utils/sound-chip';
+import {dualPokeyOf, soundChipOf} from '../utils/sound-chip';
 
 /*
 0 No sound (silent).
@@ -79,11 +79,21 @@ export const POKEY_CHANNEL_OPTIONS = [
   ['POKEY 3', '4'],
   ['POKEY 4', '5'],
 ];
+// With the dual POKEY option, the second POKEY's four too (channels 6 to 9; nothing plays on them when the console has no POKEY).
+export const DUAL_POKEY_CHANNEL_OPTIONS = [
+  ...POKEY_CHANNEL_OPTIONS,
+  ['POKEY 5', '6'],
+  ['POKEY 6', '7'],
+  ['POKEY 7', '8'],
+  ['POKEY 8', '9'],
+];
 
 // Whether the second console's sounds can play on POKEY.
-export const pokeyOn = () => soundChipOf((useConfigurationStorage() && useConfigurationStorage().value) || {}) === 'pokey';
+const projectConfig = () => (useConfigurationStorage() && useConfigurationStorage().value) || {};
+export const pokeyOn = () => soundChipOf(projectConfig()) === 'pokey';
 
-export const channelOptions = () => (pokeyOn() ? POKEY_CHANNEL_OPTIONS : dpcPlusChipOn() ? DPC_PLUS_CHANNEL_OPTIONS : CHANNEL_OPTIONS);
+export const channelOptions = () => (pokeyOn() ? (dualPokeyOf(projectConfig()) ? DUAL_POKEY_CHANNEL_OPTIONS : POKEY_CHANNEL_OPTIONS) :
+  dpcPlusChipOn() ? DPC_PLUS_CHANNEL_OPTIONS : CHANNEL_OPTIONS);
 
 Blockly.Blocks['simple_sound_set'] = {
   init: function() {

@@ -36,6 +36,11 @@ export const EMULATOR_SETTINGS_DEFAULTS = {
   // The 7800 emulator's palette, one of JS7800's (0 ProSystem's; 1 to 3 Cool, Warm and Hot, dark; 4 to 6 the same, light). Only the
   // emulator's picture: the editors keep the colors of the default, 0 (ProSystem's; see utils/palette-7800.js).
   palette7800: 0,
+  // Which emulator runs a 7800 project: 'js7800' (JS7800) or 'test7800' (jetsetilly's, tools/test7800-wasm). test7800's cartridge type
+  // ('AUTO' from the .a78 header, 'A78', 'ELF', 'SN' or 'EAGLE') and whether it runs the console's BIOS before the game.
+  backend7800: 'js7800',
+  mapper7800: 'AUTO',
+  bios7800: false,
   // Whether an AtariVox (speech) is plugged into the Player 2 port. Only gopher2600 has one, so
   // turning it on runs gopher2600.
 };

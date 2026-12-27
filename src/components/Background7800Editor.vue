@@ -216,6 +216,16 @@
                     </v-btn>
                   </div>
                 </template>
+                <!-- (In the tile sheet, below 100%, the card's buttons are gone: the confirmation is kept, with no button, so the Delete key still
+                     deletes the selected tiles, asked 2026-12-23; see hooks/delete-shortcut.js.) -->
+                <confirm-delete-menu
+                  v-else-if="allTiles.length > 1"
+                  no-button
+                  :title="() => tileDeleteQuestion(tile)"
+                  :selected="tile.id === selectedTileId && selectedTileIds.includes(tile.id)"
+                  :activator-title="() => tileDeleteQuestion(tile).replace('?', ' (the backgrounds lose it too)')"
+                  @confirm="handleDeleteTile(tile)"
+                />
               </template>
               <template v-slot:toolbar-end>
                 <v-btn icon small title="Copy this tile's image" class="flat-icon-btn" @click="handleCopyTile(tile)">

@@ -36,7 +36,7 @@ import {isVoiceInstrument} from '../../utils/note-speech';
 import {dpcSettings} from '../../utils/chip-settings';
 import {convertSoundToDpcPlus, frequencyForMidi, frequencyForTia, isDpcPlusSound} from '../../utils/dpc-sound';
 import {pokeyAudfFor, pokeyWaveOf, tiaForPokey} from '../../utils/pokey';
-import {soundChipOf} from '../../utils/sound-chip';
+import {dualPokeyOf, soundChipOf} from '../../utils/sound-chip';
 
 // The most frames a run holds (the 7 low bits of its first byte; 127 would make the marker's 255 with bit 7).
 export const MAX_RUN_FRAMES = 126;
@@ -109,8 +109,12 @@ const volumeFrames = (soundEffect, length) => {
 // POKEY's channels 1 to 4 are channels 2 to 5. Their streams are runs of 5 bytes: the frames (and bit 7 for the start of a music note),
 // POKEY's AUDF, its AUDC (the waveform in the high bits, the volume in the low four), and for a console without POKEY the TIA's AUDF and
 // AUDC nearest the sound (its volume the same; POKEY 1 and 2 play on the TIA's channels 0 and 1 then, POKEY 3 and 4 not at all).
+// With the dual POKEY option (dualPokey7800) POKEY 5 to 8 are channels 6 to 9, the second POKEY's at $440 (silent with no POKEY).
 export const POKEY_FIRST_CHANNEL = 2;
-export const isPokeyChannel = (channel) => channel >= POKEY_FIRST_CHANNEL && channel <= 5;
+export const SECOND_POKEY_FIRST_CHANNEL = 6;
+export const isPokeyChannel = (channel) => channel >= POKEY_FIRST_CHANNEL && channel <= 9;
+// A POKEY channel the project has: POKEY 5 to 8 only with the dual POKEY option.
+const hasPokeyChannel = (channel, config) => isPokeyChannel(channel) && (channel < SECOND_POKEY_FIRST_CHANNEL || dualPokeyOf(config));
 
 // A card as the chip plays it: its chip settings (utils/chip-settings.js) and its note (dpcFrequency, worked out from its TIA sound when it
 // has none).
@@ -179,7 +183,7 @@ const makePokeyPlan = (config) => {
   };
   const soundFrequency = (sound) => Number(chipCardOf(sound, config).dpcFrequency) || 0;
   return {
-    isChannel: (channel) => isPokeyChannel(Number(channel)),
+    isChannel: (channel) => hasPokeyChannel(Number(channel), config),
     waveIdForSound: (sound) => pokeyWaveOf(sound),
     pitchIdForSound: (sound) => idOfHz(soundFrequency(sound)),
     pitchIdForTia: (audc, raw) => idOfHz(frequencyForTia(audc, raw, config)),
@@ -249,11 +253,11 @@ export default (Blockly, B) => {
   const value = (block, name) => B.valueToCode(block, name, B.ORDER_NONE);
   const config = () => (useConfigurationStorage() && useConfigurationStorage().value) || {};
   const muted = () => !!config().muteAllAudio;
-  // Whether the sounds can play on POKEY (the POKEY sound option): its channels are 2 to 5.
+  // Whether the sounds can play on POKEY (the POKEY sound option): its channels are 2 to 5, and 6 to 9 with the dual POKEY option.
   const pokeyOn = () => soundChipOf(config()) === 'pokey';
   const channelOf = (block) => {
     const channel = Number(block.getFieldValue('CHANNEL'));
-    if (pokeyOn() && isPokeyChannel(channel)) return channel;
+    if (pokeyOn() && hasPokeyChannel(channel, config())) return channel;
     return channel === 1 ? 1 : 0;
   };
   const asm = (lines) => ['asm', ...lines, 'end'].join('\n') + '\n';
@@ -355,7 +359,7 @@ export default (Blockly, B) => {
     const cfg = config();
     const songs = found.map(({id, song}) => {
       const channels = [...musicChannelsUsedBySong(song)].map(Number)
-          .filter((channel) => channel === 0 || channel === 1 || (pokeyPlan && isPokeyChannel(channel))).sort();
+          .filter((channel) => channel === 0 || channel === 1 || (pokeyPlan && hasPokeyChannel(channel, cfg))).sort((a, b) => a - b);
       const allClips = songClips(song);
       const clips = songPlayedClips(song, allClips);
       const placed = Array.isArray(song.clips) && song.clips.length > 0;
@@ -409,6 +413,7 @@ export default (Blockly, B) => {
     if (!songs.length) return null;
     this.musicMade = {songs, watch, ids: byId, bits: avox.bits};
     if (songs.some((entry) => entry.channels.some(isPokeyChannel))) this.sound.pokey = true;
+    if (songs.some((entry) => entry.channels.some((channel) => channel >= SECOND_POKEY_FIRST_CHANNEL))) this.sound.pokey2 = true;
     return this.musicMade;
   };
 
@@ -564,15 +569,19 @@ export default (Blockly, B) => {
     this.sound = {streams: new Map(), sfx: blocks.some((block) => SFX_BLOCKS.includes(block.type)),
       // (Whether POKEY plays anything: a sound block on one of its channels here, a song on one in musicData.)
       pokey: blocks.some((block) => ['soundfx_play', 'simple_sound_set', 'soundfx_stop'].includes(block.type) && isPokeyChannel(channelOf(block))),
+      // (Whether the second POKEY plays anything, the same way: channels 6 to 9.)
+      pokey2: blocks.some((block) => ['soundfx_play', 'simple_sound_set', 'soundfx_stop'].includes(block.type) &&
+        channelOf(block) >= SECOND_POKEY_FIRST_CHANNEL),
       maxUsed: blocks.some((block) => block.type === 'soundfx_max_volume'),
       loops: blocks.some((block) => ['soundfx_play', 'simple_sound_set'].includes(block.type) && block.getFieldValue('LOOP') === 'TRUE')};
   };
 
   // The lines of commongamelogic that play the sound: the music's runs, then the sound effects', each channel's counted down and the next
   // one started when it is over.
-  // The channels the sound's bytes are kept for (read with X): the TIA's two, and POKEY's four after them when it plays anything.
+  // The channels the sound's bytes are kept for (read with X): the TIA's two, and POKEY's four after them when it plays anything, and the
+  // second POKEY's four after those when it plays anything.
   B.soundChannels = function() {
-    return this.sound.pokey ? 6 : 2;
+    return this.sound.pokey ? (this.sound.pokey2 ? 10 : 6) : 2;
   };
   B.soundFrameLines = function() {
     const lines = [];
@@ -594,6 +603,7 @@ export default (Blockly, B) => {
     // (The channels' bytes side by side, read with X: in the RAM from $2200.)
     const channelCount = this.soundChannels();
     const pokey = channelCount > 2;
+    const pokey2 = channelCount > 6;
     const arrays = (names) => names.forEach((name) => this.devVar(name, channelCount));
     // The volume in A written to channel X's AUDV, kept under the limit.
     const writeVolume = (label) => [...(max ? [`cmp ${max}`, `bcc ${label}`, `lda ${max}`, `@${label}`] : []), 'sta AUDV0,x'];
@@ -607,9 +617,15 @@ export default (Blockly, B) => {
           ...(max ? ['and #$0F', `cmp ${max}`, 'bcc _pkread1', `lda ${max}`, '@_pkread1', 'sta temp4', 'lda (temp1),y', 'and #$F0', 'ora temp4'] : []),
           'sta temp4', 'iny', 'lda (temp1),y', 'sta temp5', 'iny', 'lda (temp1),y', 'sta temp6', 'rts',
           // Writes them to POKEY's channel X - 1 (its AUDF and AUDC are at 2 (X - 2) and one after it from pokeybase); with no POKEY (7800basic's
-          // pokeydetected 0) channels 2 and 3 write the TIA's channels 0 and 1, and channels 4 and 5 nothing.
-          '@_pkwrite', 'lda pokeydetected', 'beq _pkwrite1', 'txa', 'asl', 'sec', 'sbc #4', 'tay', 'lda temp3', 'sta (pokeybase),y', 'iny',
-          'lda temp4', 'sta (pokeybase),y', 'rts',
+          // pokeydetected 0) channels 2 and 3 write the TIA's channels 0 and 1, and channels 4 to 9 nothing. With the second POKEY, channels 6
+          // to 9 are its channels X - 5, at $440 + 2 (X - 6). Each write first picks its chip at $45D, 1 for the one at $45x and 0 for the
+          // one at $44x (batari's way for HOKEY, which has both behind one set of registers; on other dual POKEY cartridges it is a write of
+          // SEROUT, which changes nothing).
+          '@_pkwrite', 'lda pokeydetected', 'beq _pkwrite1',
+          ...(pokey2 ? ['cpx #6', 'bcs _pkwrite3', 'lda #1', 'sta $045D'] : []),
+          'txa', 'asl', 'sec', 'sbc #4', 'tay', 'lda temp3', 'sta (pokeybase),y', 'iny', 'lda temp4', 'sta (pokeybase),y', 'rts',
+          ...(pokey2 ? ['@_pkwrite3', 'lda #0', 'sta $045D', 'txa', 'asl', 'sec', 'sbc #12', 'tay', 'lda temp3', 'sta $0440,y', 'iny',
+            'lda temp4', 'sta $0440,y', 'rts'] : []),
           '@_pkwrite1', 'cpx #4', 'bcs _pkwrite2', 'lda temp5', 'sta AUDF0-2,x', 'lda temp6', 'sta AUDC0-2,x', 'lda temp4', 'and #$0F',
           'sta AUDV0-2,x',
           '@_pkwrite2', 'rts',
@@ -742,9 +758,18 @@ export default (Blockly, B) => {
         });
       }));
     }
-    const setup = [...(max ? [`${max} = 15`] : []), 'AUDV0 = 0', 'AUDV1 = 0'];
-    // (POKEY: 7800basic finds it when the game starts, at $450 or $4000, and points pokeybase at it.)
+    const setup = [...(max ? [`${max} = 15`] : []), 'AUDV0 = 0', 'AUDV1 = 0',
+      // (With the second POKEY: both chips set up as 7800basic sets up the one, their channels silent, AUDCTL 0 and SKCTL 3 (out of
+      // reset), each picked first at $45D as _pkwrite does, as 7800basic's setup did not pick one; not when there is no POKEY, as then
+      // pokeybase may point at cartridge memory.)
+      ...(pokey2 ? ['asm', 'lda pokeydetected', 'beq _pkinit3', 'lda #0', 'sta $045D', 'ldy #8', '@_pkinit1', 'sta $0440,y', 'dey',
+        'bpl _pkinit1', 'lda #3', 'sta $044F', 'lda #1', 'sta $045D', 'lda #0', 'ldy #8', '@_pkinit2', 'sta (pokeybase),y', 'dey',
+        'bpl _pkinit2', 'ldy #15', 'lda #3', 'sta (pokeybase),y', '@_pkinit3', 'end'] : [])];
+    // (POKEY: 7800basic finds it when the game starts, at $450 or $4000, and points pokeybase at it; with the POKEY always at $450 option
+    // (pokeyFixed7800) it is taken to be at $450, not looked for. The second POKEY is marked in the .a78 header as at $440, with the first at
+    // $450, for emulators and cartridges that read it; ^ is a space in 7800basic's set 7800header.)
+    const fixed = !!config().pokeyFixed7800;
     return {subroutines: subroutines.join('\n'), asmTables: ['asm', ...tables, 'end'].join('\n'), setup,
-      options: pokey ? ['set pokeysupport on'] : []};
+      options: pokey ? [fixed ? 'set pokeysupport $450' : 'set pokeysupport on', ...(pokey2 ? ['set 7800header \'set^pokey@440\''] : [])] : []};
   };
 };

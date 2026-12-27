@@ -1103,6 +1103,52 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'extensions': ['sprite_player_field_sync'],
       'tooltip': 'Plays or pauses the animation.',
     },
+    // The draw order of the second console's sprites (asked 2026-12-23; generators/b7800/sprites.js): a sprite's draw layer, and the
+    // front or the back of its layer.
+    {
+      'type': 'sprite_player_draw_layer',
+      'message0': `${icon} Player %1 draw layer %2`,
+      'args0': [
+        {
+          'type': 'field_dropdown',
+          'name': 'PLAYER',
+          'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
+        },
+        {
+          'type': 'input_value',
+          'name': 'LAYER',
+          'check': 'Number',
+        },
+      ],
+      'inputsInline': true,
+      'previousStatement': null,
+      'nextStatement': null,
+      colour,
+      'extensions': ['sprite_player_field_sync'],
+      'tooltip': 'Sets the sprite\'s draw layer, 0 to 3: a sprite on a higher layer is drawn in front of those on lower ones. All start on 0.',
+    },
+    {
+      'type': 'sprite_player_draw_order',
+      'message0': `${icon} Player %1 to the %2 of its layer`,
+      'args0': [
+        {
+          'type': 'field_dropdown',
+          'name': 'PLAYER',
+          'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
+        },
+        {
+          'type': 'field_dropdown',
+          'name': 'ORDER',
+          'options': [['front', 'front'], ['back', 'back']],
+        },
+      ],
+      'previousStatement': null,
+      'nextStatement': null,
+      colour,
+      'extensions': ['sprite_player_field_sync'],
+      'tooltip': 'Draws the sprite in front of (or behind) the other sprites of its draw layer. With Draw sprites by height on the screen ' +
+        'on, the height decides and this only orders sprites at the same height.',
+    },
     // Points this player directly at a slice of the ROM's bank 1 code
     // (plus a runtime offset) instead of one of its defined animation
     // frames - the classic Yars' Revenge "neutral zone" trick: real batari

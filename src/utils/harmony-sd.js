@@ -5,8 +5,9 @@
 // their folder picker (showDirectoryPicker). A folder is {label, path} in the desktop app (the path kept for next time) or
 // {label, handle} in a browser (kept until the page is reloaded).
 
-// The extensions the HarmonyCart program opens as ROMs (its file filter), compared in any case.
-const ROM_EXTENSIONS = new Set(['a26', 'bin', 'rom', '2k', '4k', 'f4', 'f4s', 'f6', 'f6s', 'f8', 'f8s', 'fa', 'fe', '3f', '3e', 'e0',
+// The extensions the HarmonyCart program opens as ROMs (its file filter), and a78 for the Concerto's Atari 7800 games, compared in
+// any case.
+const ROM_EXTENSIONS = new Set(['a26', 'a78', 'bin', 'rom', '2k', '4k', 'f4', 'f4s', 'f6', 'f6s', 'f8', 'f8s', 'fa', 'fe', '3f', '3e', 'e0',
   'e7', 'cv', 'ua', 'ar', 'dpc', '084', 'cu']);
 const FOLDER_KEY = 'vcsgm-harmony-sd-folder';
 // The deepest folder and the most files listed (an SD card full of ROMs stays quick).

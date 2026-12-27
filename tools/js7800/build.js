@@ -35,7 +35,9 @@ const STUBS = [
 // and the memory's data line, and the lines of a driving controller, trak-ball or mouse) and sees the writes to the RIOT's timer (where
 // 7800basic's controller reads start); the paddles of worker-entry.js see the program's
 // writes to VBLANK (its bit 7 dumps the paddles' capacitors) with their cycle, and give bit 7 of INPT0 to INPT3 (a capacitor charged) and
-// of INPT0 to INPT5 for a keypad (its columns) as they are read; the TIA's sound registers can be read (for the tests' tiaSound call); a KIL opcode jams the CPU (see the Sally.js entry).
+// of INPT0 to INPT5 for a keypad (its columns) as they are read; the TIA's sound registers can be read (for the tests' tiaSound call); a KIL opcode jams the CPU (see the Sally.js entry);
+// a dual POKEY cartridge (the header's pokey@440 with pokey@450) has a second POKEY at $440 (Pokey2, a second copy of Pokey.js, see the
+// plugin), run and heard with the first (Memory, Cartridge, Sound and ProSystem entries).
 const PATCHES = [
   {file: /[\\/]prosystem[\\/]Tia\.js$/, edits: [
     ['export {', 'function GetSoundRegisters() {\n  return [...tia_audc, ...tia_audf, ...tia_audv];\n}\n\nexport {\n  GetSoundRegisters,'],
@@ -62,6 +64,33 @@ const PATCHES = [
       '      if (lock && address == 1 && memory_pot_hook) {\n        memory_SyncRiot();\n        memory_pot_hook.vblank(data & 0xFF, Riot.GetCycles());\n' +
       '      }\n      if (!lock) {\n'],
     ['export {', 'export {\n  SetPortHook,\n  SetPotHook,'],
+    // A second POKEY at $440 to $44F (the .a78 header's pokey@440, with pokey@450 a dual POKEY cartridge; see Pokey2 below).
+    ['import * as Pokey from "./Pokey.js"', 'import * as Pokey from "./Pokey.js"\nimport * as Pokey2 from "./Pokey2.js"\n' +
+      'var cartridge_pokey440 = false;'],
+    ['  // banksets changes (pokey@800)\n  if (!cartridge_pokey_write_only) {\n', '  if (cartridge_pokey440 && address >= 0x0440 && address < 0x0450) {\n' +
+      '    return Pokey2.GetRegister(0x4000 + (address - 0x0440));\n  }\n\n  // banksets changes (pokey@800)\n  if (!cartridge_pokey_write_only) {\n'],
+    ['  // banksets changes (pokey@800)\n  if (cartridge_pokey && (\n', '  if (cartridge_pokey440 && address >= 0x0440 && address < 0x0450) {\n' +
+      '    Pokey2.SetRegister(0x4000 + (address - 0x0440), data);\n    return;\n  }\n\n  // banksets changes (pokey@800)\n  if (cartridge_pokey && (\n'],
+    ['  cartridge_pokey800 = Cartridge.IsPokey800Enabled();\n', '  cartridge_pokey800 = Cartridge.IsPokey800Enabled();\n' +
+      '  cartridge_pokey440 = Cartridge.IsPokey440Enabled();\n'],
+  ]},
+  // The header's POKEY at $440 (bit 10 of the cartridge type, or the version 4 audio byte's low three bits 1 (POKEY at $440) or 3 (at $440
+  // and $450), as 7800basic's 7800header writes them).
+  {file: /[\\/]prosystem[\\/]Cartridge\.js$/, edits: [
+    ['  cartridge_pokey800 = (header[53] & 0x80) ? true : false;\n', '  cartridge_pokey800 = (header[53] & 0x80) ? true : false;\n' +
+      '  cartridge_pokey440 = (header[53] & 0x04) || (header[0] >= 4 && ((header[67] & 7) === 1 || (header[67] & 7) === 3)) ? true : false;\n'],
+    ['var cartridge_pokey450 = false;', 'var cartridge_pokey450 = false;\nvar cartridge_pokey440 = false;\n' +
+      'function IsPokey440Enabled() {\n  return cartridge_pokey440;\n}'],
+    ['  IsPokey450Enabled,', '  IsPokey450Enabled,\n  IsPokey440Enabled,'],
+  ]},
+  // The second POKEY runs and is heard beside the first: both a little quieter when there are two (as HOKEY lowers each of its cores).
+  {file: /[\\/]prosystem[\\/]Sound\.js$/, edits: [
+    ['import * as Pokey from "./Pokey.js"', 'import * as Pokey from "./Pokey.js"\nimport * as Pokey2 from "./Pokey2.js"'],
+    ['      target[targetIndex++] = tia[sourceIndex] + (pokey ? pokey[sourceIndex] : 0);',
+      '      target[targetIndex++] = tia[sourceIndex] + (pokey ? (Cartridge.IsPokey440Enabled() ? ' +
+      '0.7 * (pokey[sourceIndex] + Pokey2.buffer[sourceIndex]) : pokey[sourceIndex]) : 0);'],
+    ['   pokey_Clear();\n', '   pokey_Clear();\n   if (Cartridge.IsPokey440Enabled()) Pokey2.Clear();\n'],
+    ['  Pokey.SetSampleRate(rate);', '  Pokey.SetSampleRate(rate);\n  Pokey2.SetSampleRate(rate);'],
   ]},
   // POKEY runs 113.5 of its clocks a line (the CPU's), two samples a line: a sample takes 56.75 clocks, 57, 57, 57 then 56, and not 57
   // every time (which played POKEY 0.44% sharp, about 8 cents above the TIA).
@@ -92,14 +121,41 @@ const PATCHES = [
       '  prosystem_cycles += (cycles << 2) + (Memory.GetSlowAccesses() << 1);\n' +
       '  if (cpu_step_hook) cpu_step_hook(step_pc, prosystem_cycles - start);\n'],
     ['export {', 'export {\n  SetCpuStepHook,'],
+    // The second POKEY (Pokey2) is reset, run and cleared with the first when the header has it.
+    ['import * as Pokey from "./Pokey.js"', 'import * as Pokey from "./Pokey.js"\nimport * as Pokey2 from "./Pokey2.js"'],
+    ['Pokey.SetCyclesPerScanline(CYCLES_PER_SCANLINE);', 'Pokey.SetCyclesPerScanline(CYCLES_PER_SCANLINE);\n' +
+      'Pokey2.SetCyclesPerScanline(CYCLES_PER_SCANLINE);'],
+    ['    Pokey.Reset();\n    Xm.Reset();\n', '    Pokey.Reset();\n    Pokey2.Reset();\n    Xm.Reset();\n'],
+    ['      pokey_Process(2);\n', '      pokey_Process(2);\n      if (Cartridge.IsPokey440Enabled()) Pokey2.Process(2);\n'],
+    ['    if (cartridge_pokey || cartridge_xm) pokey_Scanline();\n', '    if (cartridge_pokey || cartridge_xm) pokey_Scanline();\n' +
+      '    if (Cartridge.IsPokey440Enabled()) Pokey2.Scanline();\n'],
+    ['  Pokey.Reset();\n  Pokey.Clear(true);\n}', '  Pokey.Reset();\n  Pokey.Clear(true);\n  Pokey2.Reset();\n  Pokey2.Clear(true);\n}'],
   ]},
 ];
+
+// The text of a core file with its PATCHES made (each change must find its text once, or the build stops); null for a file not changed.
+const patched = (file) => {
+  const patch = PATCHES.find((entry) => entry.file.test(file));
+  if (!patch) return null;
+  let text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  patch.edits.forEach(([from, to]) => {
+    const at = text.indexOf(from);
+    if (at === -1 || text.indexOf(from, at + 1) !== -1) throw new Error(`${path.basename(file)}: the text to change is not there once: ${from}`);
+    text = text.replace(from, to);
+  });
+  return text;
+};
 
 const js7800Plugin = {
   name: 'js7800',
   setup(build) {
     // 'js7800/...' is a file of the checkout's src/js.
     build.onResolve({filter: /^js7800\//}, (args) => ({path: path.join(sourceJs, args.path.slice('js7800/'.length))}));
+    // './Pokey2.js' (Memory, Sound and ProSystem after PATCHES) is a second copy of Pokey.js, with its patches: the second POKEY of a dual
+    // POKEY cartridge, at $440 (a separate module with separate state, so the two chips play apart).
+    build.onResolve({filter: /^\.\/Pokey2\.js$/}, () => ({path: path.join(sourceJs, 'prosystem', 'Pokey.js'), namespace: 'pokey2'}));
+    build.onLoad({filter: /.*/, namespace: 'pokey2'}, (args) => ({contents: patched(args.path), loader: 'js',
+      resolveDir: path.dirname(args.path)}));
     // The page modules the core imports are swapped for the stubs.
     build.onResolve({filter: /\.js$/}, (args) => {
       if (!args.importer || args.importer.startsWith(__dirname)) return undefined;
@@ -108,16 +164,9 @@ const js7800Plugin = {
       return stub ? {path: path.join(__dirname, 'stubs', stub.file)} : undefined;
     });
     // The core files that are changed (see PATCHES).
-    build.onLoad({filter: /[\\/]prosystem[\\/](Riot|Memory|Tia|ProSystem|Pokey|Sally)\.js$/}, (args) => {
-      const patch = PATCHES.find((entry) => entry.file.test(args.path));
-      if (!patch) return undefined;
-      let text = fs.readFileSync(args.path, 'utf8').replace(/\r\n/g, '\n');
-      patch.edits.forEach(([from, to]) => {
-        const at = text.indexOf(from);
-        if (at === -1 || text.indexOf(from, at + 1) !== -1) throw new Error(`${path.basename(args.path)}: the text to change is not there once: ${from}`);
-        text = text.replace(from, to);
-      });
-      return {contents: text, loader: 'js'};
+    build.onLoad({filter: /[\\/]prosystem[\\/](Riot|Memory|Tia|ProSystem|Pokey|Sally|Cartridge|Sound)\.js$/}, (args) => {
+      const text = patched(args.path);
+      return text === null ? undefined : {contents: text, loader: 'js'};
     });
     // The palettes are imported as data URLs (Palette.FromBase64 reads what follows the comma).
     build.onLoad({filter: /\.pal$/}, (args) => ({

@@ -407,13 +407,15 @@
               <v-icon>mdi-bug-outline</v-icon>
             </v-btn>
             <debug-settings-dialog v-if="debugAvailable"></debug-settings-dialog>
-            <!-- The Harmony Cart popup (its icon here): connect the cart, the bankswitch files, the settings, saving for its SD card. -->
+            <!-- The Harmony Cart popup (its icon here): connect the cart, the bankswitch files, the settings, saving for its SD card. For an
+                 Atari 7800 project it is the Concerto's, saving for its SD card only. -->
             <harmony-cart-dialog
               ref="harmonyCartDialog"
               :rom="compiledRomBytes ? compiledRomBytes.output : null"
               :configuration="configurationStorage || {}"
               :disabled-reason="harmonyDisabledReason"
               :rom-name="romBaseName()"
+              :concerto="console7800"
             />
             <key-mapping-dialog></key-mapping-dialog>
             <emulator-settings-dialog></emulator-settings-dialog>
@@ -1087,6 +1089,7 @@ export default {
     window.addEventListener('emulator-debug', this.handleEmulatorDebug);
     window.addEventListener('emulator-pxe-overrun', this.handlePxeOverrun);
     window.addEventListener('emulator-crash', this.handleEmulatorCrash);
+    window.addEventListener('emulator-load-error', this.handleEmulatorLoadError);
     this.sendDebugWatch();
     this.emulatorWatchdogTimer = window.setInterval(this.checkEmulatorCanvas, EMULATOR_WATCHDOG_INTERVAL);
   },
@@ -1101,6 +1104,7 @@ export default {
     window.removeEventListener('emulator-debug', this.handleEmulatorDebug);
     window.removeEventListener('emulator-pxe-overrun', this.handlePxeOverrun);
     window.removeEventListener('emulator-crash', this.handleEmulatorCrash);
+    window.removeEventListener('emulator-load-error', this.handleEmulatorLoadError);
     if (this.emulatorResizeObserver) {
       this.emulatorResizeObserver.disconnect();
       this.emulatorResizeObserver = null;
@@ -1155,31 +1159,31 @@ export default {
     // Whether the Write ROM button shows (a cart connected, the ROM's bankswitch file added; never for PXE). Reads harmonyCart
     // and harmonyArmFiles so it updates when either changes.
     harmonyReady() {
-      if (this.harmonyDisabledReason || !this.harmonyCart || !this.harmonyArmFiles) return false;
+      if (this.console7800 || this.harmonyDisabledReason || !this.harmonyCart || !this.harmonyArmFiles) return false;
       return harmonyReadyFor(this.compiledRomBytes ? this.compiledRomBytes.output : null, this.configurationStorage || {});
     },
     // The bankswitch file the built ROM needs, while a cart is there (null when none or no cart).
     harmonyArmWanted() {
       const rom = this.compiledRomBytes ? this.compiledRomBytes.output : null;
-      if (!this.harmonyCart || !rom) return null;
+      if (this.console7800 || !this.harmonyCart || !rom) return null;
       try {
         return harmonyArmFileFor(rom, this.configurationStorage || {});
       } catch (e) {
         return null;
       }
     },
-    // PXE projects do not run on a Harmony Cart, nor do Atari 7800 ones.
+    // PXE projects do not run on a Harmony Cart. (An Atari 7800 project's popup is the Concerto's; the Write ROM button stays hidden.)
     harmonyDisabledReason() {
-      if (this.console7800) return 'Atari 7800 ROMs do not run on a Harmony Cart';
       return isPxe(this.configurationStorage) ? 'PXE ROMs do not run on a Harmony Cart' : '';
     },
     // An Atari 7800 project (Options tab: Console): its ROM is an .a78, and Stella and the Harmony Cart are for the 2600.
     console7800() {
       return is7800(this.configurationStorage);
     },
-    // The debug info comes from 6502.ts, and from the 7800 emulator (which a 7800 project always runs, whatever the backend chosen).
+    // The debug info comes from 6502.ts, and from the 7800 emulators (JS7800 and test7800).
     debugAvailable() {
-      return this.emulatorSettings.backend === 'stellerator' || this.console7800;
+      if (this.console7800) return true;
+      return this.emulatorSettings.backend === 'stellerator';
     },
     debugText() {
       const info = this.debugInfo;
@@ -1557,6 +1561,10 @@ export default {
     handleEmulatorCrash(event) {
       const text = event.detail ? describeLastCrash7800(event.detail) : '';
       if (text) appendCompileLogOnce(text, 'error');
+    },
+    // test7800 (the second 7800 emulator) did not take the ROM, e.g. with a Cartridge type in the Emulator Settings the ROM is not.
+    handleEmulatorLoadError(event) {
+      if (event.detail) appendCompileLogOnce(`test7800 could not start the ROM: ${event.detail}. Check the Cartridge type in the Emulator Settings.`, 'error');
     },
     attachEmulator() {
       const container = document.getElementById('gopher2600-target-container');

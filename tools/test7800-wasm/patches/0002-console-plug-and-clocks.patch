@@ -1,0 +1,69 @@
+diff --git a/tools/test7800-wasm/vendor/github.com/jetsetilly/test7800/hardware/console.go b/tools/test7800-wasm/vendor/github.com/jetsetilly/test7800/hardware/console.go
+index 1d04fc18..2ae90fc2 100644
+--- a/tools/test7800-wasm/vendor/github.com/jetsetilly/test7800/hardware/console.go
++++ b/tools/test7800-wasm/vendor/github.com/jetsetilly/test7800/hardware/console.go
+@@ -41,6 +41,21 @@ type Console struct {
+ 
+ 	// frame limiter
+ 	limit *limiter
++
++	// the time the CPU has spent running instructions, and the time MARIA has held it for DMA, in MARIA's clocks (four to a
++	// CPU cycle at 1.79MHz), since the console was made. (A change of VCS Game Maker's, tools/test7800-wasm/patches: the
++	// preview's debug info.)
++	CPUClocks int
++	DMAClocks int
++}
++
++// Plug puts a controller of the caller's in a player port (0 the left, 1 the right), in place of the one there. (A change of
++// VCS Game Maker's, tools/test7800-wasm/patches: the preview's paddles, driving controllers, trak-balls and mice, which the
++// mouse over the picture drives.)
++func (con *Console) Plug(port int, p peripheral) {
++	con.players[port].Unplug()
++	con.players[port] = p
++	con.players[port].Reset()
+ }
+ 
+ type Context interface {
+@@ -291,8 +306,9 @@ func (con *Console) Step() error {
+ 	//
+ 	// if the TIA or RIOT bus is active (the memory.IsSlowAddressBus() function) then the CPU runs
+ 	// at a slower rate
++	var executing bool
+ 	tick := func() error {
+-		innerTick := func() {
++		innerTick := func() int {
+ 			var mariaRDY bool
+ 			var tiaRDY bool
+ 
+@@ -302,6 +318,9 @@ func (con *Console) Step() error {
+ 			}
+ 
+ 			for i := range mariaCycles {
++				if con.hlt && con.Mem.INPTCTRL.HaltEnabled() {
++					con.DMAClocks++
++				}
+ 				var interrupt bool
+ 				con.hlt, mariaRDY, interrupt = con.MARIA.Tick(i == mariaCycles-1)
+ 				interruptNext = interruptNext || interrupt
+@@ -320,9 +339,12 @@ func (con *Console) Step() error {
+ 
+ 			// if either the MARIA or TIA RDY pins are inactive then the CPU's RDY pin is inactive
+ 			con.rdy = mariaRDY && tiaRDY
++			return mariaCycles
+ 		}
+ 
+-		innerTick()
++		if n := innerTick(); executing {
++			con.CPUClocks += n
++		}
+ 
+ 		// consume DMA cycles (but not WSYNC cycles)
+ 		for con.hlt && con.Mem.INPTCTRL.HaltEnabled() {
+@@ -342,6 +364,7 @@ func (con *Console) Step() error {
+ 		}
+ 	}
+ 
++	executing = true
+ 	return con.MC.ExecuteInstruction(tick)
+ }
+ 

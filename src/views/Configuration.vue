@@ -57,6 +57,15 @@
             persistent-hint
             class="option-switch"
           />
+          <!-- (The sprites drawn in the order of their bottom edges, asked 2026-12-23; generators/b7800/sprites.js drawByY.) -->
+          <v-checkbox
+            :input-value="configurationState.drawByY7800 === true"
+            @change="(on) => { configurationState.drawByY7800 = !!on; handleChangeConfiguration(); }"
+            label="Draw sprites by height on the screen"
+            hint="A sprite lower on the screen is drawn in front of one higher up, within its draw layer. Off: by number, Player 0 in front."
+            persistent-hint
+            class="option-switch"
+          />
           <!-- (On unless turned off: a project from before the setting had tiles 2 bytes wide.) -->
           <v-checkbox
             :input-value="configurationState.doubleWide7800 !== false"
@@ -162,6 +171,15 @@
             hint="Over 48k switches banks. RAM adds 16K of cartridge RAM."
             persistent-hint
           />
+          <!-- (Cartridge type, asked 2026-12-24: 7800basic's set mcpdevcart; hooks/rom-7800.js CART_TYPES_7800.) -->
+          <v-select
+            :value="configurationState.cartType7800 || 'standard'"
+            @change="(value) => { configurationState.cartType7800 = value; handleChangeConfiguration(); }"
+            :items="cartTypes7800"
+            label="Cartridge type"
+            hint="MCP dev cart switches banks the way that cart does (over 48k). The emulators switch banks the standard way only."
+            persistent-hint
+          />
           <!-- (Packing, asked 2026-12-20: "compression should be checkbox options under ROM options"; generators/b7800/background.js
                charPacking.) -->
           <!-- (Banksets, asked 2026-12-20: "add an option checkbox to rom options to use banking"; generators/b7800.js.) -->
@@ -213,6 +231,25 @@
             @change="(on) => { configurationState.pokeySound = !!on; handleChangeConfiguration(); }"
             label="POKEY sound"
             hint="Four more sound channels from a POKEY chip on the cartridge."
+            persistent-hint
+            class="option-switch"
+          />
+          <!-- With POKEY sound: a second POKEY at $440 (POKEY 5 to 8), and POKEY at $450 without looking for it (generators/b7800/sound.js). -->
+          <v-checkbox
+            v-if="configurationState.pokeySound"
+            :input-value="!!configurationState.dualPokey7800"
+            @change="(on) => { configurationState.dualPokey7800 = !!on; handleChangeConfiguration(); }"
+            label="Dual POKEY"
+            hint="Four more channels (POKEY 5 to 8) from a second POKEY at $440, for dual POKEY cartridges."
+            persistent-hint
+            class="option-switch"
+          />
+          <v-checkbox
+            v-if="configurationState.pokeySound"
+            :input-value="!!configurationState.pokeyFixed7800"
+            @change="(on) => { configurationState.pokeyFixed7800 = !!on; handleChangeConfiguration(); }"
+            label="POKEY always at $450"
+            hint="Needed on a Concerto, whose POKEY can't be detected. Off: the game looks for POKEY and plays POKEY 1 and 2 on the TIA when there is none."
             persistent-hint
             class="option-switch"
           />
@@ -747,8 +784,8 @@ import {MAX_UNDO_LIMIT, MIN_UNDO_LIMIT, useUndoLimitStorage} from '../hooks/undo
 import {useEmulatorSettings} from '../hooks/emulator-settings';
 import {optionToReveal} from '../hooks/option-reveal';
 import {BANK_COUNT_BY_ROMSIZE, countUsedVariables, usesPlayer0RainbowColors} from '../hooks/rom';
-import {CONSOLE_7800, CONSOLE_CHOICE_ENABLED, DEFAULTS_7800, DISPLAY_MODES_7800, ROM_SIZES_7800, SCREEN_HEIGHTS_7800, ZONE_HEIGHTS_7800,
-  applyEmulatorConsole, bandZoneLimit7800, is7800, options7800Of} from '../hooks/rom-7800';
+import {CART_TYPES_7800, CONSOLE_7800, CONSOLE_CHOICE_ENABLED, DEFAULTS_7800, DISPLAY_MODES_7800, ROM_SIZES_7800, SCREEN_HEIGHTS_7800,
+  ZONE_HEIGHTS_7800, applyEmulatorConsole, bandZoneLimit7800, is7800, options7800Of} from '../hooks/rom-7800';
 import {clearEmulatorRom} from '../hooks/emulator';
 import {mapsToPlayfields, playfieldsToMaps7800} from '../utils/playfield-convert';
 import {scoreShown7800} from '../utils/tiles-7800';
@@ -1349,7 +1386,7 @@ export default defineComponent({
       kernelIsDpcPlus,
       kernelOptions: KERNEL_OPTIONS, kernelChoice,
       consoleOptions: CONSOLE_OPTIONS, consoleChoice, consoleIs7800, consoleChoiceEnabled: CONSOLE_CHOICE_ENABLED,
-      romSizes7800: ROM_SIZES_7800, zoneHeights7800: ZONE_HEIGHTS_7800, screenHeights7800: SCREEN_HEIGHTS_7800,
+      romSizes7800: ROM_SIZES_7800, cartTypes7800: CART_TYPES_7800, zoneHeights7800: ZONE_HEIGHTS_7800, screenHeights7800: SCREEN_HEIGHTS_7800,
       displayModes7800: DISPLAY_MODES_7800, spriteCounts7800: SPRITE_COUNTS_7800, bandZoneItems7800,
       enableMissile0BlankLines,
       loadLastProject, showStartupTips, checkForUpdates, undoLimit, MIN_UNDO_LIMIT, MAX_UNDO_LIMIT,

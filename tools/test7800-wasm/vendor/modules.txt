@@ -1,0 +1,38 @@
+# github.com/jetsetilly/test7800 v0.0.0-00010101000000-000000000000 => C:/tmp/test7800-src
+## explicit; go 1.25.0
+github.com/jetsetilly/test7800/coprocessor
+github.com/jetsetilly/test7800/coprocessor/faults
+github.com/jetsetilly/test7800/crunched
+github.com/jetsetilly/test7800/gui
+github.com/jetsetilly/test7800/hardware
+github.com/jetsetilly/test7800/hardware/arm
+github.com/jetsetilly/test7800/hardware/arm/architecture
+github.com/jetsetilly/test7800/hardware/arm/fpu
+github.com/jetsetilly/test7800/hardware/arm/rng
+github.com/jetsetilly/test7800/hardware/arm/timer
+github.com/jetsetilly/test7800/hardware/clocks
+github.com/jetsetilly/test7800/hardware/cpu
+github.com/jetsetilly/test7800/hardware/cpu/execution
+github.com/jetsetilly/test7800/hardware/cpu/instructions
+github.com/jetsetilly/test7800/hardware/cpu/registers
+github.com/jetsetilly/test7800/hardware/maria
+github.com/jetsetilly/test7800/hardware/memory
+github.com/jetsetilly/test7800/hardware/memory/bios
+github.com/jetsetilly/test7800/hardware/memory/external
+github.com/jetsetilly/test7800/hardware/memory/external/elf
+github.com/jetsetilly/test7800/hardware/memory/external/hsc
+github.com/jetsetilly/test7800/hardware/memory/inptctrl
+github.com/jetsetilly/test7800/hardware/memory/ram
+github.com/jetsetilly/test7800/hardware/peripherals
+github.com/jetsetilly/test7800/hardware/peripherals/savekey
+github.com/jetsetilly/test7800/hardware/peripherals/savekey/i2c
+github.com/jetsetilly/test7800/hardware/pokey
+github.com/jetsetilly/test7800/hardware/riot
+github.com/jetsetilly/test7800/hardware/spec
+github.com/jetsetilly/test7800/hardware/tia
+github.com/jetsetilly/test7800/hardware/tia/audio
+github.com/jetsetilly/test7800/hardware/tia/audio/mix
+github.com/jetsetilly/test7800/logger
+github.com/jetsetilly/test7800/resources
+github.com/jetsetilly/test7800/resources/fs
+# github.com/jetsetilly/test7800 => C:/tmp/test7800-src
