@@ -87,7 +87,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	if err := vcs.AttachCartridge(loader, nil); err != nil {
+	if err := vcs.InsertCartridge(loader, nil); err != nil {
 		panic(err)
 	}
 	// (attaching a cartridge puts the default controllers back, so the AtariVox is plugged in after it)

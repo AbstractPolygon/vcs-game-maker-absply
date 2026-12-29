@@ -70,7 +70,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	if err := vcs.AttachCartridge(loader, nil); err != nil {
+	if err := vcs.InsertCartridge(loader, nil); err != nil {
 		panic(err)
 	}
 	press := func(down bool) {

@@ -7,7 +7,9 @@
 // files, tilesets of separate images, flipped tiles (the cell mirrors or flips the tile, as the Playfield tab's Flip buttons do; a rotated
 // one is put in unrotated).
 // Answered 2026-12-15: the map and its tiles; a tile in the palette that fits its colors best, each pixel the nearest color of that palette
-// (the palettes stay as they are); a tile of another size is cut or filled with see-through pixels, with a note.
+// (the palettes stay as they are); a tile of another size is cut or filled with see-through pixels, with a note. Asked 2026-12-28 (the
+// colors of imported images): the Playfield tab gives fit, and a tile goes in the palette that holds its colors, or as the user answers
+// when none does (utils/palette-import-7800.js).
 // A pixel is see-through when its alpha is under half, or in an indexed PNG when it has the PNG's color 0 (incgraphic's see-through index).
 // A tile with the custom property "solid" (true) is a Solid tile. A tile with no pixel showing is the empty tile (0), unless it is solid.
 
@@ -155,10 +157,14 @@ const nearest = (colors, rgb) => colors.reduce((best, color) => {
  * @param {{format: string, tileWidth: number, tileHeight: number, palettes: !Array, tiles: !Array, minWidth: number}} project The tiles'
  *   format, a tile's size in the format's pixels, the project's palettes (utils/sprite-7800.js palettes7800Of), its tiles, the least
  *   width a map has (the tiles across the screen).
- * @return {!Promise<{name: string, map: !Object, newTiles: !Array, notes: !Array<string>}>} The map (map7800), the tiles to add (with ids
- *   after the project's), what was changed on the way. Throws an Error whose message says what is wrong.
+ * @param {?function(!Array<!Object>, !Array): !Promise<?Object>} fit Given (asked 2026-12-28: the colors of imported images), puts the
+ *   tiles in palettes by their colors (hooks/palette-import-7800.js fitImportPalettesAsking7800, a graphic a tile: the palette that holds
+ *   its colors, else as the user answers; null when the user stopped the import); not given, each tile in the palette nearest its colors.
+ * @return {!Promise<?{name: string, map: !Object, newTiles: !Array, notes: !Array<string>, palettes: ?Array}>} The map (map7800), the
+ *   tiles to add (with ids after the project's), what was changed on the way, the project's palettes after (null: not changed); null when
+ *   the import was stopped. Throws an Error whose message says what is wrong.
  */
-export const importTmx7800 = async (files, project) => {
+export const importTmx7800 = async (files, project, fit = null) => {
   const tmxFile = files.find((file) => /\.tmx$/i.test(file.name));
   if (!tmxFile) throw new Error('select the map\'s .tmx file (with its tileset images and any .tsx files)');
   const byName = new Map(files.map((file) => [baseName(file.name), file]));
@@ -242,6 +248,8 @@ export const importTmx7800 = async (files, project) => {
   let diagonal = 0;
   let unknown = 0;
   const idOf = new Map();
+  // (First each used tile's picture, then their palettes together, then the tiles.)
+  const pictures = [];
   for (const raw of used) {
     const gid = raw & GID_MASK;
     const tileset = tilesetOf(gid);
@@ -287,18 +295,32 @@ export const importTmx7800 = async (files, project) => {
       idOf.set(raw, 0);
       continue;
     }
-    // The palette whose colors are nearest the tile's, each pixel the nearest of them.
-    const best = choices.reduce((found, choice) => {
-      const cost = picture.reduce((sum, row) => sum + row.reduce((rowSum, rgb) => rowSum + (rgb ? nearest(choice.colors, rgb).d : 0), 0), 0);
-      return cost < found.cost ? {cost, choice} : found;
-    }, {cost: Infinity, choice: choices[0]}).choice;
-    const pixels = picture.map((row) => row.map((rgb) => (rgb ? nearest(best.colors, rgb).value : 0)));
-    const key = keyOf(best.palette, pixels);
+    pictures.push({raw, picture, solid, turn});
+  }
+  // Each tile in the palette that holds its colors (fit), or in the palette whose colors are nearest the tile's, each pixel the nearest.
+  const fitted = fit ? await fit(pictures.map(({raw, picture}) => ({name: `tile ${raw & GID_MASK} of the map`, format, frames: [picture]})),
+      palettes) : null;
+  if (fit && !fitted) return null;
+  for (const [i, {raw, picture, solid, turn}] of pictures.entries()) {
+    let palette;
+    let pixels;
+    if (fitted) {
+      palette = fitted.results[i].palette;
+      pixels = fitted.results[i].frames[0];
+    } else {
+      const best = choices.reduce((found, choice) => {
+        const cost = picture.reduce((sum, row) => sum + row.reduce((rowSum, rgb) => rowSum + (rgb ? nearest(choice.colors, rgb).d : 0), 0), 0);
+        return cost < found.cost ? {cost, choice} : found;
+      }, {cost: Infinity, choice: choices[0]}).choice;
+      palette = best.palette;
+      pixels = picture.map((row) => row.map((rgb) => (rgb ? nearest(best.colors, rgb).value : 0)));
+    }
+    const key = keyOf(palette, pixels);
     if (known.has(key)) {
       idOf.set(raw, turnedCell7800(known.get(key), turn));
       continue;
     }
-    const tile = {id: nextId, pixels, palette7800: best.palette, solid};
+    const tile = {id: nextId, pixels, palette7800: palette, solid};
     nextId += 1;
     known.set(key, tile.id);
     newTiles.push(tile);
@@ -323,5 +345,5 @@ export const importTmx7800 = async (files, project) => {
   const cells = Array.from({length: mapHeight}, (_, y) => Array.from({length: mapWidth}, (_, x) => idOf.get(gids[y * width + x]) || 0));
   let map = {width: mapWidth, height: mapHeight, cells};
   if (mapWidth < project.minWidth) map = resizeMap(map, project.minWidth, mapHeight);
-  return {name: tmxFile.name.replace(/\.tmx$/i, ''), map, newTiles, notes};
+  return {name: tmxFile.name.replace(/\.tmx$/i, ''), map, newTiles, notes, palettes: fitted && fitted.changed ? fitted.palettes : null};
 };

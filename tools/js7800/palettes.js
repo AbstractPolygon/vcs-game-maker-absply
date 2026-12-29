@@ -129,3 +129,31 @@ fs.mkdirSync(folder, {recursive: true});
 Object.entries(files).forEach(([name, data]) => fs.writeFileSync(path.join(folder, name), data));
 fs.writeFileSync(path.join(folder, 'js7800-palettes.aseprite-extension'), zip(files));
 console.log(`${contributed.length} palettes; NTSC ProSystem $34: ${kinds[0][1][0].slice(0x34 * 3, 0x34 * 3 + 3).join(',')}`);
+
+// The app's colors of the second console follow the 7800 emulator's palette (asked 2026-12-27): src/utils/palettes-7800-data.js has
+// JS7800's 7 NTSC palettes (by the Emulator settings' Palette index) and test7800's NTSC one (tools/test7800-wasm, its
+// hardware/spec/palettes/trebor/NTSC_A78_CRTTV_BRT.pal), each 256 "rrggbb" strings by color byte; utils/palette-7800.js picks one.
+const hexOf = (bytes) => Array.from({length: 256}, (_, i) =>
+  bytes.slice(i * 3, i * 3 + 3).map((value) => value.toString(16).padStart(2, '0')).join(''));
+const test7800Pal = [...fs.readFileSync(path.join(root, 'tools', 'test7800-wasm', 'vendor', 'github.com', 'jetsetilly', 'test7800',
+    'hardware', 'spec', 'palettes', 'trebor', 'NTSC_A78_CRTTV_BRT.pal'))];
+if (test7800Pal.length !== 768) throw new Error(`test7800's palette has ${test7800Pal.length} bytes, not 768`);
+const rows = (colors, indent) => Array.from({length: 16}, (_, row) =>
+  indent + colors.slice(row * 16, row * 16 + 16).map((hex) => `'${hex}'`).join(', ') + ',').join('\n');
+const dataModule = [
+  '\'use strict\';',
+  '',
+  '// Made by tools/js7800/palettes.js (npm run build:palettes7800): do not edit. The NTSC palettes of the second console\'s emulators,',
+  '// 256 "rrggbb" strings each, by color byte: JS7800\'s 7 (the Emulator settings\' Palette: 0 ProSystem\'s; 1 to 3 Cool, Warm and Hot,',
+  '// dark; 4 to 6 the same, light), read from public/js7800/js7800-worker.js, and test7800\'s (trebor\'s NTSC CRT TV palette).',
+  'export const JS7800_PALETTES = [',
+  ...kinds[0][1].map((bytes, index) => `  // ${NAMES[index]}\n  [\n${rows(hexOf(bytes), '    ')}\n  ],`),
+  '];',
+  '',
+  'export const TEST7800_PALETTE = [',
+  rows(hexOf(test7800Pal), '  '),
+  '];',
+  '',
+].join('\n');
+fs.writeFileSync(path.join(root, 'src', 'utils', 'palettes-7800-data.js'), dataModule);
+console.log('src/utils/palettes-7800-data.js written');

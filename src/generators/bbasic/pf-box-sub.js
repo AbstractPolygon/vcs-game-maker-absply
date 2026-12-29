@@ -43,15 +43,18 @@ export const pfBoxSharingOf = (generator, boxPlayers, undoPlayers = new Set()) =
 
 export const pfBoxSubroutineName = (player, feet = false, narrow = false) => `_pfbox_${player}${feet ? ((feet === true || feet === 8) ? '_feet' : `_feet${feet}`) : ''}${narrow ? '_sw' : ''}`;
 
+// The bytes of the test the players share (sharing: what pfBoxSharingOf gives).
+export const reservePfBoxSharingDevVars = (reserveDevVarRW, sharing) => {
+  if (!sharing) return;
+  // (Read/write pool: Superchip RAM or DPC+ display memory when there is room.)
+  reserveDevVarRW(PF_BOX_SIZE, 'size byte of the player the playfield box test looks at');
+  reserveDevVarRW(PF_BOX_HEIGHT, 'height of the player the playfield box test looks at');
+  if (sharing.quick) reserveDevVarRW(PF_BOX_LAST_X, 'x of the player before its move, for the quick way into the playfield box test');
+};
+
 // The bytes the blocks of this project need: the three above when any block tries a position, and the hit byte of each
 // extra player (2 to 9) a block asks about.
-export const reservePfBoxDevVars = (reserveDevVar, reserveDevVarRW, boxPlayers, hitPlayers, sweep = false, feetHitPlayers = new Map(), feetBoxUsed = false, sharing = null) => {
-  if (sharing) {
-    // (Read/write pool: Superchip RAM or DPC+ display memory when there is room.)
-    reserveDevVarRW(PF_BOX_SIZE, 'size byte of the player the playfield box test looks at');
-    reserveDevVarRW(PF_BOX_HEIGHT, 'height of the player the playfield box test looks at');
-    if (sharing.quick) reserveDevVarRW(PF_BOX_LAST_X, 'x of the player before its move, for the quick way into the playfield box test');
-  }
+export const reservePfBoxDevVars = (reserveDevVar, reserveDevVarRW, boxPlayers, hitPlayers, sweep = false, feetHitPlayers = new Map(), feetBoxUsed = false) => {
   if (boxPlayers && boxPlayers.size) {
     reserveDevVar(PF_BOX_X, undefined, 'x of the position the playfield box test tries');
     reserveDevVar(PF_BOX_Y, undefined, 'y of the position the playfield box test tries');

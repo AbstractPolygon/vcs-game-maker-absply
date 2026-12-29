@@ -149,6 +149,11 @@ const startCounts = (config, kinds) => {
 // circle_ and bouncefind_ PXE test projects (2026-12-01, gopher2600's cycles: 1.75 a thumbulator instruction); the budget leaves the game about 180K.
 const PXE_STEP_BUDGET = 96;
 const PXE_STEP_COSTS = {none: 32, pixel: 32, sline: 7, terrain: 19, area: 7, line: 8, circle: 20, fill: 20, gravity: 12};
+// PXE: what a pixel more of a terrain's run takes off the budget in the same step (see _pfd_u3p, 3.7K cycles measured), and what the step that
+// goes on to the next position takes on top of PXE_STEP_COSTS.terrain (see _pfd_u3n: up to 30K cycles with the overhangs and the ledges, Blammo's
+// terrain, 2026-12-27).
+const PXE_TERRAIN_PIXEL_COST = 4;
+const PXE_TERRAIN_NEXT_COST = 12;
 // The playfield gravity over time on PXE (a pixel at a time through the coprocessor's functions): what a column of the row takes off the budget,
 // taken before it is done (column), and after the test of its pixel when that is on (lower: the test of the pixel under it) and when the pixel
 // falls (move: a clear and a set). A column whose pixel is off takes about 3K cycles, one that falls about 11K.
@@ -575,6 +580,12 @@ and #3`, least: 'temp2', most: 'temp3', rough: 'temp4', packed: 'temp5', seed: '
     // position, the height there, the pixel of the line, the overhang being made and the ledge. The record leaves the queue when the terrain is done.)
     const [pos, depth, pixel, over, ledge] = W;
     const [, least, most, params, caves, seed] = pfDraw.queue[0];
+    // PXE: a step draws the run of pixels of a position (to the ground, to a cave's gap or the ledge of an overhang, its end in temp4) while the frame's
+    // budget lasts, not a pixel (see _pfd_u3p). (The PXE program has no line functions, only pfpixel and pfread.)
+    const terrainRuns = !!config.pxe;
+    // Where the gap of a cave starts at this position (temp3; temp1 the pixels it jumps over): the gap of this position, in the high bits of over, is
+    // centered on the one of the whole cave, in the ledge byte, so the ends of a cave are rounded.
+    const caveGapStart = [`temp1 = ${over.read} / 16`, `temp2 = ${ledge.read} - temp1`, 'temp2 = temp2 / 2', `temp3 = ${depth.read} / 2`, 'temp3 = temp3 + temp2'];
     add(label('a3'), set(pos, 0), set(pixel, 0), set(least, 'temp2'), set(most, 'temp3'), set(over, 0), set(ledge, 0),
         // The fifth number of the record is the overhangs, the caves and tile packed: overhangs + caves * 16 + 128 for tile. The caves byte keeps the caves in bits 0-2,
         // tile in bit 3 and the slope of the ground (see _pfd_u3sl) in bits 4-7.
@@ -634,6 +645,14 @@ and #3`, least: 'temp2', most: 'temp3', rough: 'temp4', packed: 'temp5', seed: '
         'return thisbank',
         label('u3'),
         `if ${pixel.read} >= ${depth.read} then goto _pfd_u3x`,
+        ...(terrainRuns ? [
+          // (PXE: the run to the ground, or to the gap of a cave when that comes first: temp4 its end.)
+          `temp4 = ${depth.read}`,
+          `if !${params.read}{7} then goto _pfd_u3m`,
+          ...caveGapStart,
+          `if ${pixel.read} >= temp3 then goto _pfd_u3m`,
+          'if temp3 < temp4 then temp4 = temp3',
+        ] : []),
         label('u3m'),
         `if ${S.read}{1} then goto _pfd_u3h`,
         `temp1 = ${pos.read}`,
@@ -645,16 +664,19 @@ and #3`, least: 'temp2', most: 'temp3', rough: 'temp4', packed: 'temp5', seed: '
         label('u3p'),
         'gosub _pfd_plot',
         set(pixel, `${pixel.read} + 1`),
+        ...(terrainRuns ? [
+          // PXE: the run goes on in the same step (to temp4) while the frame's budget has the time of a pixel more (PXE_TERRAIN_PIXEL_COST): the step
+          // around a pixel is what takes the time (PXE_STEP_COSTS.terrain), a pixel more in it far less.
+          `if ${pixel.read} >= temp4 then goto _pfd_u3pe`,
+          ['asm', `lda ${pfDraw.budget.read}`, 'sec', `sbc #${PXE_TERRAIN_PIXEL_COST}`, 'bcc ._pfd_u3pe', `sta ${pfDraw.budget.write}`, '@end'].join('\n'),
+          'goto _pfd_u3m',
+          label('u3pe'),
+        ] : []),
         // A cave (bit 6 of the roughness and overhangs): at half the height the pixels of the gap are jumped over.
         `if ${params.read}{7} then goto _pfd_u3c`,
         'return thisbank',
         label('u3c'),
-        // (The gap of this position, in the high bits of over, is centered on the one of the whole cave, in the ledge byte: the ends of a cave are rounded.)
-        `temp1 = ${over.read} / 16`,
-        `temp2 = ${ledge.read} - temp1`,
-        'temp2 = temp2 / 2',
-        `temp3 = ${depth.read} / 2`,
-        'temp3 = temp3 + temp2',
+        ...caveGapStart,
         `if ${pixel.read} <> temp3 then return thisbank`,
         set(pixel, `${pixel.read} + temp1`),
         'return thisbank',
@@ -691,9 +713,16 @@ and #3`, least: 'temp2', most: 'temp3', rough: 'temp4', packed: 'temp5', seed: '
         'temp2 = temp1 - temp2',
         'if temp2 > temp1 then temp2 = 0',
         `if ${pixel.read} < temp2 then ${pixel.write} = temp2`,
+        // (PXE: the ledge as a run, to its top.)
+        ...(terrainRuns ? ['temp4 = temp1'] : []),
         'goto _pfd_u3m',
         // The next position.
         label('u3n'),
+        // (PXE: only with the time of it left in the frame's budget, else the next step comes back here; nothing above has changed the record.)
+        ...(terrainRuns ? [
+          `if ${pfDraw.budget.read} < ${PXE_TERRAIN_NEXT_COST} then return thisbank`,
+          `${pfDraw.budget.write} = ${pfDraw.budget.read} - ${PXE_TERRAIN_NEXT_COST}`,
+        ] : []),
         set(pos, `${pos.read} + 1`),
         `if ${S.read}{1} then goto _pfd_u3e`,
         `if ${pos.read} > ${maxColumn} then goto _pfd_u3z`,

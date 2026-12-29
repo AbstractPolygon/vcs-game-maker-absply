@@ -15,6 +15,7 @@
     <v-card>
       <v-card-title>Emulator Settings</v-card-title>
       <v-card-text class="emulator-settings-text">
+        <!-- The emulators of the console set in the Options tab. -->
         <v-select
           v-if="!js7800"
           :value="settings.backend"
@@ -55,7 +56,7 @@
           :value="settings.palette7800"
           :items="palette7800Items"
           label="Palette"
-          hint="The colors the emulator shows."
+          hint="The colors the emulator and the app show."
           persistent-hint
           @change="(value) => update({palette7800: value})"
         />
@@ -160,19 +161,19 @@
 
 import {
   EMULATOR_SETTINGS_DEFAULTS,
-  getEmulatorInfo,
   saveEmulatorSettings,
   useEmulatorSettings,
 } from '../hooks/emulator-settings';
+import {useConfigurationStorage} from '../hooks/project';
+import {is7800} from '../utils/console';
 
 export default {
   name: 'EmulatorSettingsDialog',
   data() {
     return {
       open: false,
-      // What is running (a keypad ROM runs on gopher2600 whatever is chosen); read when the
-      // dialog opens and after each change.
-      info: null,
+      // The open project's configuration (its console, set in the Options tab).
+      configuration: useConfigurationStorage(),
       backendItems: [
         {text: '6502.ts (fast, screen effects)', value: 'stellerator'},
         {text: 'gopher2600 (cycle-exact WebAssembly)', value: 'gopher2600'},
@@ -239,19 +240,20 @@ export default {
     stellerator() {
       return this.settings.backend === 'stellerator';
     },
-    // The open project is a 7800 one: a 7800 emulator runs (JS7800 or test7800, backend7800), with the effects but the TV signal (see
-    // public/index.html). The dialog shows only the settings of the emulator running.
+    // The Options tab's Console is the 7800: a 7800 emulator runs (JS7800 or test7800, backend7800), with the effects but the TV signal (see
+    // public/index.html). The dialog shows only that console's emulators and their settings. (The project's setting, not the emulator
+    // running: that one changes only when a ROM loads.)
     js7800() {
-      return !!this.info && this.info.console === '7800';
+      return is7800(this.configuration.value);
     },
     // The 7800 project runs on test7800 (the settings' choice for 7800 projects): its cartridge type and BIOS, and its palette.
     test7800() {
       return this.js7800 && this.settings.backend7800 === 'test7800';
     },
     backend7800Note() {
-      return this.test7800 ?
-        'test7800 is a newer emulator (by the author of gopher2600) with more cartridge types and the console\'s BIOS.' :
-        'JS7800 shows the colors the editors use (ProSystem\'s palette).';
+      return this.settings.backend7800 === 'test7800' ?
+        'test7800 is a newer emulator (by the author of gopher2600) with more cartridge types and the console\'s BIOS. The app shows its colors.' :
+        'JS7800 has a choice of palettes; the app shows the colors of the one chosen.';
     },
     effects() {
       return this.stellerator || this.js7800;
@@ -262,22 +264,12 @@ export default {
         'gopher2600 emulates every clock of the console. It is slower, and has no screen effects.';
     },
   },
-  watch: {
-    open(isOpen) {
-      if (isOpen) this.refreshInfo();
-    },
-  },
   methods: {
-    refreshInfo() {
-      this.info = getEmulatorInfo();
-    },
     update(change) {
       saveEmulatorSettings({...this.settings, ...change});
-      this.refreshInfo();
     },
     handleReset() {
       saveEmulatorSettings({...EMULATOR_SETTINGS_DEFAULTS});
-      this.refreshInfo();
     },
   },
 };

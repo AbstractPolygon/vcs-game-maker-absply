@@ -613,7 +613,9 @@ import {colorByteToCss} from '../utils/palette';
 import {playfieldToMatrix, resizePixelMatrixHeight, scaleRowColors, carryOverFrameColors} from '../utils/pixels';
 import {rowColorsForMove} from '../utils/row-color-move';
 import {loadImageFromFile, openFileDialogMultiple, sortImportedAnimationFrameFiles} from '../utils/file';
-import {createCroppedResizedCanvas, createResizedCanvas} from '../utils/image';
+import {createCroppedResizedCanvas, createFittedCanvas, createResizedCanvas} from '../utils/image';
+import {canvasColors7800, importSeeThrough7800} from '../utils/palette-import-7800';
+import {fitImportPalettesAsking7800, recordImportChange7800} from '../hooks/palette-import-7800';
 import {parseAsepriteSheet} from '../utils/aseprite';
 import {tvFramesPerSecond} from '../utils/tv-standard';
 import {escapeHtml} from '../utils/build-error';
@@ -1348,6 +1350,7 @@ export default defineComponent({
       openFileDialogMultiple('image/*').then((files) => {
         if (!files.length) return;
         const orderedFiles = sortImportedAnimationFrameFiles(files);
+        if (is7800Project.value) return importAnimationFrames7800(animation, orderedFiles);
         return Promise.all(orderedFiles.map((file) => loadImageFromFile(file).then((img) => imageToFramePixels(img, widthOf(animation)))))
             .then((pixelMatrices) => {
               const keptFrames = replaceFramesOnImport.value ? [] : animation.frames;
@@ -1378,6 +1381,80 @@ export default defineComponent({
       reader.onerror = reject;
       reader.readAsText(file);
     });
+
+    // Second console (asked 2026-12-28: the colors of imported images; utils/palette-import-7800.js): each image a frame in its colors, the
+    // animation in the palette that holds them (asked about when none does), one Undo step with the palettes. A frame is its image, one
+    // pixel a sprite pixel, see-through past it (an image wider or taller than a sprite can be is shrunk): its animation's width when
+    // added to its frames, else the image's (in whole bytes of the format). Added frames in another palette than the animation's keep
+    // theirs; replaced frames give the animation theirs.
+    const SPRITE_MAX_HEIGHT_7800 = 128;
+    const importSize7800 = (width, height, step, columns = null) => {
+      const scale = Math.min(1, (columns || MAX_WIDTH_7800) / Math.max(1, width), SPRITE_MAX_HEIGHT_7800 / Math.max(1, height));
+      return {columns: columns || Math.min(MAX_WIDTH_7800, Math.max(step, Math.ceil(Math.round(width * scale) / step) * step)),
+        rows: Math.max(1, Math.round(height * scale))};
+    };
+    const saveAndRedraw7800 = () => {
+      handleChildChange();
+      instance.proxy.$forceUpdate();
+    };
+    const importAnimationFrames7800 = async (animation, files) => {
+      const images = await Promise.all(files.map(loadImageFromFile));
+      const replace = replaceFramesOnImport.value;
+      const format = format7800(animation);
+      const step = widthStep7800(animation);
+      const frames = images.map((img) => {
+        const {columns, rows} = importSize7800(img.width, img.height, step, replace ? null : widthOf(animation));
+        return canvasColors7800(createFittedCanvas(img, 0, 0, img.width, img.height, columns, rows));
+      });
+      const result = await fitImportPalettesAsking7800([{name: animation.name, format, frames, palette: palette7800(animation)}],
+          palettes7800.value, importSeeThrough7800(configurationStorage.value));
+      if (!result) return;
+      const {palette, frames: pixels} = result.results[0];
+      recordImportChange7800({palettes: result.changed ? result.palettes : null, targets: [{owner: animation, fields: ['frames', 'palette7800']}],
+        change: () => {
+          const kept = replace ? [] : animation.frames;
+          let nextId = getMaxId(kept) + 1;
+          const apart = !replace && palette !== palette7800(animation);
+          if (replace) Vue.set(animation, 'palette7800', palette);
+          animation.frames = [...kept, ...pixels.map((each) => ({id: nextId++, duration: 10, pixels: each, ...(apart ? {palette7800: palette} : {})}))];
+        }, afterChange: saveAndRedraw7800});
+    };
+    // An Aseprite sheet on the second console: each frame tag an animation (as below) in the screen's first format, its frames the sheet's
+    // in their colors, the tags fitted into palettes together (a tag whose colors are in a palette another tag was given shares it).
+    const importAsepriteSheet7800 = async (sheet, img) => {
+      const existingByName = new Map(state.value.animations.map((animation) => [animation.name, animation]));
+      const graphics = sheet.tags.map((tag) => {
+        const existing = asepriteReplaceAnimations.value ? existingByName.get(tag.name) : null;
+        const format = existing ? format7800(existing) : formats7800.value[0];
+        const step = widthStepOf(format);
+        const sources = tag.frameIndexes.map((frameIndex) => sheet.frames[frameIndex]);
+        const {columns} = importSize7800(Math.max(...sources.map((source) => source.w)), 1, step);
+        const frames = sources.map((source) => {
+          const {rows} = importSize7800(source.w, source.h, step, columns);
+          return canvasColors7800(createFittedCanvas(img, source.x, source.y, source.w, source.h, columns, rows));
+        });
+        return {tag, existing, sources, name: tag.name, format, frames, palette: existing ? palette7800(existing) : null};
+      });
+      const result = await fitImportPalettesAsking7800(graphics, palettes7800.value, importSeeThrough7800(configurationStorage.value));
+      if (!result) return;
+      recordImportChange7800({palettes: result.changed ? result.palettes : null, targets: [{owner: state.value, fields: ['animations']}],
+        change: () => {
+          graphics.forEach((graphic, i) => {
+            const {palette, frames: pixels} = result.results[i];
+            let nextFrameId = 1;
+            const frames = pixels.map((each, k) => ({id: nextFrameId++, duration: graphic.sources[k].durationFrames, pixels: each}));
+            const existing = graphic.existing || (asepriteReplaceAnimations.value ? existingByName.get(graphic.name) : null);
+            if (existing) {
+              existing.frames = frames;
+              Vue.set(existing, 'palette7800', palette);
+            } else {
+              const newAnimation = {id: getMaxId(state.value.animations) + 1, name: graphic.name, format7800: graphic.format, palette7800: palette, frames};
+              state.value.animations.push(newAnimation);
+              existingByName.set(graphic.name, newAnimation);
+            }
+          });
+        }, afterChange: saveAndRedraw7800});
+    };
 
     // Imports an Aseprite "Export Sprite Sheet" (File > Export Sprite
     // Sheet in Aseprite) .json plus its sprite strip image as one or more
@@ -1423,6 +1500,7 @@ export default defineComponent({
           }
 
           loadImageFromFile(imageFile).then((img) => {
+            if (is7800Project.value) return importAsepriteSheet7800(sheet, img);
             const existingByName = new Map(state.value.animations.map((animation) => [animation.name, animation]));
             sheet.tags.forEach((tag) => {
               let nextFrameId = 1;

@@ -17,6 +17,7 @@ import {cycleScoreOn, fixFracIncs, flattenBanks, isPxe, pfBuffersOf, pfIsWide, p
 import {setMeasuredGraphicBytes, setMeasuredGraphicBytes7800, useMeasuredGraphicBytes} from '../utils/graphic-bytes';
 import {legalizeForPxe} from '../utils/pxe-legalize';
 import {preprocessBatariBasic, compileBatariBasicToAsm, assembleBatariBasic, getIncludeIdentifiers} from './bb-compiler';
+import {anchorArmResumes} from '../generators/bbasic/arm-resume';
 import {build7800PreviewRom, build7800Rom, is7800, options7800Of} from './rom-7800';
 import B7800 from '../generators/b7800';
 import {ensureTiles7800, scoreShown7800} from '../utils/tiles-7800';
@@ -2039,6 +2040,8 @@ const compileAndAssemble = async (code, siblingFiles, {squish, showScore}) => {
   cheapBankJumps(compiled, config);
   compactRainbowRestoreRoutine(compiled, config);
   retargetPoolPointers(compiled, config);
+  // (DPC+: the PC put back in its bank's addresses after each ARM call, the project's and batari Basic's, see generators/bbasic/arm-resume.js.)
+  if (config.kernel === 'dpcplus' && !isPxe(config)) compiled.mainAsm = anchorArmResumes(compiled.mainAsm);
   appendCompileLog('Assembling ROM...', 'stage');
   const compiledResult = await assembleBatariBasic(compiled.mainAsm, compiled.workDir, log);
   // (The assembly the bytes of each graphic are measured from, see utils/graphic-bytes.js.)

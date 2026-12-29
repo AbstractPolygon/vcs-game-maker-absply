@@ -506,6 +506,8 @@ import {useBackgroundCardColumnsStorage, useBackgroundsStorage, useConfiguration
 import {beginCardDelete, recordCardDelete} from '../hooks/delete-history';
 import {openFileDialogMultiple} from '../utils/file';
 import {importTmx7800} from '../utils/tmx-7800';
+import {importSeeThrough7800} from '../utils/palette-import-7800';
+import {fitImportPalettesAsking7800} from '../hooks/palette-import-7800';
 import {useCardSelection} from '../hooks/card-selection';
 import {toggleKeepingInPlace, useCollapsedIds} from '../hooks/collapse';
 import {useDragReorder, useMoveToolCardDrag} from '../hooks/drag-reorder';
@@ -1180,12 +1182,16 @@ export default defineComponent({
       let result;
       try {
         result = await importTmx7800(files, {format: format.value, tileWidth: tileWidth.value, tileHeight: zoneHeight.value,
-          palettes: palettes.value, tiles: tiles.value, minWidth: screenColumns.value});
+          palettes: palettes.value, tiles: tiles.value, minWidth: screenColumns.value},
+        (graphics, palettes) => fitImportPalettesAsking7800(graphics, palettes, importSeeThrough7800(config.value)));
       } catch (err) {
         errorStorage.value = `Import .tmx: ${err.message}.`;
         return;
       }
-      const before = beginCardDelete();
+      if (!result) return;
+      // (The palettes the tiles' colors were put in, one Undo step with the tiles and the map.)
+      const before = beginCardDelete(['vcs-game-maker.configuration']);
+      if (result.palettes) configurationStorage.value = {...config.value, palettes7800: result.palettes};
       if (Array.isArray(data.value.tileSets7800)) result.newTiles.forEach((tile) => tile.set7800 = currentTileSetId.value);
       data.value.tiles7800.push(...result.newTiles);
       if (replaceMapOnImport.value) {

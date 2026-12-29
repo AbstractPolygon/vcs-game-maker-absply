@@ -157,7 +157,7 @@ func run(path string) (time.Duration, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := vcs.AttachCartridge(loader, nil); err != nil {
+	if err := vcs.InsertCartridge(loader, nil); err != nil {
 		return 0, err
 	}
 	// Plays the game: presses fire early to start it, then holds a random direction and taps

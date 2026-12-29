@@ -3,7 +3,7 @@ import '@blockly/field-grid-dropdown';
 
 import {COLOR_ICON} from './icon';
 import {NTSC_COLORS} from '../utils/palette';
-import {NTSC_7800_COLORS} from '../utils/palette-7800';
+import {NTSC_7800_COLORS, palette7800Revision} from '../utils/palette-7800';
 import {is7800} from '../utils/console';
 import {configurationValue} from '../hooks/configuration-value';
 
@@ -42,10 +42,12 @@ export const NTSC_COLOR_OPTIONS = NTSC_COLORS.map((color, idx) => ([
 ]));
 
 // The Atari 7800's colors: every byte is one (its color, as the editors show it: utils/palette-7800.js), a hue a row. Made the first
-// time a 7800 project opens the grid.
+// time a 7800 project opens the grid, and again after the colors change (the 7800 emulator's palette).
 let colorOptions7800 = null;
+let colorOptions7800Revision = -1;
 const colorOptions7800Of = () => {
-  if (!colorOptions7800) {
+  if (!colorOptions7800 || colorOptions7800Revision !== palette7800Revision()) {
+    colorOptions7800Revision = palette7800Revision();
     colorOptions7800 = NTSC_7800_COLORS.map((color, byte) => ([
       {src: colorToDataURL(`#${color}`, SWATCH_SIZE_7800), width: SWATCH_SIZE_7800, height: SWATCH_SIZE_7800, alt: `$${byte.toString(16).toUpperCase().padStart(2, '0')}`},
       `${byte}`,

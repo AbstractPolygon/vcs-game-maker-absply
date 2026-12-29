@@ -20,8 +20,9 @@ const PROJECT_KEYS = ['workspace', 'backgrounds', 'playerAnimations', 'dataTable
 const remountKey = ref(0);
 export const useRemountKey = () => remountKey;
 
-// Called as a delete starts: what the project holds now.
-export const beginCardDelete = () => snapshotStorageKeys(PROJECT_KEYS);
+// Called as a delete starts: what the project holds now (with extraKeys, more storage keys: the configuration, for a Tiled import that
+// changes the palettes).
+export const beginCardDelete = (extraKeys = []) => snapshotStorageKeys([...PROJECT_KEYS, ...extraKeys]);
 
 const put = (snapshot) => {
   restoreStorageKeys(snapshot);

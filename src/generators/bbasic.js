@@ -105,7 +105,7 @@ import {processPlayerAnimationsStorageDefaults, generateRomNoiseChecks, generate
   playerNameOfValue, hiddenSpriteY} from './bbasic/sprites';
 import {resolveSeekArrivedWatches} from '../blocks/sprites';
 import spriteLock, {reserveLockDevVars, generateLockChecks} from './bbasic/sprite-lock';
-import {reservePfBoxDevVars, pfBoxSharingOf, generatePfHitChecks, boxModeLines} from './bbasic/pf-box-sub';
+import {reservePfBoxDevVars, reservePfBoxSharingDevVars, pfBoxSharingOf, generatePfHitChecks, boxModeLines} from './bbasic/pf-box-sub';
 import {reserveBoxDevVars, generateBoxChecks, pairKey, isPlayerName, boxHitFamilies} from './bbasic/sprite-box-width';
 import {planFlagPool, flagPoolVar, flagPoolBit, flagPoolPhaseMasks, flagPoolPhaseConflict, setFlagPhaseSource} from './bbasic/flag-pool';
 import {SCORE_LAYOUTS, SCORE_LAYOUT_FLAGS_FAMILY, dpcPlusScoreLayoutCode, scoreBarLinesOf} from './bbasic/score-layout';
@@ -1135,6 +1135,13 @@ Blockly.BBasic.init = function(workspace) {
   // The players whose position a playfield collision block tries (the Undo last move block), and the extra players (2 to 9) some
   // block asks whether they are in the playfield: those get a byte each frame (see generators/bbasic/pf-box-sub.js).
   this.pfBoxPlayers = new Set();
+  // The players a box test is asked for at the size of their whole sprite (every box test but the gravity's that stop at the lit columns:
+  // see sprites.js): only those can take the test of the players together (see pfBoxSharingOf).
+  this.pfBoxPlainPlayers = new Set();
+  this.addPfBoxPlayer = (name, plain = true) => {
+    this.pfBoxPlayers.add(name);
+    if (plain) this.pfBoxPlainPlayers.add(name);
+  };
   this.pfHitExtras = new Set();
   // The players whose lowest lines are asked about (see the box mode of the collision blocks): for each number of lines (8, 4 or 2) the players.
   this.pfHitFeet = new Map();
@@ -1156,7 +1163,7 @@ Blockly.BBasic.init = function(workspace) {
   workspace.getAllBlocks(false).forEach((block) => {
     if (!block.isEnabled()) return;
     if (block.type === 'sprite_platformer') {
-      this.pfBoxPlayers.add(/^\d+$/.test(block.getFieldValue('PLAYER')) ? `player${block.getFieldValue('PLAYER')}` : block.getFieldValue('PLAYER'));
+      this.addPfBoxPlayer(/^\d+$/.test(block.getFieldValue('PLAYER')) ? `player${block.getFieldValue('PLAYER')}` : block.getFieldValue('PLAYER'));
       this.platformerPlayers.add(`${block.getFieldValue('PLAYER')}`);
       this.platformerJumpPlayers.add(`${block.getFieldValue('PLAYER')}`);
       if (block.getFieldValue('WALLS') === 'TRUE') this.platformerWallsPlayers.add(`${block.getFieldValue('PLAYER')}`);
@@ -1171,7 +1178,7 @@ Blockly.BBasic.init = function(workspace) {
       if (block.getFieldValue('STATE') === 'landed') this.platformerLandedPlayers.add(`${block.getFieldValue('PLAYER')}`);
     } else if (block.type === 'collision_check_position') {
       const player = `player${block.getFieldValue('PLAYER')}`;
-      this.pfBoxPlayers.add(player);
+      this.addPfBoxPlayer(player);
       if (EXTRA_PLAYER_NAME.test(player)) this.pfHitExtras.add(player);
     } else if (isCollisionBlock(block)) {
       collisionNamePairs(block).forEach((names) => {
@@ -1183,8 +1190,8 @@ Blockly.BBasic.init = function(workspace) {
       });
     }
   });
-  this.pfHitExtras.forEach((player) => this.pfBoxPlayers.add(player));
-  this.pfHitFeet.forEach((players) => players.forEach((player) => this.pfBoxPlayers.add(player)));
+  this.pfHitExtras.forEach((player) => this.addPfBoxPlayer(player));
+  this.pfHitFeet.forEach((players) => players.forEach((player) => this.addPfBoxPlayer(player)));
 
   // The sprites a Lock or an Unlock block makes a child (see generators/bbasic/sprite-lock.js), and for each child the parents the
   // Lock blocks give it.
@@ -1298,7 +1305,7 @@ Blockly.BBasic.init = function(workspace) {
       this.objectGravityUsedFor.add(name);
       if (block.getFieldValue('ACTION') !== 'stop' && block.getFieldValue('LAND') === 'TRUE') {
         this.objectGravityLand.set(name, !!this.objectGravityLand.get(name) || block.getFieldValue('SPRITEWIDTH') === 'TRUE');
-        this.pfBoxPlayers.add(name);
+        this.addPfBoxPlayer(name, false);
       }
       const numberOf = (input, convert) => {
         const target = block.getInputTargetBlock(input);
@@ -1319,7 +1326,8 @@ Blockly.BBasic.init = function(workspace) {
       .flatMap((block) => stopGravityBackOutNames(block)).filter((name) => this.objectGravityUsedFor.has(name) &&
       // (Pulled down: taken back up. A pull in another direction is left as it is.)
       this.objectGravityParams[name].angle.size === 1 && this.objectGravityParams[name].angle.has(128)));
-  this.objectGravityBackOut.forEach((name) => this.pfBoxPlayers.add(name));
+  this.objectGravityLand.forEach((narrow, name) => this.addPfBoxPlayer(name, !narrow));
+  this.objectGravityBackOut.forEach((name) => this.addPfBoxPlayer(name, false));
 
   // Same early block-type pre-scan reasoning as above, for CTRLPF's  RAM
   // shadow (see reserveCtrlpfShadowDevVar's  comment in generators/
@@ -1944,7 +1952,7 @@ Blockly.BBasic.init = function(workspace) {
       collisionNamePairs(block).forEach((names) => {
         if (names.includes('player1') && names.includes('playfield')) {
           this.pfHitExtras.add('player1');
-          this.pfBoxPlayers.add('player1');
+          this.addPfBoxPlayer('player1');
         }
       });
     });
@@ -3051,7 +3059,7 @@ Blockly.BBasic.init = function(workspace) {
     if (this.widePartners[owner]) {
       if (feet) addFeetHit(feet, this.widePartners[owner]);
       else this.pfHitExtras.add(this.widePartners[owner]);
-      this.pfBoxPlayers.add(this.widePartners[owner]);
+      this.addPfBoxPlayer(this.widePartners[owner]);
     }
   };
   const overlapSprites = overlapPairsOf(this.overlapBlocks);
@@ -3093,8 +3101,8 @@ Blockly.BBasic.init = function(workspace) {
   // The fixed colors a Playfield set background / playfield color block gave under DPC+ with a color for each row (see background_set_color).
   this.bgColorOverrides = {COLUBK: new Set(), COLUPF: new Set()};
   reserveBackgroundColorFlagsDevVar(reserveDevVar, this.bgColorFlagBits, this.bgRainbowIdBits);
-  this.pfBoxSharing = pfBoxSharingOf(this, this.pfBoxPlayers, this.collisionMovePlayers);
-  reservePfBoxDevVars(reserveDevVar, reserveDevVarRW, this.pfBoxPlayers, this.pfHitExtras, this.pfBoxSweep, this.pfHitFeet, this.collisionMoveFeetPlayers.size > 0, this.pfBoxSharing);
+  // (The bytes of the test the players share are reserved once the players' lit columns are known: see reservePfBoxSharingDevVars below.)
+  reservePfBoxDevVars(reserveDevVar, reserveDevVarRW, this.pfBoxPlayers, this.pfHitExtras, this.pfBoxSweep, this.pfHitFeet, this.collisionMoveFeetPlayers.size > 0);
   // (An Undo last move block for the same player already stops it at the walls.)
   this.collisionMovePlayers.forEach((playerNum) => this.platformerWallsPlayers.delete(playerNum));
   this.platformerPlans = Object.fromEntries(Object.entries(platformerBlocks).map(([player, blocks]) => [player, platformerPlanOf(blocks)]));
@@ -3160,6 +3168,11 @@ Blockly.BBasic.init = function(workspace) {
     }
     return right < left || (left === 0 && right === 7) ? null : {left, right};
   };
+  // The test the players share: the players with a plain box test, and those whose narrow test is as wide as the sprite (callPfBox in
+  // generators/bbasic/pf-box-sub.js gives a narrow one a separate subroutine).
+  this.pfBoxSharing = pfBoxSharingOf(this, [...this.pfBoxPlayers].filter((name) => this.pfBoxPlainPlayers.has(name) || !this.playerVisibleColumns(name)),
+      this.collisionMovePlayers);
+  reservePfBoxSharingDevVars(reserveDevVarRW, this.pfBoxSharing);
   const animationWidths = (name) => new Set([...(poolOf.get(name) || [name])].flatMap((member) => {
     const used = this.usedPlayerAnimations && this.usedPlayerAnimations[member];
     return allAnimations.filter((animation, index) => !used || used.has(index)).map((animation) => ({2: 2, 4: 4})[animation.previewWidthScale] || 1);

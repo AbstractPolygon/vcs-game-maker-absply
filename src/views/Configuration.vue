@@ -341,7 +341,9 @@
             persistent-hint
             class="option-switch"
           />
+          <!-- (Not with PXE, which plays sound on the TIA only: see utils/sound-chip.js.) -->
           <v-checkbox
+            v-if="!configurationState.pxe"
             v-model="configurationState.enableDpcPlusAudio"
             @change="handleChangeConfiguration"
             label="Play sound and music with the DPC+ sound chip"

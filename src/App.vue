@@ -692,6 +692,8 @@
       </div>
     </v-main>
 
+    <palette-import-dialog-7800></palette-import-dialog-7800>
+
     <v-dialog v-model="soundKernelNotice.open" max-width="520">
       <v-card class="sound-kernel-notice">
         <v-card-title>{{ soundKernelNotice.title }}</v-card-title>
@@ -882,6 +884,7 @@ import KeyMappingDialog from './components/KeyMappingDialog.vue';
 import EmulatorSettingsDialog from './components/EmulatorSettingsDialog.vue';
 import DebugSettingsDialog from './components/DebugSettingsDialog.vue';
 import HarmonyCartDialog from './components/HarmonyCartDialog.vue';
+import PaletteImportDialog7800 from './components/PaletteImportDialog7800.vue';
 import {ensureHarmonyArmFile, harmonyReadyFor, useHarmonyArmFiles, useHarmonyCart, watchForHarmonyCart} from './hooks/harmony-cart';
 import {harmonyArmFileFor} from './utils/harmony-rom';
 import {harmonyCartText} from './utils/harmony-serial';
@@ -963,7 +966,7 @@ const TITLE_KERNEL_WATCH_NAME = '__titleKernelRunning';
 // (The lines in a frame, and the most a kernel draws, are the TV standard's: see tvFrameLines and tvPictureLines.)
 
 export default {
-  components: {KeyMappingDialog, EmulatorSettingsDialog, DebugSettingsDialog, HarmonyCartDialog},
+  components: {KeyMappingDialog, EmulatorSettingsDialog, DebugSettingsDialog, HarmonyCartDialog, PaletteImportDialog7800},
   data: () => ({
     drawer: null,
     harmonyConnectedNotice: false,

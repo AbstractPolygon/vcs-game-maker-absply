@@ -71,7 +71,7 @@ export const soundEffectChannelHasEnvelope = (workspace, channel) => {
     const data = processSoundEffectsStorageDefaults(useSoundEffectsStorage());
     // A channel the DPC+ chip plays has the settings the chip has of a sound (see utils/chip-settings.js).
     const config = (configurationStorage && configurationStorage.value) || {};
-    const chipChannel = config.kernel === 'dpcplus' && config.enableDpcPlusAudio !== false && isChipChannel(channel);
+    const chipChannel = config.kernel === 'dpcplus' && !config.pxe && config.enableDpcPlusAudio !== false && isChipChannel(channel);
     return workspace.getAllBlocks(false).some((block) =>
       block.type === 'soundfx_play' && block.isEnabled() &&
       `${block.getFieldValue('CHANNEL')}` === `${channel}` &&

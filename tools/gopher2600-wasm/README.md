@@ -20,8 +20,8 @@ consistency.
 
 ## Local changes to the vendored gopher2600
 
-`vendor/` is gopher2600 v0.58.0 (commit b2ae939, released 2026-12-20, taken the same day; before it master ec5b70d of
-2026-11-28, and 295b9e1 of 2026-10-24), with the SpeakJet module v0.5.10, and five local patches, kept in `patches/` so they can be reapplied after a re-vendor
+`vendor/` is gopher2600 v0.58.2 (commit 39f1e14, released 2026-12-27, taken the same day; before it v0.58.0 b2ae939 of
+2026-12-20, master ec5b70d of 2026-11-28, and 295b9e1 of 2026-10-24), with the SpeakJet module v0.5.10, and five local patches, kept in `patches/` so they can be reapplied after a re-vendor
 (`git apply -p1 tools/gopher2600-wasm/patches/*.patch` from the root of the repository; run from this directory git skips the paths without a word; `go mod vendor` brings back the unpatched files):
 
 - `0001-vcs-step-no-closure-allocation.patch`: `VCS.Step()` built a new closure for
@@ -53,6 +53,14 @@ Basic (a byte is full at 8 bits or more, the bits are cleared after the write si
 patches, 29 ROMs (DPC+, PXE, standard and 4K) gave the same frame hash over 2500 frames on v0.58.0 as on ec5b70d, and an
 AtariVox ROM sent the chip the same bytes and saved and loaded its memory the same way (SpeakJet 0.5.10 makes slightly different
 speech samples).
+
+At the v0.58.2 update (v0.58.1's ARM Thumb2 fixes: MVN and ORN set the zero flag on the wrong value, LSR with a zero shift, the
+carry kept for LSL with a zero shift; v0.58.2's changes are in the debugger and its GUI, not built here) the five patches applied as
+they were (0001, 0003 and 0004 with `git apply --ignore-whitespace`: the downloaded source has LF line endings, the patches CRLF).
+`VCS.AttachCartridge` is now `VCS.InsertCartridge` (the reset moved after the hook; the app passes none), renamed in `main.go`,
+`pgo-profile`, `armtime` and `atarivox-test`. The source came as GitHub's tarball of the tag (6.6 MB, unpacked without `gui/`:
+`tar -xzf Gopher2600-0.58.2.tar.gz --exclude='*/gui' --strip-components=1`), as the Thom Harte test files that made the
+repository 1.3 GB were removed on 2026-12-23.
 
 The television's frame limiter is switched off in `main.go` (`tv.SetFPSLimit(false)`):
 left on, it padded every frame to a full 16.7 ms wait, and the page paces the

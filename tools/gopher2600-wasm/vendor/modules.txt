@@ -18,7 +18,7 @@ github.com/hajimehoshi/go-mp3/internal/huffman
 github.com/hajimehoshi/go-mp3/internal/imdct
 github.com/hajimehoshi/go-mp3/internal/maindata
 github.com/hajimehoshi/go-mp3/internal/sideinfo
-# github.com/jetsetilly/gopher2600 v0.58.0 => C:/tmp/g2600v58
+# github.com/jetsetilly/gopher2600 v0.58.2 => C:/tmp/g2600v582
 ## explicit; go 1.27.4
 github.com/jetsetilly/gopher2600/archivefs
 github.com/jetsetilly/gopher2600/cartridgeloader
@@ -101,4 +101,4 @@ github.com/jetsetilly/speakjet
 # github.com/jetsetilly/supercharge v0.3.0
 ## explicit; go 1.25
 github.com/jetsetilly/supercharge/supercharge
-# github.com/jetsetilly/gopher2600 => C:/tmp/g2600v58
+# github.com/jetsetilly/gopher2600 => C:/tmp/g2600v582

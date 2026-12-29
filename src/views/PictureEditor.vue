@@ -247,7 +247,7 @@
                     >
                       <v-icon>mdi-content-duplicate</v-icon>
                     </v-btn>
-                    <!-- Import (asked 2026-12-21, as the Sprite tab's): images as frames, in the picture's colors (utils/picture-import-7800.js). -->
+                    <!-- Import (asked 2026-12-21, as the Sprite tab's): images as frames, in their colors (utils/palette-import-7800.js). -->
                     <v-menu
                       top
                       :close-on-content-click="false"
@@ -271,7 +271,7 @@
                           <v-btn
                             color="primary"
                             block
-                            title="Each image a frame, in the picture's colors; see-through and screen-colored pixels stay see-through"
+                            title="Each image a frame in its colors, in the palette that holds them (asked when none does); see-through pixels stay see-through"
                             @click="() => { importMenuOpenId = null; handleImportFrames(picture); }"
                           >
                             Choose images&hellip;
@@ -464,8 +464,10 @@ import {PICTURE_DEFAULT_DURATION_7800, PICTURE_MAX_HEIGHT_7800, newPicture7800, 
   pictureWidth7800, processPicturesStorageDefaults} from '../utils/pictures-7800';
 import {processTitleScreenStorageDefaults} from '../blocks/titlescreen';
 import {loadImageFromFile, openFileDialogMultiple, sortImportedAnimationFrameFiles} from '../utils/file';
-import {createResizedCanvas} from '../utils/image';
-import {canvasToPicturePixels7800, importSize7800} from '../utils/picture-import-7800';
+import {createFittedCanvas} from '../utils/image';
+import {importSize7800} from '../utils/picture-import-7800';
+import {canvasColors7800, cssToColor7800} from '../utils/palette-import-7800';
+import {fitImportPalettesAsking7800, recordImportChange7800} from '../hooks/palette-import-7800';
 import {resizePixelMatrixHeight} from '../utils/pixels';
 import {recordFieldsChange} from '../utils/row-color-history';
 import {resizeRowsToWidth, scaleRowsToWidth} from '../utils/wide-sprite';
@@ -717,10 +719,13 @@ export default defineComponent({
     const handleSetDuration = (picture, frame, value) => changePicture(picture, ['frames'], () => {
       picture.frames = picture.frames.map((each) => (each !== frame ? each : {...each, duration: pictureFrameDuration7800({duration: value})}));
     });
-    // Import (as the Sprite tab's): each image a frame (files numbered in their names in that order), each pixel the picture's color
-    // nearest it (utils/picture-import-7800.js). With Replace frames the frames are replaced and the picture takes the first image's size
-    // (shrunk to the widest and tallest a picture can be, its width in whole bytes); else the images are added after them at its size.
-    // One Undo step.
+    // Import (as the Sprite tab's): each image a frame (files numbered in their names in that order) in its colors, the picture in the
+    // palette of the title's that holds them, asked about when none does (asked 2026-12-28; utils/palette-import-7800.js: the palettes
+    // overwritten so are the title's). With Replace frames the frames are replaced and the picture takes the first image's size (shrunk to
+    // the widest and tallest a picture can be, its width in whole bytes) and the palette; else the images are added after them at its
+    // size, in its palette (one image pixel a picture pixel, see-through past the image; an image larger than that is shrunk). A pixel
+    // mostly see-through is see-through, and in an image without such pixels one of the screen color too.
+    // One Undo step, with the palettes.
     const importMenuOpenId = ref(null);
     const replaceFramesOnImport = ref(false);
     const handleImportFrames = (picture) => openFileDialogMultiple('image/*').then((files) => {
@@ -729,12 +734,23 @@ export default defineComponent({
         const replace = replaceFramesOnImport.value;
         const {columns, rows} = replace ? importSize7800(images[0].width, images[0].height, maxWidth(picture), PICTURE_MAX_HEIGHT_7800,
             widthStep(picture)) : {columns: width(picture), rows: height(picture)};
-        const colors = indexColors(picture);
-        const pixels = images.map((img) => canvasToPicturePixels7800(createResizedCanvas(img, columns, rows), colors, screenColor.value));
-        changePicture(picture, ['frames'], () => {
-          const kept = replace ? [] : picture.frames;
-          let id = kept.reduce((highest, frame) => Math.max(highest, Number(frame.id) || 0), 0) + 1;
-          picture.frames = [...kept, ...pixels.map((each) => ({id: id++, pixels: each, duration: PICTURE_DEFAULT_DURATION_7800}))];
+        const frames = images.map((img) => canvasColors7800(createFittedCanvas(img, 0, 0, img.width, img.height, columns, rows)));
+        return fitImportPalettesAsking7800([{name: picture.name || `Picture ${picture.id}`, format: format(picture), frames,
+          palette: palette(picture), starts: replace ? null : [palette(picture)]}], palettes.value, cssToColor7800(screenColor.value)).then((result) => {
+          if (!result) return;
+          const {palette: picked, frames: pixels} = result.results[0];
+          recordImportChange7800({palettes: result.changed ? result.palettes : null, owner: titleScreen.value,
+            targets: [{owner: picture, fields: ['frames', 'palette7800']}],
+            change: () => {
+              const kept = replace ? [] : picture.frames;
+              let id = kept.reduce((highest, frame) => Math.max(highest, Number(frame.id) || 0), 0) + 1;
+              if (replace) Vue.set(picture, 'palette7800', picked);
+              picture.frames = [...kept, ...pixels.map((each) => ({id: id++, pixels: each, duration: PICTURE_DEFAULT_DURATION_7800}))];
+            },
+            afterChange: () => {
+              saveTitleScreen();
+              redraw();
+            }});
         });
       });
     });

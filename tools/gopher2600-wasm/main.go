@@ -489,7 +489,7 @@ func (c *console) attachRom(romData []byte) error {
 	if err != nil {
 		return err
 	}
-	if err := c.vcs.AttachCartridge(loader, nil); err != nil {
+	if err := c.vcs.InsertCartridge(loader, nil); err != nil {
 		return err
 	}
 	// Attaching a cartridge puts the default controllers back in both ports (the AtariVox plugged in before it was gone)
