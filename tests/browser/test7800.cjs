@@ -46,7 +46,7 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
   await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('title') === 'Emulator Settings'); b.click(); return 1; })()`);
   await sleep(1000);
   const card = await evaluate(`(() => { const d = [...document.querySelectorAll('.v-dialog--active')].pop(); return d ? d.innerText : ''; })()`);
-  ok('settings: emulator', /test7800/.test(card), JSON.stringify(card.slice(0, 60)));
+  ok('settings: emulator', /Emulator\ntest7800/.test(card) && !/6502\.ts/.test(card), JSON.stringify(card.slice(0, 60)));
   ok('settings: cartridge type', /Cartridge type/.test(card) && /Auto \(from the \.a78 header\)/.test(card));
   ok('settings: BIOS', /Run the BIOS/.test(card));
   ok('settings: no palette', !/Palette/.test(card));
