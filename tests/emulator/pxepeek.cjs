@@ -1,4 +1,4 @@
-// usage: node pxepeek.cjs rom.bin name,name,... [plan] -> runs a PXE ROM (with its .sym.txt beside it) and after the start (WAIT frames, 400)
+// usage: node pxepeek.cjs rom.bin name,name,... [plan] (a name may be name+N, the byte N past it) -> runs a PXE ROM (with its .sym.txt beside it) and after the start (WAIT frames, 400)
 // and each step of the plan (d/u/l/r + frames, f: Fire 4 frames; 10 quiet frames after each) prints the named variables of the program,
 // read from the PXE program's memory (the software 6502 keeps its RAM in the ARM's memory, see tests/lib/pxe-ram.cjs; the 6507's RAM is not the program's).
 const fs = require('fs');
@@ -10,7 +10,12 @@ const {peekRam} = require('../lib/pxe-ram.cjs');
 (async () => {
   const [, , rom, namesText, planText = 'u1 u7 d3'] = process.argv;
   const sym = fs.readFileSync(rom.replace(/\.bin$/, '.sym.txt'), 'utf8');
-  const address = (name) => { const m = sym.match(new RegExp('^' + name + '\\s+([0-9a-f]{4})', 'mi')); return m ? parseInt(m[1], 16) : null; };
+  // (A name may be name+N: the byte N past it, for a table.)
+  const address = (text) => {
+    const [name, plus] = text.split('+');
+    const m = sym.match(new RegExp('^' + name + '\\s+([0-9a-f]{4})', 'mi'));
+    return m ? parseInt(m[1], 16) + (Number(plus) || 0) : null;
+  };
   const names = namesText.split(',');
   const cart = await makeCart(new Uint8Array(fs.readFileSync(rom)));
   const board = new Board(Config.create({tvMode: 0, enableAudio: false, randomSeed: 1}), cart);

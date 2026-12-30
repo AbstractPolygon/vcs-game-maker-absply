@@ -35,6 +35,19 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     if (await evaluate("!!window.__vcs7800 || /failed|Error while/i.test(document.body.innerText)")) break;
   }
   await sleep(1000);
+  // (DUMPDIR: the program and the PNGs it reads as DUMPDIR/game.bas, for tests/js7800/romsizes.cjs to build again; a failed build too, to
+  // find its assembler error there.)
+  const dump = async (source) => {
+    if (!process.env.DUMPDIR) return;
+    const files = JSON.parse(await evaluate(`JSON.stringify(Object.fromEntries(Object.entries(window.__vcs7800files || {}).map(([k, v]) => [k, Array.from(v)])))`) || '{}');
+    fs.mkdirSync(process.env.DUMPDIR, {recursive: true});
+    fs.writeFileSync(require('path').join(process.env.DUMPDIR, 'game.bas'), source || '');
+    Object.entries(files).forEach(([name, bytes]) => {
+      const file = require('path').join(process.env.DUMPDIR, name);
+      fs.mkdirSync(require('path').dirname(file), {recursive: true});
+      fs.writeFileSync(file, Buffer.from(bytes));
+    });
+  };
   const out = process.env.ROMOUT;
   const base = out.replace(/\.a78$/, '');
   const base64 = await evaluate("sessionStorage.getItem('vcsgm-last-loaded-rom')");
@@ -44,17 +57,7 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     fs.writeFileSync(base + '.sym', built.symbols || '');
     fs.writeFileSync(base + '.bas', built.source || '');
     fs.writeFileSync(base + '.list.txt', built.list || '');
-    // (DUMPDIR: the program and the PNGs it reads as DUMPDIR/game.bas, for tests/js7800/romsizes.cjs to build again.)
-    if (process.env.DUMPDIR) {
-      const files = JSON.parse(await evaluate(`JSON.stringify(Object.fromEntries(Object.entries(window.__vcs7800files || {}).map(([k, v]) => [k, Array.from(v)])))`) || '{}');
-      fs.mkdirSync(process.env.DUMPDIR, {recursive: true});
-      fs.writeFileSync(require('path').join(process.env.DUMPDIR, 'game.bas'), built.source || '');
-      Object.entries(files).forEach(([name, bytes]) => {
-        const file = require('path').join(process.env.DUMPDIR, name);
-        fs.mkdirSync(require('path').dirname(file), {recursive: true});
-        fs.writeFileSync(file, Buffer.from(bytes));
-      });
-    }
+    await dump(built.source);
     console.log('saved', out);
     // (LOGMATCH: a regular expression; the lines of the page (the compile log among them) it matches are printed, the warnings of a build.)
     if (process.env.LOGMATCH) {
@@ -66,6 +69,7 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
     console.log('-- not built');
     const source = await evaluate('window.__vcs7800src || ""');
     if (source) fs.writeFileSync(base + '.bas', source);
+    if (source) await dump(source);
     console.log(await evaluate(`[...document.querySelectorAll('.compile-log-info, .compile-log-error')].map((e) => e.textContent.trim()).slice(-20).join('\\n')`));
     console.log('-- error', await evaluate(`(document.querySelector('.error-message') || {}).textContent || ''`));
   }
