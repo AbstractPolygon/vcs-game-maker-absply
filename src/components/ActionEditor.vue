@@ -154,6 +154,8 @@ const build2600ToolboxXml = (enablePlayer0SpriteColors, enablePlayer1SpriteColor
     // The Tile category: the playfield tilemap, or an Atari 7800 project's tiles (which also has the tile get block).
     tileCategoryOn: projectIs7800() || (!isPxe((useConfigurationStorage() || {}).value) && !!((useConfigurationStorage() || {}).value || {}).dpcPlusTilemap),
     tiles7800On: projectIs7800(),
+    // Set score layout: with the score hidden there is none (on PXE it has the one score and the timer).
+    scoreShown: (((useConfigurationStorage() || {}).value || {}).showScore ?? true) !== false,
     // The Score left and Score right blocks (Score tab: Score layout with two scores).
     scoreLayoutOn: scoreLayoutUsable((useConfigurationStorage() || {}).value || {}),
   });

@@ -10,14 +10,24 @@ export const SCORE_LAYOUTS = {
   '3+3': {label: 'Two scores (3 + 3 digits)', file: 'score33.asm', left: 3, right: 3},
   '4+2': {label: 'Two scores (4 + 2 digits)', file: 'score42.asm', left: 4, right: 2},
   '5+1': {label: 'Two scores (5 + 1 digits)', file: 'score51.asm', left: 5, right: 1},
+  // (Drawn as the one score is, its six places the timer's: see score-timer.js.)
+  'timer': {label: 'Timer (M:SS.T)', file: null, left: 6, right: 0},
 };
 
-// The layout of a project: the setting, or normal where it cannot be used (another kernel than the standard one, the score hidden).
+// The layout of a project: the setting, or normal where it cannot be used (PXE, the score hidden).
 export const scoreLayoutOf = (config) => {
   const layout = SCORE_LAYOUTS[config.scoreLayout] ? config.scoreLayout : 'normal';
-  if (layout === 'normal') return 'normal';
+  if (layout === 'normal' || layout === 'timer') return 'normal';
   if (!scoreLayoutUsable(config)) return 'normal';
   return layout;
+};
+
+// The timer layout in a project: {used: the Score tab's layout or one a Set score layout block (used) names is the timer, first: the Score tab's is,
+// switched: the game can show the score (or two scores) as well}. On every kernel with the score showing (PXE too, which has no two score layout).
+export const scoreTimerLayoutOf = (config, used = []) => {
+  if ((config.showScore ?? true) === false) return {used: false, first: false, switched: false};
+  const first = config.scoreLayout === 'timer';
+  return {used: first || used.includes('timer'), first, switched: first ? used.some((key) => key !== 'timer') : used.includes('timer')};
 };
 
 // The amount that one point of the left score adds to the score (1000 for 3+3, 100 for 4+2 and 10 for 5+1), and the largest right score (999, 99, 9).
@@ -39,9 +49,11 @@ export const withScoreLayoutBkColor = (text, generator) => {
 // the plain case with one minikernel and nothing to switch.
 // The one score layout (normal) can be one of them: it is then drawn by a routine made from the score code of the standard kernel (scoreNormalMinikernelFrom),
 // so that the kernel can leave it out (noscore) and call the dispatcher. A project that names no other layout has no list at all.
-export const scoreLayoutKeysOf = (config, used = []) => {
+// (The timer is drawn as the one score, so it counts as normal here.)
+export const scoreLayoutKeysOf = (config, usedLayouts = []) => {
   if (!scoreLayoutUsable(config)) return [];
   const first = scoreLayoutOf(config);
+  const used = usedLayouts.map((key) => (key === 'timer' ? 'normal' : key));
   const others = Object.keys(SCORE_LAYOUTS).filter((key) => key !== first && used.includes(key));
   if (first === 'normal' && !others.length) return [];
   return [first, ...others];

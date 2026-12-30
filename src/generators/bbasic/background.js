@@ -3125,10 +3125,10 @@ ${body}
 
   Blockly.BBasic.forBlock[`draw_screen`] = function(block) {
     // Draw screen. (DPC+ and PXE keep the sprite colors in tables, not in player0color and player1color.)
-    if (((useConfigurationStorage() || {}).value || {}).kernel === 'dpcplus') return 'drawscreen\n';
+    if (((useConfigurationStorage() || {}).value || {}).kernel === 'dpcplus') return Blockly.BBasic.drawscreenLines() + '\n';
     return 'COLUP1 = player1color\n' +
       'COLUP0 = player0color\n' +
-      'drawscreen\n';
+      Blockly.BBasic.drawscreenLines() + '\n';
   };
 
   // (Re)starts the countdown generateShakeScreenChecks counts down every

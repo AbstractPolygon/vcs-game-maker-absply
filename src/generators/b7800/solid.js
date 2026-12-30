@@ -88,13 +88,14 @@ export default (Blockly, B) => {
         .join('\n') + '\n';
   };
   // A sprite in a solid tile takes back as much of its move as it needs: the move along the axis that moved; when both moved, the x
-  // only when the old x with the new y is clear, else both.
+  // when the old x with the new y is clear (along a wall), else the y when the new x with the old y is (along a floor or a ceiling), else
+  // both.
   const undoLines = (raw, {slot, feet}) => {
     const ran = flag(`undo${raw}`);
     const [ux, uy] = [v(`_unx${raw}`), v(`_uny${raw}`)];
     const [sx, sy] = [v('_sprx'), v('_spry')];
     const {byte, mask} = asmBit(ran);
-    const [go, done, moved, hit, both, xback] = ['undo', 'undo', 'undo', 'undo', 'undo', 'undo'].map((kind) => B.newLabel(kind));
+    const [go, done, moved, hit, both, xback, clear] = Array.from({length: 7}, () => B.newLabel('undo'));
     // (All assembly: its labels are not the program's.)
     return ['asm', `lda ${byte}`, `and #${mask}`, `bne ${go}`, `jmp ${done}`, `@${go}`, `lda ${byte}`, `and #${255 ^ mask}`, `sta ${byte}`,
       `ldx #${slot}`, `lda ${sx},x`, `cmp ${ux}`, `bne ${moved}`,
@@ -102,9 +103,11 @@ export default (Blockly, B) => {
       `@${moved}`, ...spriteTestAsm(slot, feet), `bne ${hit}`, `jmp ${done}`,
       `@${hit}`, `ldx #${slot}`, `lda ${sy},x`, `cmp ${uy}`, `beq ${xback}`, `lda ${sx},x`, `cmp ${ux}`, `bne ${both}`, `lda ${uy}`,
       `sta ${sy},x`, `jmp ${done}`,
-      // (Both moved: the old x with the new y; still in one, the old y too.)
-      `@${both}`, `lda ${ux}`, `sta ${sx},x`, ...spriteTestAsm(slot, feet), `beq ${done}`, `ldx #${slot}`, `lda ${uy}`, `sta ${sy},x`,
-      `jmp ${done}`,
+      // (Both moved: the old x with the new y, the new x kept on the stack; still in one, the new x with the old y; still, the old x too.)
+      `@${both}`, `lda ${sx},x`, 'pha', `lda ${ux}`, `sta ${sx},x`, ...spriteTestAsm(slot, feet), `beq ${clear}`,
+      `ldx #${slot}`, 'pla', `sta ${sx},x`, `lda ${uy}`, `sta ${sy},x`, ...spriteTestAsm(slot, feet), `beq ${done}`,
+      `ldx #${slot}`, `jmp ${xback}`,
+      `@${clear}`, 'pla', `jmp ${done}`,
       `@${xback}`, `lda ${ux}`, `sta ${sx},x`, `@${done}`, 'end'];
   };
 

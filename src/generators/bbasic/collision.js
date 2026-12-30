@@ -625,7 +625,8 @@ export default (Blockly) => {
           `${boxY} = ${player}y`,
           box]),
         `if ${boxHit} = 0 then goto ${lab('done')}`,
-        // In a lit pixel: the move along the axis that moved is taken back; when both moved, the x only if the old x with the new y is clear.
+        // In a lit pixel: the move along the axis that moved is taken back; when both moved, the x if the old x with the new y is clear (along
+        // a wall), else the y if the new x with the old y is (along a floor or a ceiling), else both.
         `if ${player}y = ${lastY} then goto ${lab('xback')}`,
         `if ${player}x = ${lastX} then ${player}y = ${lastY} : goto ${lab('done')}`,
         `${boxX} = ${lastX}`,
@@ -633,6 +634,10 @@ export default (Blockly) => {
         box,
         `if ${boxHit} = 0 then goto ${lab('xback')}`,
         `${player}y = ${lastY}`,
+        `${boxX} = ${player}x`,
+        `${boxY} = ${lastY}`,
+        box,
+        `if ${boxHit} = 0 then goto ${lab('done')}`,
         lab('xback'),
         `${player}x = ${lastX}`,
         lab('done'),

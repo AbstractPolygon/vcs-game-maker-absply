@@ -186,7 +186,7 @@ export default (Blockly, B) => {
     const user = routine('userinterrupt', (config) => ordered(changed).flatMap((register) => {
       const topColor = config.topChanges.find(([r]) => r === register);
       return [`lda ${topColor ? `#${hex(topColor[1])}` : restoreOf.get(register)}`, `sta ${register}`];
-    }), (done) => titleSkip(done));
+    }), (done) => [...this.scoreTimerInterrupt(), ...titleSkip(done)]);
     // (_bandzones: the bottom interrupt's zone of _bandk, or the whole screen's end while the bands are off; adjustvisible when it differs
     // from the one in. The top one stays on zone 0.)
     // (7800basic's DLL on the screen first, the one adjustvisible changes: see the smooth scrolling in b7800/background.js.)
@@ -200,6 +200,7 @@ export default (Blockly, B) => {
     const shared = this.everyBankTables(tableRows.flatMap(([name, values]) => [`@${name}`, `.byte ${values.join(',')}`]));
     const tables = shared.length ? tableRows.map(([name, values]) => [`data ${name}`, values.join(', '), 'end'].join('\n')) : [];
     return {
+      hasUserInterrupt: user.length > 0,
       // (7800basic's interrupts start at the whole screen's edges: on zone 0 and on the entry after the last zone.)
       setup: [`${v('_bandk')} = 0`, `${v('_bandvb')} = ${end}`, 'gosub _bandzones'],
       subroutines: [...top, ...bottom, ...user, ...zones].join('\n'),

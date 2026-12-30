@@ -742,7 +742,7 @@ export default (Blockly, B) => {
     return `gosub ${game ? '_drawframe' : '_drawframetitle'}\n`;
   };
   // Shake screen for n frames (at most 127, as on the 2600): the frames left in _shake, counted down every frame, the picture moved a
-  // few lines on every other frame with 7800basic's shakescreen (see commonGameLogic).
+  // few lines on every other frame with 7800basic's shakescreen (see shakeLines).
   forBlock['screen_shake'] = function(block) {
     B.shakeUsed = true;
     const shake = B.devVar('_shake');

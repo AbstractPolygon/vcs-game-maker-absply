@@ -191,6 +191,40 @@ export const customScoreFontExtraGlyphsEnabled = () => {
   }
 };
 
+// The score layout that is a timer (generators/bbasic/score-timer.js) draws its colon and dot as digits of 10 and 11, the glyphs after the ten digits of
+// every score font of the program. The generators say at the start of a build whether the program has it.
+export const TIMER_COLON_GLYPH = 10;
+export const TIMER_DOT_GLYPH = 11;
+let timerGlyphsOn = false;
+export const setTimerGlyphs = (on) => {
+  timerGlyphsOn = !!on;
+};
+// A font's rows (8 a digit, the bottom one first) with the two glyphs, when the timer is in the program: made to fit the digits (between their lowest
+// and highest rows, in the middle of their columns). A glyph 10 or 11 that was drawn (the Score tab's extra glyphs) is used as it is.
+// (glyphs: the least number of glyphs the table must have.)
+export const withTimerGlyphs = (bytes, glyphs = TIMER_DOT_GLYPH + 1) => {
+  if (!timerGlyphsOn || !bytes) return bytes;
+  const rows = bytes.map((byte) => parseInt(byte.replace('%', ''), 2));
+  while (rows.length < glyphs * DIGIT_HEIGHT) rows.push(0);
+  const digits = rows.slice(0, DECIMAL_DIGIT_COUNT * DIGIT_HEIGHT);
+  const litRows = Array.from({length: DIGIT_HEIGHT}, (_, y) => y).filter((y) => digits.some((row, i) => i % DIGIT_HEIGHT === y && row));
+  const litColumns = Array.from({length: DIGIT_WIDTH}, (_, x) => x).filter((x) => digits.some((row) => (row >> x) & 1));
+  if (!litRows.length) return bytes;
+  const [low, high] = [litRows[0], litRows[litRows.length - 1]];
+  const thick = high - low >= 6 ? 2 : 1;
+  const dot = 3 << Math.max(0, Math.floor((litColumns[0] + litColumns[litColumns.length - 1] - 1) / 2));
+  const lit = {
+    [TIMER_COLON_GLYPH]: (y) => (y > low && y <= low + thick) || (y < high && y >= high - thick),
+    [TIMER_DOT_GLYPH]: (y) => y >= low && y < low + thick,
+  };
+  [TIMER_COLON_GLYPH, TIMER_DOT_GLYPH].forEach((glyph) => {
+    const at = glyph * DIGIT_HEIGHT;
+    if (rows.slice(at, at + DIGIT_HEIGHT).some((row) => row)) return;
+    for (let y = 0; y < DIGIT_HEIGHT; y++) rows[at + y] = lit[glyph](y) ? dot : 0;
+  });
+  return rows.map((row) => '%' + row.toString(2).padStart(DIGIT_WIDTH, '0'));
+};
+
 const trimUnusedExtraGlyphs = (bytes) => {
   const decimalByteCount = DECIMAL_DIGIT_COUNT * DIGIT_HEIGHT;
   return customScoreFontExtraGlyphsEnabled() ? bytes : bytes.slice(0, decimalByteCount);
@@ -354,6 +388,8 @@ export const resolveScoreDigitBytes = (font, count = DECIMAL_DIGIT_COUNT) => {
 // whether this build is paying the extra-glyph cost.
 export const customScoreFontUsesExtraGlyphs = (font) => {
   const decimalByteCount = DECIMAL_DIGIT_COUNT * DIGIT_HEIGHT;
+  // (The timer's two glyphs are in the Squish table's extra ones.)
+  if (timerGlyphsOn && scoreFontDigitHeight(font) === SQUISH_DIGIT_HEIGHT) return true;
   let bytes;
   if (font === SQUISH_CUSTOM_SCORE_FONT) bytes = customSquishFontBytes();
   else if (font === CUSTOM_SCORE_FONT) bytes = customFontBytes();
@@ -451,7 +487,7 @@ const dpcPlusSquishDigits = (font) => {
   for (let at = 0; at + DIGIT_HEIGHT <= padded.length; at += DIGIT_HEIGHT) {
     digits.push('%00000000', '%00000000', '%00000000', ...padded.slice(at, at + SQUISH_DIGIT_HEIGHT));
   }
-  return digits;
+  return withTimerGlyphs(digits);
 };
 
 /**
@@ -478,14 +514,14 @@ export const buildScoreFontOverride = async (font, secondaryFont, dpcPlus = fals
     squishDigits = dpcPlusSquishDigits(font);
   }
   if (font === SQUISH_CUSTOM_SCORE_FONT && !dpcPlus) {
-    return buildSquishScoreFontOverride(customSquishFontBytes());
+    return buildSquishScoreFontOverride(withTimerGlyphs(customSquishFontBytes(), DIGIT_COUNT));
   }
 
   // Plain Squish only has an override once it has been edited (hooks/rom.js uses the extended
   // score_graphics.asm as it is until then): it splices into the same Squish block as Squish Custom.
   if (font === SQUISH_SCORE_FONT && !dpcPlus) {
-    const edited = editedFontBytes(font);
-    return edited ? buildSquishScoreFontOverride(edited) : null;
+    const edited = editedFontBytes(font) || (timerGlyphsOn ? padSquishDigitBytes(SQUISH_DEFAULT_SCORE_FONT) : null);
+    return edited ? buildSquishScoreFontOverride(withTimerGlyphs(edited, DIGIT_COUNT)) : null;
   }
 
   // The digits of the primary font are data in another bank (see dpcPlusPrimaryScoreFontBytes): the kernel's bank keeps the label and none of the table, and
@@ -505,7 +541,9 @@ export const buildScoreFontOverride = async (font, secondaryFont, dpcPlus = fals
   // With a secondary font the table is always written out, also for the default font.
   let digits = squishDigits || (font === CUSTOM_SCORE_FONT ?
     customFontBytes() : (editedFontBytes(font) || (font && SCORE_FONTS[font]) ||
-      (secondary !== null ? DEFAULT_SCORE_FONT : null)));
+      (secondary !== null ? DEFAULT_SCORE_FONT : timerGlyphsOn ? DEFAULT_SCORE_FONT.slice(0, DECIMAL_DIGIT_COUNT * DIGIT_HEIGHT) : null)));
+  // (With the timer, two glyphs more.)
+  digits = withTimerGlyphs(digits);
   // Presets (SCORE_FONTS) are still exactly DECIMAL_DIGIT_COUNT*DIGIT_HEIGHT
   // bytes (80) - only 10 real digits, same as they've always been (see
   // generators/score-fonts.js's  comment) - only CUSTOM can actually be
@@ -522,7 +560,8 @@ export const buildScoreFontOverride = async (font, secondaryFont, dpcPlus = fals
   // actually here by raw nibble index, so an 80-byte preset naturally still
   // only ever shows its  original 10 digits, nothing missing.
   const decimalByteCount = DECIMAL_DIGIT_COUNT * DIGIT_HEIGHT;
-  if (!digits || (digits.length !== decimalByteCount && digits.length !== DIGIT_BYTES)) return null;
+  const timerByteCount = (TIMER_DOT_GLYPH + 1) * DIGIT_HEIGHT;
+  if (!digits || ![decimalByteCount, DIGIT_BYTES, ...(timerGlyphsOn ? [timerByteCount] : [])].includes(digits.length)) return null;
 
   const pristine = await getPristineScoreGraphics();
   const headerEnd = pristine.indexOf(DIGITS_START) + DIGITS_START.length;
@@ -573,10 +612,12 @@ export const buildScoreFontOverride = async (font, secondaryFont, dpcPlus = fals
   // The secondary font (only its ten digits) is written right below the primary one, so both lie in the same
   // page of ROM with no padding: the score code keeps the page of `scoretable` and only changes the low byte
   // (see scorefontlow in std_overscan.asm). The table's start moves earlier by what the secondary needs.
-  const secondaryDigits = secondary === null ? null : resolveScoreDigitBytes(secondary);
+  const secondaryDigits = secondary === null ? null : withTimerGlyphs(resolveScoreDigitBytes(secondary));
   // Both fonts share one page, and only 116 bytes lie below the table's stock start - not enough for the 48
-  // extra-glyph bytes plus a whole second font - so a paired primary font keeps just its ten digits.
-  if (secondaryDigits && digits.length > decimalByteCount) digits = digits.slice(0, decimalByteCount);
+  // extra-glyph bytes plus a whole second font - so a paired primary font keeps just its ten digits (and the timer's two glyphs: with the second
+  // font's, 112 of the 116).
+  const pairedByteCount = timerGlyphsOn ? timerByteCount : decimalByteCount;
+  if (secondaryDigits && digits.length > pairedByteCount) digits = digits.slice(0, pairedByteCount);
   const extraBytes = digits.length - decimalByteCount + (secondaryDigits ? secondaryDigits.length : 0);
   const header = pristine.slice(0, headerEnd - DIGITS_START.length);
   const shiftedHeader = extraBytes > 0 ?
@@ -606,7 +647,7 @@ export const buildScoreFontOverride = async (font, secondaryFont, dpcPlus = fals
 // another table, in any bank, and "Score set font to" writes its address there. The ten digits of the secondary font, or null without one.
 export const dpcPlusSecondaryScoreFontBytes = (primary, stored) => {
   const font = secondaryScoreFontName(primary, stored);
-  return font === null ? null : resolveScoreDigitBytes(font);
+  return font === null ? null : withTimerGlyphs(resolveScoreDigitBytes(font));
 };
 
 export const DPC_PLUS_SECONDARY_FONT_LABEL = 'scorefontsecondary';
@@ -618,7 +659,7 @@ export const dpcPlusPrimaryScoreFontBytes = (font) => {
   if (font === SQUISH_SCORE_FONT || font === SQUISH_CUSTOM_SCORE_FONT) return dpcPlusSquishDigits(font);
   const bytes = font === CUSTOM_SCORE_FONT ? customFontBytes() : (editedFontBytes(font) || (font && SCORE_FONTS[font]) || DEFAULT_SCORE_FONT);
   const decimalByteCount = DECIMAL_DIGIT_COUNT * DIGIT_HEIGHT;
-  return bytes && (bytes.length === decimalByteCount || bytes.length === DIGIT_BYTES) ? bytes : DEFAULT_SCORE_FONT;
+  return withTimerGlyphs(bytes && (bytes.length === decimalByteCount || bytes.length === DIGIT_BYTES) ? bytes : DEFAULT_SCORE_FONT);
 };
 
 // The lines (of an asm block) that give the coprocessor the table at the label: the address as the coprocessor sees the ROM, the way the

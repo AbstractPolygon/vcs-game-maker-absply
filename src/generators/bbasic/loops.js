@@ -10,7 +10,7 @@
  */
 'use strict';
 
-import {invertCondition} from './logic';
+import {conditionBranchLines, invertCondition} from './logic';
 import {generateGravityWaitKeep} from './sprites';
 
 /*
@@ -218,7 +218,7 @@ export default (Blockly) => {
     const keepRunOnce = Blockly.BBasic.generateRunOnceWaitKeep();
     return `${counter} = ${argument0}\n` +
       `@${labelBase}\n` +
-      `${Blockly.BBasic.commonGameLogicCall(suffix)} : drawscreen\n` +
+      `${Blockly.BBasic.commonGameLogicCall(suffix)}\n${Blockly.BBasic.drawscreenLines()}\n` +
       (keepRunOnce ? `${keepRunOnce}\n` : '') +
       (keepGravity ? `${keepGravity}\n` : '') +
       (collideCode ? `${collideCode}\n` : '') +
@@ -247,7 +247,8 @@ export default (Blockly) => {
     // "while" leaves when the opposite condition holds - one branch and one jump
     // instead of a branch and three jumps - when that opposite can be written.
     const opposite = isUntil ? null : invertCondition(argument0.trim());
-    const codeForCondition = isUntil ?
+    const parts = conditionBranchLines(argument0.trim(), isUntil, endLabelName, labelName);
+    const codeForCondition = parts ? parts.join('\n') : isUntil ?
       `if ${argument0} then goto ${endLabelName}` :
       opposite !== null ?
         `if ${opposite} then goto ${endLabelName}` :

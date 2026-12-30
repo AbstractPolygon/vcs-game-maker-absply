@@ -1224,6 +1224,7 @@ export default (Blockly, B) => {
       ...(t.endUsed ? [`if ${ended()} then goto _ttended`] : []),
       `${loop} = 1`,
       'gosub commongamelogic',
+      'gosub _framedraw',
       showing,
       ...(t.endUsed ? ['goto _ttbody', '@_ttended', `${loop} = 0`, ...this.frameLines(), '@_ttbody'] : []),
       updateCode,
@@ -1457,19 +1458,12 @@ export default (Blockly, B) => {
     })));
   };
   // A player of a Player card (_sprw): drawn when shown and its Y (from the window's top) is inside the window (_ttpw lines from _ttpt),
-  // with its copies, as the sprites' loop draws it (b7800/sprites.js).
+  // with its copies, as the sprites' loop draws it (_sprone, b7800/sprite-loop.js).
   B.titlePlayerRoutine = function() {
-    const [w, flags, px, py, frame, palette, animation] = ['_sprw', '_sprflags', '_plotx', '_ploty', '_sprfr', '_sprtm', '_spran']
-        .map((name) => this.devVar(name));
+    const [w, flags, py] = ['_sprw', '_sprflags', '_ploty'].map((name) => this.devVar(name));
     const of = (name) => `${this.devVar(name)}[${w}]`;
-    const plot = this.spriteNoise ? 'gosub _sprplotone' : 'gosub _sprplot';
-    const copies = this.spriteSize ? this.devVar('_sprcz') : null;
     return ['@_ttpl', `${flags} = ${of('_sprs')}`, `if !${flags}{0} then return`, `${py} = ${of('_spry')}`,
-      `if ${py} >= ${v('_ttpw')} then return`, `${py} = ${py} + ${v('_ttpt')}`, `${px} = ${of('_sprx')}`, `${frame} = ${of('_sprf')}`,
-      `${palette} = ${of('_sprp')}`, `${animation} = ${of('_spra')}`, plot,
-      ...(copies ? [`${copies} = ${of('_sprz')}`, `if !${copies} then return`, `${px} = _sprcopy2[${copies}]`, `${px} = ${px} + ${of('_sprx')}`,
-        plot, `${copies} = _sprcopy3[${copies}]`, `if !${copies} then return`, `${px} = ${copies} + ${of('_sprx')}`, plot] : []),
-      'return'];
+      `if ${py} >= ${v('_ttpw')} then return`, `${py} = ${py} + ${v('_ttpt')}`, 'asm', `ldx ${w}`, `lda ${py}`, 'jsr _sprone', 'end', 'return'];
   };
 
   // {graphics, files, subroutines, tables, setup}; null without a title screen.

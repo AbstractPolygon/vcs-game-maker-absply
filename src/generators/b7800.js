@@ -23,11 +23,13 @@ import {RESERVED_NAMES_7800} from './b7800/reserved-names';
 import {SCREEN_COLOR_EMPTY_PROJECT_7800, palettes7800Of, screenColor7800Of} from '../utils/sprite-7800';
 import installBlocks, {KEYPAD_KEYS} from './b7800/blocks';
 import installSprites from './b7800/sprites';
+import installSpriteLoop from './b7800/sprite-loop';
 import installMotion from './b7800/motion';
 import installBackground from './b7800/background';
 import installSolid from './b7800/solid';
 import installPathfind from './b7800/pathfind';
 import installScore from './b7800/score';
+import installScoreTimer from './b7800/score-timer';
 import installText, {TEXT_X_TYPES_7800} from './b7800/text';
 import installSound from './b7800/sound';
 import installSpeech from './b7800/speech';
@@ -230,6 +232,7 @@ B7800.init = function(workspace) {
   this.scoreBarsUsed = false;
   this.scoreBarColorUsed = false;
   this.scoreLayoutScan();
+  this.scoreTimerScan(this.config);
   // (The score's color fade and flashes, d the digits and b the bars; whether a flash of the bars is in the program, which gives them a
   // separate color, and a background color block, which gives the score its background row: known first, for the graphic.)
   this.scoreFade = false;
@@ -410,8 +413,8 @@ B7800.preambleResult = function() {
   return this.devVar(`_pv${slot}`);
 };
 
-// The lines that run one frame of the game: the display lists cleared, the work of every frame, the frame drawn. In the game (not the
-// title screen) the score is plotted when it is shown; the text rows in both.
+// The lines that run one frame of the game: the display lists cleared, the work of every frame, the sprites plotted (with the sound,
+// _framedraw), the frame drawn. In the game (not the title screen) the score is plotted when it is shown; the text rows in both.
 // Double buffered (the Options tab's Double buffering, asked 2026-12-21: 7800basic's doublebuffer): the frame is drawn into the display
 // lists not shown and _dbframe flips them (doublebuffer flip, at the end of the screen); double buffering is turned on first when it is
 // off (the title screen's pages turn it off, see b7800/titlescreen.js, as their banks and Player card work on the lists shown).
@@ -423,8 +426,11 @@ B7800.frameLines = function(game = false) {
   // (And first the transition's steps and the drawing engine's, before the background is drawn: see b7800/pf-draw.js.)
   // (First the game's colors back after the title's: see b7800/titlescreen.js.)
   return [...this.titleRestoreLine(), ...drawn, ...(this.pfTransition ? ['gosub _bgtrframe'] : []), ...(this.colorFxUsed || this.spriteFades.size || this.spriteRainbows.size ? ['gosub _sprcolors'] : []),
-    ...(this.pfDrawUsed ? ['gosub _pfdframe'] : []), this.bg.used ? 'gosub _bgframe' : 'clearscreen', ...(game && this.scoreData().shown ? ['gosub _scoreplot'] : []),
-    ...(this.textUsed ? ['gosub _txtplot'] : []), ...(this.picturesUsed.size ? ['gosub _picplot'] : []), 'gosub commongamelogic',
+    ...(this.pfDrawUsed ? ['gosub _pfdframe'] : []), this.bg.used ? 'gosub _bgframe' : 'clearscreen',
+    // (The frame's logic before the score's plotting, the first to wait for the screen to end: the time the screen is not shown, about 8000
+    // cycles at 192 lines, is left to the plotting. Asked 2026-12-29.)
+    'gosub commongamelogic', ...(game && this.scoreData().shown ? ['gosub _scoreplot'] : []),
+    ...(this.textUsed ? ['gosub _txtplot'] : []), ...(this.picturesUsed.size ? ['gosub _picplot'] : []), 'gosub _framedraw',
     // (Path finding's steps while the frame waits for the screen: see b7800/pathfind.js.)
     ...(game && this.pathUsed ? ['asm', 'jsr _pfidle', 'end'] : []),
     // (Double buffered, the score's digits are written after the flip: see b7800/score.js.)
@@ -535,24 +541,29 @@ B7800.commonGameLogic = function() {
     lines.push('asm', 'lda SWCHA', ...(joy === 'joy0' ? ['lsr', 'lsr', 'lsr', 'lsr'] : ['and #$0F']), 'eor #$0F', 'tax',
         'lda _joydir8table,x', `sta ${this.devVar(`_${joy}dir8`)}`, 'end');
   });
-  // Shake screen: while frames are left, the picture moves a few lines (7800basic's shakescreen lo, a random 0 to a quarter of a zone)
-  // on the frames the count left is odd, and is put back on the others and at the end.
-  if (this.shakeUsed) {
-    const shake = this.devVar('_shake');
-    const off = this.newLabel('shake');
-    const done = this.newLabel('shake');
-    lines.push(`if ${shake} = 0 then goto ${done}`, `${shake} = ${shake} - 1`, `if !${shake}{0} then goto ${off}`, 'shakescreen lo',
-        `goto ${done}`, `@${off}`, 'shakescreen off', `@${done}`);
-  }
   // The key held on a keypad, 1 to 12 (* is 10, 0 is 11, # is 12), 0 for none.
   this.keypadIds.forEach((port) => {
     const id = this.devVar(`_keypad${port}`);
     const done = this.newLabel('keypad');
     lines.push(`${id} = 0`, ...KEYPAD_KEYS.map((key, i) => `if keypad${port}key${key} then ${id} = ${i + 1} : goto ${done}`), `@${done}`);
   });
+  // The score's timer (see b7800/score-timer.js).
+  lines.push(...this.scoreTimerLines());
   // The title screen's animations and fades (see b7800/titlescreen.js).
   lines.push(...this.titleCommonLines());
   return lines.join('\n');
+};
+
+// Shake screen: while frames are left, the picture moves a few lines (7800basic's shakescreen lo, a random 0 to a quarter of a zone)
+// on the frames the count left is odd, and is put back on the others and at the end.
+// (With the plotting: it changes where the zones are.)
+B7800.shakeLines = function() {
+  if (!this.shakeUsed) return [];
+  const shake = this.devVar('_shake');
+  const off = this.newLabel('shake');
+  const done = this.newLabel('shake');
+  return [`if ${shake} = 0 then goto ${done}`, `${shake} = ${shake} - 1`, `if !${shake}{0} then goto ${off}`, 'shakescreen lo',
+    `goto ${done}`, `@${off}`, 'shakescreen off', `@${done}`];
 };
 
 // The game event's code, between its begin and end labels.
@@ -723,7 +734,8 @@ B7800.finish = function(code) {
   const speech = this.speechProgram();
   // (The pictures' graphics go on from the sprites' last graphics block.)
   const pictures = this.pictureProgram(sprites ? sprites.blockUsed : undefined);
-  const common = [this.commonGameLogic(), ...(sprites ? sprites.common : []), ...this.soundFrameLines(), ...this.speechFrameLines()].join('\n');
+  const common = [this.commonGameLogic(), ...(sprites ? sprites.common : [])].join('\n');
+  const drawn = [...(sprites ? sprites.drawn : []), ...this.shakeLines(), ...this.soundFrameLines(), ...this.speechFrameLines()].join('\n');
   // (The blocks of the graphics before the title's: whether the title's fit with them, see titleGraphics.)
   this.otherGraphicBlocks = graphicBlocks([...(chars ? chars.lines : []), ...(sprites ? sprites.graphics : []), ...(pictures ? pictures.graphics : []),
     ...(chars ? chars.laterLines : [])]).length;
@@ -731,9 +743,14 @@ B7800.finish = function(code) {
   const bands = this.bandsProgram();
   // (The bands' interrupts in the last bank when the title's pages are in separate banks, or code is in the other banks: bank 1 is not
   // there while one shows, or while that code runs.)
-  const bandsInLastBank = !!bands && ((title && title.interruptsInLastBank) || this.codeBanksShared);
+  const interruptsInLastBank = (title && title.interruptsInLastBank) || this.codeBanksShared;
+  const bandsInLastBank = !!bands && interruptsInLastBank;
+  // (The score timer's count of frames, in the bands' interrupt when there are bands.)
+  const timerInterrupt = this.scoreTimerInterrupt().length && !(bands && bands.hasUserInterrupt) ?
+    ['@userinterrupt', 'asm', ...this.scoreTimerInterrupt(), 'rts', 'end'].join('\n') : null;
   // (With code in the other banks, the place of the routines that call into them, see utils/code-banks-7800.js.)
   const lastBankCode = [...(title ? title.lastBankCode : []), ...(bandsInLastBank ? [bands.subroutines] : []),
+    ...(timerInterrupt && interruptsInLastBank ? [timerInterrupt] : []),
     ...(this.codeBanks ? ['asm', '@_cbstubs', 'end'] : [])];
   // (The character sets and pictures packed: written out first, each by a separate program, see hooks/7800-compiler.js.)
   this.graphicPacks = [...(chars && chars.packed ? chars.packed.packs : []), ...(pictures ? pictures.packs : [])];
@@ -751,6 +768,7 @@ B7800.finish = function(code) {
   const pinnedSubroutines = [];
   if (title) (this.codeBanks ? pinnedSubroutines : subroutines).push(title.subroutines);
   if (bands && !bandsInLastBank) (this.codeBanks ? pinnedSubroutines : subroutines).push(bands.subroutines);
+  if (timerInterrupt && !interruptsInLastBank) (this.codeBanks ? pinnedSubroutines : subroutines).push(timerInterrupt);
   const triggers = this.triggerProgram();
   if (triggers) subroutines.push(triggers);
   if (sprites) subroutines.push(sprites.subroutines.join('\n'));
@@ -767,6 +785,7 @@ B7800.finish = function(code) {
   // (A data statement is its values after a jump over them: 3 bytes.)
   this.dataTablesUsed.forEach(({values}, id) => this.addRomBytes('data', id, values.length + 3));
   if (sprites) sprites.tables.forEach(([name, values]) => tables.push([`data ${name}`, ...chunkValues(values), 'end'].join('\n')));
+  if (sprites) tables.push(sprites.asmTables.join('\n'));
   if (this.direction8.size) tables.push(['data _joydir8table', JOY_DIR8_TABLE.join(', '), 'end'].join('\n'));
   if (background) tables.push(background.asmTables);
   if (pictures && pictures.asmTables) tables.push(pictures.asmTables);
@@ -854,6 +873,7 @@ B7800.finish = function(code) {
     ...emptyStart,
     ...(chars ? [`characterset ${chars.name}`] : []),
     ...score.setup,
+    ...this.scoreTimerSetup(),
     ...(text ? text.setup : []),
     ...(sound ? sound.setup : []),
     ...(title ? title.setup : []),
@@ -896,6 +916,11 @@ B7800.finish = function(code) {
     'rem The work of every frame, before it is drawn.',
     '@commongamelogic',
     common,
+    'return',
+    '',
+    'rem The sprites plotted, and the sound.',
+    '@_framedraw',
+    drawn,
     'return',
     '',
     ...subroutines,
@@ -941,11 +966,13 @@ const chunkValues = (values) => {
 
 installBlocks(Blockly, B7800);
 installSprites(Blockly, B7800);
+installSpriteLoop(Blockly, B7800);
 installMotion(Blockly, B7800);
 installBackground(Blockly, B7800);
 installSolid(Blockly, B7800);
 installPathfind(Blockly, B7800);
 installScore(Blockly, B7800);
+installScoreTimer(Blockly, B7800);
 installText(Blockly, B7800);
 installSound(Blockly, B7800);
 installSpeech(Blockly, B7800);

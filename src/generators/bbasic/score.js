@@ -398,15 +398,19 @@ export default (Blockly) => {
   // Set score layout: shows another of the two score layouts in the ROM (the one picked here is in it because this block names it). Only a project
   // with a two score layout on the Score tab can switch (a project with one score has no minikernel to switch from).
   Blockly.BBasic.forBlock['score_layout_set'] = function(block) {
+    const layout = block.getFieldValue('LAYOUT');
     const keys = Blockly.BBasic.scoreLayoutKeys();
+    // (The timer: a flag of its bytes shown in place of the score's, drawn as the one score is, see score-timer.js.)
+    const timer = Blockly.BBasic.scoreTimerShowLine(layout === 'timer');
+    if (!keys.length && timer && ['timer', 'normal'].includes(layout)) return timer;
     if (!keys.length) {
       appendCompileLog('The Set score layout block needs another layout than the one on the Score tab to switch to, the standard or DPC+ kernel and the score showing; it does nothing now.', 'info');
       return '';
     }
-    const at = keys.indexOf(block.getFieldValue('LAYOUT'));
-    if (at < 0 || keys.length < 2) return '';
+    const at = keys.indexOf(layout === 'timer' ? 'normal' : layout);
+    if (at < 0 || keys.length < 2) return timer;
     const flags = Blockly.BBasic.nameDB_.getName(flagPoolVar(SCORE_LAYOUT_FLAGS_FAMILY), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
-    return keys.slice(1).map((key, i) => `${flags}{${flagPoolBit(SCORE_LAYOUT_FLAGS_FAMILY, i)}} = ${at === i + 1 ? 1 : 0}\n`).join('');
+    return timer + keys.slice(1).map((key, i) => `${flags}{${flagPoolBit(SCORE_LAYOUT_FLAGS_FAMILY, i)}} = ${at === i + 1 ? 1 : 0}\n`).join('');
   };
 
   // Points the score code at the table of the chosen font: both tables are in one page of ROM (see

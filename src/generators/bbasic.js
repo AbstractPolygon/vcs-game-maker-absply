@@ -53,7 +53,7 @@ import {colorByteToBuildBBasic, scoreColorByteOf, tvColorByte} from '../utils/pa
 import {dpcPlusScoreStartColors} from '../utils/dpc-score-colors';
 import {CUSTOM_SCORE_FONT, SQUISH_SCORE_FONT, SQUISH_CUSTOM_SCORE_FONT,
   customScoreFontUsesExtraGlyphs, secondaryScoreFontName, dpcPlusSecondaryScoreFontBytes, dpcPlusScoreFontPointerLines,
-  DPC_PLUS_SECONDARY_FONT_LABEL, DPC_PLUS_PRIMARY_FONT_LABEL, dpcPlusPrimaryScoreFontBytes} from '../utils/score-font';
+  DPC_PLUS_SECONDARY_FONT_LABEL, DPC_PLUS_PRIMARY_FONT_LABEL, dpcPlusPrimaryScoreFontBytes, setTimerGlyphs} from '../utils/score-font';
 import {canonicalDistanceVarName, distancePointVarName} from '../utils/distance';
 import {superchipRwFreeCount, pfRowDivisorFor, dpcPlusRowLinesFor, backgroundRowLinesFor} from '../utils/playfield-coords';
 import {DPCPLUS_FIXED_VARIABLE_SLOTS, DPCPLUS_MOVED_FIXED_SLOT_COUNT, dpcPlusFixedSlotsMoved} from '../utils/fixed-vars';
@@ -108,6 +108,7 @@ import spriteLock, {reserveLockDevVars, generateLockChecks} from './bbasic/sprit
 import {reservePfBoxDevVars, reservePfBoxSharingDevVars, pfBoxSharingOf, generatePfHitChecks, boxModeLines} from './bbasic/pf-box-sub';
 import {reserveBoxDevVars, generateBoxChecks, pairKey, isPlayerName, boxHitFamilies} from './bbasic/sprite-box-width';
 import {planFlagPool, flagPoolVar, flagPoolBit, flagPoolPhaseMasks, flagPoolPhaseConflict, setFlagPhaseSource} from './bbasic/flag-pool';
+import {SCORE_TIMER_FLAGS_FAMILY} from './bbasic/score-timer';
 import {SCORE_LAYOUTS, SCORE_LAYOUT_FLAGS_FAMILY, dpcPlusScoreLayoutCode, scoreBarLinesOf} from './bbasic/score-layout';
 import {rainbowRangeIsConstant, rainbowRangeOf, rainbowTableItems, sameRainbowRange, RAINBOW_PLAYFIELD_ROWS} from './bbasic/rainbow-range';
 import {placeKernelTables} from '../utils/bank-tables';
@@ -1322,6 +1323,9 @@ Blockly.BBasic.init = function(workspace) {
       params.angle.add(numberOf('ANGLE', (n) => ((Math.round(n) % 256) + 256) % 256));
     }
   });
+  // The score layout that is a timer (bbasic/score-timer.js), and its two glyphs in the score fonts.
+  this.scanScoreTimer(workspace);
+  setTimerGlyphs(!!this.scoreTimer && this.scoreTimer.shown);
   // The objects pulled down that a Stop gravity block in a When ... collides with playfield block can stop: taken back out of the playfield (see OBJECT_GRAVITY_BACKOUT_FAMILY), with
   // the box test.
   this.objectGravityBackOut = new Set(workspace.getAllBlocks(false).filter((block) => block.isEnabled() && !block.getInheritedDisabled())
@@ -2907,6 +2911,7 @@ Blockly.BBasic.init = function(workspace) {
     {family: OBJECT_GRAVITY_BACKOUT_FAMILY, bits: ownBits(this.objectGravityBackOut, spriteOwnBit, OBJECT_GRAVITY_BACKOUT_FAMILY, 'this.objectGravityBackOut'), phase: 'game'},
     {family: OBJECT_GRAVITY_RAN_FAMILY, bits: ownBits(this.objectGravityUsedFor, spriteOwnBit, OBJECT_GRAVITY_RAN_FAMILY, 'this.objectGravityUsedFor'), phase: 'game'},
     {family: OBJECT_GRAVITY_RAN_LAST_FAMILY, bits: ownBits(this.objectGravityUsedFor, spriteOwnBit, OBJECT_GRAVITY_RAN_LAST_FAMILY, 'this.objectGravityUsedFor'), phase: 'game'},
+    {family: SCORE_TIMER_FLAGS_FAMILY, bits: this.scoreTimerFlagBits()},
     {family: SCORE_LAYOUT_FLAGS_FAMILY, bits: this.scoreLayoutKeys().slice(1).map((_, i) => i)},
     {family: TITLE_TEXT_FLAG_FAMILY, bits: this.isTitleTextUsed() ? [0] : [], first: true},
     {family: TEXT_BLINK_DONE_FAMILY, bits: this.textBlinkDoneUsed ? [0] : []},
@@ -2933,6 +2938,7 @@ Blockly.BBasic.init = function(workspace) {
     ...maskFamilies(this.maskPlayers),
   ], {overlay: this.flagOverlay});
   if (this.scoreLayoutKeys().length > 1) reserveDevVar(flagPoolVar(SCORE_LAYOUT_FLAGS_FAMILY), undefined, 'the two score layout showing: a bit for each layout after the first (none set: the first)');
+  this.reserveScoreTimer(reserveDevVar);
   reserveSwitchEdgeDevVars(reserveDevVar, this.switchEdgeUsedFor);
   reserveJoyTapDevVars(reserveDevVar, this.joyTapOnlyFor);
   this.everyFramesVars.forEach((name) => reserveDevVar(name, undefined, 'an "Every x frames" block: the frames left until it runs again'));
@@ -5516,7 +5522,10 @@ Blockly.BBasic.finish = function(code) {
   const titleKernelSteps = this.pfDrawTitleShared ? '' : generatedPfDrawStep.split('_pfd_idle').join('_pfd_idle_title');
   const generatedTitleKernelSkip = this.titleScreenDrawUsed ?
     ` if !${titleKernelLoopFlag()} then goto commongamelogicdraw\n${titleKernelSteps}\n${COMMON_GAME_LOGIC_RETURN_MARK}\ncommongamelogicdraw\n` : '';
-  const generatedScoreFlashChecks = Blockly.BBasic.generateScoreFlashChecks();
+  const generatedScoreFlashChecks = Blockly.BBasic.generateScoreFlashChecks() +
+    (this.scoreTimerChecks() ? this.normalizeIndents(this.scoreTimerChecks()) + '\n' : '');
+  // (The score's timer shows: its bytes and the score's exchanged before and after the picture is drawn, see bbasic/score-timer.js.)
+  const [scoreTimerSwapIn, scoreTimerSwapOut] = [this.scoreTimerSwap(), this.scoreTimerSwap()].map((lines) => (lines ? this.normalizeIndents(lines) : ''));
   const generatedSpeechChecks = generateSpeechChecks(Blockly);
   // The steps of the fractional data fetchers (DFxFRACINC) are written before every drawscreen. Writing a step is the only thing that sets a
   // fetcher's fraction back to 0 (the kernel's pointer writes keep it), and a frame's reads are seldom a whole number of rows (177 playfield
@@ -5677,6 +5686,7 @@ Blockly.BBasic.finish = function(code) {
   const generatedKeypadPollCall = Blockly.BBasic.generateKeypadPollCall();
   const generatedKeypadSetup = Blockly.BBasic.generateKeypadSetup();
   const generatedCtrlpfShadowSetup = generateCtrlpfShadowSetup(Blockly) +
+      (this.scoreTimerSetup() ? '\n' + this.normalizeIndents(this.scoreTimerSetup()) : '') +
       (this.runOnceRamBytes ? '\n' + this.normalizeIndents(runOnceStartupLines(this.runOnceRamBytes).join('\n')) : '') +
       (pfDrawStartupLines(Blockly).length ? '\n' + this.normalizeIndents(pfDrawStartupLines(Blockly).map((line) => ` ${line}`).join('\n')) : '');
   // NUSIZ takes the player's copies (bits 0-2) from playerNsize and the missile's width (bits 4-5) from the
@@ -5729,7 +5739,7 @@ Blockly.BBasic.finish = function(code) {
   const templateData = ({commonGameLogicReturn, generatedDpcPlusAudio, generatedPfDrawStep, generatedPathStep, generatedBody, generatedBackgrounds, generatedBackgroundColorOverride,
     generatedAnimations, generatedDataTables, generatedRomNoiseChecks, generatedPlayerHeightLimitChecks, generatedTitleScreenAnimationChecks,
     generatedRainbowColorGraphics, generatedRainbowColorChecks, generatedMissileFireChecks,
-    generatedSeekChecks, generatedLockChecks, generatedBoxChecksCall, generatedWidePartnerSync, generatedPfHitChecks, generatedInertiaChecks, generatedPlatformerChecks, generatedShakeScreenChecks, generatedScoreFlashChecks, generatedSpeechChecks, generatedDpcPlusColorPriming, generatedDpcPlusColorPrimingOnce, generatedDpcPlusColorTables, generatedDpcPlusInitialDrawscreen,
+    generatedSeekChecks, generatedLockChecks, generatedBoxChecksCall, generatedWidePartnerSync, generatedPfHitChecks, generatedInertiaChecks, generatedPlatformerChecks, generatedShakeScreenChecks, generatedScoreFlashChecks, scoreTimerSwapIn, scoreTimerSwapOut, generatedSpeechChecks, generatedDpcPlusColorPriming, generatedDpcPlusColorPrimingOnce, generatedDpcPlusColorTables, generatedDpcPlusInitialDrawscreen,
     generatedDpcPlusSpriteDefaults,
     generatedDpcPlusBankPreamble,
     generatedTextOffsetTables, generatedTextStaticOffsetTables, generatedTextRow2OffsetsTable, generatedJoyDir8Table,
@@ -6640,9 +6650,9 @@ Blockly.BBasic.generateGameLoopEvent = function(eventName) {
         ...(afterCode ? [`if !${titleKernelLoopFlag()} then goto _titleupdate_afterdone`, afterCode, '@_titleupdate_afterdone'] : []),
         `${titleKernelLoopFlag()} = 0`,
         this.commonGameLogicCall(suffix),
-        'drawscreen',
+        this.drawscreenLines(),
         '@_titleupdate_body',
-      ] : usesTitleScreenKernel ? kernelLoopTop : [this.commonGameLogicCall(suffix), 'drawscreen']),
+      ] : usesTitleScreenKernel ? kernelLoopTop : [this.commonGameLogicCall(suffix), this.drawscreenLines()]),
       innerCode,
       `goto ${eventName}_begin`,
     ].join('\n');
@@ -7778,7 +7788,7 @@ Blockly.BBasic.generateConfiguration = function() {
   const scorePaddingConfigurationCode = `const scorepaddinglines = ${config.scorePaddingLines || 0}` +
     // The Score tab's 5 digits option: the standard and DPC+ kernels leave the leftmost digit of the score blank.
     // (Not with a two score layout, which has all six places: see dpcscorelayout in DPCplus_kernel.asm.)
-    (scoreDigitsOf(config) === 5 && !this.scoreLayoutKeys().length ? '\n const score5digits = 1' : '') +
+    (scoreDigitsOf(config) === 5 && !this.scoreLayoutKeys().length && !(this.scoreTimer && this.scoreTimer.shown) ? '\n const score5digits = 1' : '') +
     // The score bars on a separate line below a two score layout (see scoreBarLinesOf in generators/bbasic/score-layout.js).
     (this.pfscoreEnabled && !this.isTextMinikernelActive() && this.scoreLayoutKeys().some((key) => key !== 'normal') ?
       `\n const scorebarlines = ${scoreBarLinesOf(config)}` : '');
@@ -10677,6 +10687,7 @@ import music from './bbasic/music';
 import palette from './bbasic/palette';
 import random from './bbasic/random';
 import score from './bbasic/score';
+import scoreTimer from './bbasic/score-timer';
 import sound from './bbasic/sound';
 import avoxMemory, {PXE_SAVE_STATEMENT} from './bbasic/avox-memory';
 import {reservePxeOffsetDevVars, pxeOffsetPlacement, displayRamListPlaces} from './bbasic/offset-pxe';
@@ -10703,7 +10714,7 @@ import {isIdMode} from '../blocks/name-or-id';
 import pathfind, {planPaths, pathDims, pathObjectsOf} from './bbasic/pathfind';
 
 [background, bit, collision, color, colour, data, event, functionGenerators, input, logic, loops, math, music,
-  palette, random, score, sound, soundfx, speech, avoxMemory, sprites, spritePool, spriteLock, spriteOverlap, subroutine, text, textMinikernel, titlescreen, triggers, variables,
+  palette, random, score, scoreTimer, sound, soundfx, speech, avoxMemory, sprites, spritePool, spriteLock, spriteOverlap, subroutine, text, textMinikernel, titlescreen, triggers, variables,
   list, pathfind]
     .forEach((init) => init(Blockly));
 // (After the generators are in: "Colliding sprite" wraps some of them, see bbasic/colliding-sprite.js.)

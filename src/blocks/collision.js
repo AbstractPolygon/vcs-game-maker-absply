@@ -102,8 +102,9 @@ const playerOptions = function() {
 // Undo last move: place it ahead of the blocks that move the player in an event. It saves where the player is; once the blocks have run
 // (and before the Jump block moves its players) the player's box, its full width and height whatever pixels are lit in it, is tested against
 // the playfield with the software box test of generators/bbasic/pf-box.js. A box in a lit pixel takes back as much of the move as it needs: the
-// move along the axis that moved, or when both moved the x only if the old x with the new y is clear, else both. So the player is never drawn
-// in the playfield. The frames setting is from the older version of the block, which read the hardware collision flag a frame late.
+// move along the axis that moved, or when both moved the x if the old x with the new y is clear, else the y if the new x with the old y is,
+// else both. So the player slides along any side of the playfield and is never drawn in it. The frames setting is from the older version of
+// the block, which read the hardware collision flag a frame late.
 const buildCollisionCheckBlock = () => ({
   'type': 'collision_check_position',
   'message0': `${PLAYER_ICON} Undo last move for %1 if it collided with Playfield, going back %2 using the %3`,
@@ -115,7 +116,7 @@ const buildCollisionCheckBlock = () => ({
   'previousStatement': null,
   'nextStatement': null,
   'style': 'general_blocks',
-  'tooltip': 'Keeps the player out of the playfield, sliding along walls. Put it before the moves.',
+  'tooltip': 'Keeps the player out of the playfield, sliding along walls, floors and ceilings. Put it before the moves.',
 });
 
 // A jump for a player, with gravity and landing on the pixels of the playfield (see generators/bbasic/collision.js). It goes inside an if

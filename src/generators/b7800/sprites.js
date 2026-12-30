@@ -1,20 +1,20 @@
 'use strict';
 
 // The sprites of an Atari 7800 project (generators/b7800.js): the 7800 has no player hardware, so the program draws each sprite every
-// frame with plotsprite, from a table of sprites in RAM, and the sprite blocks (Player 0 and up, as on the 2600) read and write that
+// frame (its plotting: b7800/sprite-loop.js), from a table of sprites in RAM, and the sprite blocks (Player 0 and up, as on the 2600) read and write that
 // table.
 //
 // Each animation of the Sprites tab is made into graphics in the format it picked of those the screen shows (utils/sprite-7800.js): a
-// PNG for each frame (indexed by the pixels' values, 0 see-through), read by incgraphic. The frames of an animation follow one another in one graphics block, so plotsprite
-// draws frame n of it by its number; they all get the width and height of the largest one (a frame taller than a zone is a tall sprite,
+// PNG for each frame (indexed by the pixels' values, 0 see-through), read by incgraphic. The frames of an animation follow one another in one graphics block, so a frame's
+// graphics are found by its number; they all get the width and height of the largest one (a frame taller than a zone is a tall sprite,
 // whole zones high). Tables give each animation's number of frames, the frame durations (in frames of the game), its palette and height.
 //
 // The table of the sprites (a byte a sprite in each, Player 0 first): _sprx and _spry (the top left corner, in pixels), _spra (the
 // animation), _sprf (its frame), _sprt (the frames the frame has left), _sprp (the palette, 0 to 7), _sprs (bits: 0 shown, 1 plays once,
 // 2 has played to its end, 3 got to its end this frame). Only the sprites the blocks name are kept; they start shown, on animation 0.
 //
-// Every frame (commongamelogic, between clearscreen and drawscreen) each sprite's animation moves on and the shown ones are drawn, the
-// highest number first, so Player 0 is drawn over the others as on the 2600. The draw order blocks and the Options tab's Draw sprites by
+// Every frame each sprite's animation moves on (commongamelogic, before the frame waits for the screen) and the shown ones are drawn
+// (_framedraw, after it, before drawscreen), the highest number first, so Player 0 is drawn over the others as on the 2600. The draw order blocks and the Options tab's Draw sprites by
 // height on the screen (asked 2026-12-23) draw them in the order of _sprord instead: a byte a sprite, its place in the table (bits 0 to 5)
 // and its draw layer (bits 6 and 7, 0 to 3), the first drawn first (so behind the others). _sordsort puts it in the order of the layers
 // each frame, keeping the order within a layer, or within a layer by the sprites' bottom edges (the lowest last, in front) with the
@@ -433,14 +433,15 @@ export default (Blockly, B) => {
       const half = format.startsWith('320') ? 2 : 1;
       const boxWidths = frames.map((rows) => Math.ceil(Math.max(0, ...rows.map((row) => row.length)) / half));
       return {name: names[0], frames: frames.length, durations, palette, framePalettes, width: drawnWidth, height: drawnHeight, boxWidths,
-        boxHeights: frames.map((rows) => rows.length), id, romBytes: bytes * zone};
+        boxHeights: frames.map((rows) => rows.length), id, format, romBytes: bytes * zone};
     });
     // (blockUsed: the bytes taken of the last graphics block, where the pictures go on: see b7800/pictures.js.)
     this.spriteGraphicsMade = {lines, files, animations: made, blockUsed};
     return this.spriteGraphicsMade;
   };
 
-  // The program's sprite parts, once the blocks are made: {graphics, setup, common, subroutines, tables, files}; null without sprites.
+  // The program's sprite parts, once the blocks are made: {graphics, setup, common (the work of every frame before it waits for the
+  // screen), drawn (after it), subroutines, tables, asmTables, files}; null without sprites.
   B.spriteProgram = function() {
     if (!this.spritesUsed.size && !this.objectsUsed.size) return null;
     // (The missiles and the ball after the players: their places, put in for the marks their blocks made, see objectSlot.)
@@ -475,7 +476,6 @@ export default (Blockly, B) => {
     const list = graphics.animations;
     const v = (name) => this.devVar(name);
     const ord = ordered ? v('_sprord') : null;
-    const order = ordered ? v('_spro') : null;
     // _sordlayer: the layer of sprite X to temp2 (its two low bits, put in bits 6 and 7). _sordfront and _sordback: sprite X to the end and
     // to the start of the list, the others moved up one. _sordsort: an insertion sort of the list (a few compares a frame when it is in
     // order already) by the layer, then (by height) the bottom edge _sordbot gives, of the sprite in A: its y and its frame's height (255 at
@@ -508,8 +508,8 @@ export default (Blockly, B) => {
         '@_sordbot1', 'rts'] : []),
       'end', ''] : [];
     const effects = this.spriteEffectsProgram(this.slotMark('count'), list[0].name);
-    const [w, anim, frame, once, flags, timer, index] = ['_sprw', '_sprv', '_sprfr', '_spran', '_sprflags', '_sprtm', '_spri'].map(v);
-    const [px, py] = ['_plotx', '_ploty'].map(v);
+    const [w, anim, frame, once, flags, timer] = ['_sprw', '_sprv', '_sprfr', '_spran', '_sprflags', '_sprtm'].map(v);
+    const draw = this.spriteDrawLines({list, count, listed, gaps, ordered});
     const hit = this.hitUsed ? this.flagBit('hit', 'result') : null;
     // (The frames with palettes picked for them: a frame's palette is put in the sprite's when the sprite gets to it.)
     const framePalettes = list.some((a) => a.framePalettes.some((palette) => palette !== 255));
@@ -551,7 +551,6 @@ export default (Blockly, B) => {
       ...(framePalettes ? [`${anim} = _framepal[${timer}]`, `if ${anim} < 8 then ${arr('_sprp', w)} = ${anim}`] : []),
       'return',
       '',
-      // Draws a sprite: _spran its animation, _sprfr the frame, _sprtm the palette, _plotx and _ploty where.
       ...(this.objectSlots.size ? [
         // An object's height: _sprw its place, _sprv the height (0 hides it; its frame is the height less 1, up to the tallest frame).
         '@_objheight',
@@ -570,50 +569,12 @@ export default (Blockly, B) => {
         `${arr('_spra', w)} = ${frame}`,
         'return',
         ''] : []),
-      // Whether sprites _sprw and _sprv collide (the hit bit, see the collision blocks): both shown, and their boxes overlap. Each box is
-      // the frame's (_framewid, _framehgt, by the frame's place in the tables, as _animduration); a gap is the difference of the two
-      // places taken as 0 to 255, so a box past the other's start by less than its size overlaps it.
-      ...(this.hitUsed ? [
-        '@_sprhit',
-        `${hit} = 0`,
-        `${flags} = ${arr('_sprs', w)}`,
-        `${flags} = ${flags} & ${arr('_sprs', anim)}`,
-        `if !${flags}{0} then return`,
-        `${once} = ${arr('_spra', anim)}`,
-        `${timer} = _animstart[${once}]`,
-        `${timer} = ${timer} + ${arr('_sprf', anim)}`,
-        `${px} = _framewid[${timer}]`,
-        `${py} = _framehgt[${timer}]`,
-        `${once} = ${arr('_spra', w)}`,
-        `${timer} = _animstart[${once}]`,
-        `${timer} = ${timer} + ${arr('_sprf', w)}`,
-        `${frame} = ${arr('_sprx', anim)}`,
-        `${frame} = ${frame} - ${arr('_sprx', w)}`,
-        `${index} = _framewid[${timer}]`,
-        `if ${frame} < ${index} then goto _sprhity`,
-        `${frame} = ${arr('_sprx', w)}`,
-        `${frame} = ${frame} - ${arr('_sprx', anim)}`,
-        `if ${frame} >= ${px} then return`,
-        '@_sprhity',
-        `${frame} = ${arr('_spry', anim)}`,
-        `${frame} = ${frame} - ${arr('_spry', w)}`,
-        `${index} = _framehgt[${timer}]`,
-        `if ${frame} < ${index} then ${hit} = 1 : return`,
-        `${frame} = ${arr('_spry', w)}`,
-        `${frame} = ${frame} - ${arr('_spry', anim)}`,
-        `if ${frame} < ${py} then ${hit} = 1`,
-        'return',
-        ''] : []),
-      // (A sprite showing ROM noise is drawn by _sprnoise: b7800/sprite-effects.js.)
-      ...(this.spriteNoise ? ['@_sprplotone', `if ${flags}{6} then goto _sprnoise`] : []),
-      '@_sprplot',
-      ...(list.length > 1 ? [`on ${once} goto ${list.map((a, i) => `_sprplot${i}`).join(' ')}`] : []),
-      ...list.flatMap((a, i) => [`@_sprplot${i}`, `plotsprite ${a.name} ${timer} ${px} ${py} ${frame}`, 'return']),
+      // (Whether two sprites collide, and the plotting: b7800/sprite-loop.js.)
+      ...(this.hitUsed ? this.spriteHitLines(list, hit) : []),
+      ...draw.subroutines,
     ];
-    // (The work of every frame: each sprite's animation moves on, and a shown sprite is drawn. A missile is in its player's palette, as
-    // on the 2600.)
-    const plot = this.spriteNoise ? 'gosub _sprplotone' : 'gosub _sprplot';
-    const copies = this.spriteSize ? v('_sprcz') : null;
+    // (The work of every frame before it waits for the screen: the behaviors, the overlap tests, then each sprite's animation moves on. The
+    // shown sprites are drawn after it: see draw. A missile is in its player's palette, as on the 2600.)
     const common = [
       ...['missile0', 'missile1'].filter((name) => this.objectSlots.has(name)).map((name) =>
         `${arr('_sprp', this.objectSlots.get(name))} = ${this.spritesUsed.has(Number(name.slice(-1))) ? arr('_sprp', name.slice(-1)) : 0}`),
@@ -630,50 +591,14 @@ export default (Blockly, B) => {
         `@_sprover${i}`, `if !${pair.last} then ${pair.start} = 1`, `${pair.last} = 1`, `@_sprovered${i}`]),
       // (Not while the title is drawn in its loop: see b7800/titlescreen.js. With a Player card the animations go on, and the page draws
       // Player 0 and 1.)
-      ...(this.titleLoopBit() && !this.titlePlayers ? [`if ${this.titleLoopBit()} then goto _sprloopend`] : []),
+      ...(this.titleLoopBit() && !this.titlePlayers ? [`if ${this.titleLoopBit()} then goto _sprstepped`] : []),
       // (In the draw order: the list sorted first.)
-      ...(ordered ? [...(sorted ? ['asm', 'jsr _sordsort', 'end'] : []), `${order} = 0`, '@_sprloop', `${index} = ${arr('_sprord', order)} & 63`] :
-        gaps ? [`${v('_sprk')} = ${listed}`, '@_sprloop', `${v('_sprk')} = ${v('_sprk')} - 1`, `${index} = _sprlist[${v('_sprk')}]`] :
-          [`${index} = ${count}`, '@_sprloop', `${index} = ${index} - 1`]),
-      `${flags} = ${arr('_sprs', index)} & %11110111`,
-      `${once} = ${arr('_spra', index)}`,
-      `if ${flags}{2} then goto _sprdraw`,
-      // (Paused: b7800/sprite-effects.js.)
-      ...(this.spritePlayback ? [`if ${flags}{4} then goto _sprdraw`] : []),
-      `${timer} = ${arr('_sprt', index)}`,
-      `if ${timer} then ${arr('_sprt', index)} = ${timer} - 1 : goto _sprdraw`,
-      `${frame} = ${arr('_sprf', index)} + 1`,
-      `if ${frame} < _animframes[${once}] then goto _sprnewframe`,
-      `if !${flags}{1} then ${frame} = 0 : goto _sprnewframe`,
-      `${flags} = ${flags} | %00001100`,
-      'goto _sprdraw',
-      '@_sprnewframe',
-      `${arr('_sprf', index)} = ${frame}`,
-      `${timer} = _animstart[${once}] + ${frame}`,
-      `${arr('_sprt', index)} = _animduration[${timer}] - 1`,
-      ...(framePalettes ? [`${timer} = _framepal[${timer}]`, `if ${timer} < 8 then ${arr('_sprp', index)} = ${timer}`] : []),
-      '@_sprdraw',
-      `${arr('_sprs', index)} = ${flags}`,
-      ...(this.titleLoopBit() && this.titlePlayers ? [`if ${this.titleLoopBit()} then goto _sprnext`] : []),
-      `if !${flags}{0} then goto _sprnext`,
-      `${px} = ${arr('_sprx', index)}`,
-      `${py} = ${arr('_spry', index)}`,
-      // (In the area that scrolls a line at a time, as many lines lower as the view is into its top row, so it stays where it is on the
-      // screen: see b7800/background.js.)
-      ...(this.fineScrollUsed() ? ['asm', `lda ${v('_bgfys')}`, 'beq _sprfy', `lda ${py}`, `cmp ${v('_bgfyt')}`, 'bcc _sprfy', `cmp ${v('_bgfyb')}`,
-        'bcs _sprfy', 'clc', `adc ${v('_bgfys')}`, `sta ${py}`, '@_sprfy', 'end'] : []),
-      `${frame} = ${arr('_sprf', index)}`,
-      `${timer} = ${arr('_sprp', index)}`,
-      plot,
-      // (Its copies, the 2600's player size: the second and the third copy so many color clocks on.)
-      ...(this.spriteSize ? [`${copies} = ${arr('_sprz', index)}`, `if !${copies} then goto _sprnext`, `${px} = _sprcopy2[${copies}]`,
-        `${px} = ${px} + ${arr('_sprx', index)}`, plot, `${copies} = _sprcopy3[${copies}]`, `if !${copies} then goto _sprnext`,
-        `${px} = ${copies} + ${arr('_sprx', index)}`, plot] : []),
-      '@_sprnext',
-      ...(ordered ? [`${order} = ${order} + 1`, `if ${order} < ${listed} then goto _sprloop`] :
-        [`if ${gaps ? v('_sprk') : index} then goto _sprloop`]),
-      ...(this.titleLoopBit() && !this.titlePlayers ? ['@_sprloopend'] : []),
+      ...(sorted ? ['asm', 'jsr _sordsort', 'end'] : []),
+      ...this.spriteStepLines({count, listed, gaps, framePalettes}),
+      ...(this.titleLoopBit() && !this.titlePlayers ? ['@_sprstepped'] : []),
     ];
+    const drawn = [...(this.titleLoopBit() ? [`if ${this.titleLoopBit()} then goto _sprdrawn`] : []), ...draw.lines,
+      ...(this.titleLoopBit() ? ['@_sprdrawn'] : [])];
     // The sprites the blocks name start shown, on animation 0's first frame, at 0, 0; the missiles and the ball start hidden (height 0),
     // 1 color clock wide, stopped (their frame is their height), the ball in palette 7.
     // (The draw order starts as by number: the highest first, layer 0.)
@@ -710,7 +635,8 @@ export default (Blockly, B) => {
     // tables, one in each table by animation and one a frame in each by frame.)
     const byAnimation = new Set(['_animframes', '_animstart', '_animpalette', '_animheight', '_animwidth']);
     const byFrame = new Set(['_animduration', '_framepal', '_framewid', '_framehgt']);
-    const [perAnimation, perFrame] = [byAnimation, byFrame].map((set) => tables.filter(([name]) => set.has(name)).length);
+    const [perAnimation, perFrame] = [[byAnimation, draw.byAnimation], [byFrame, draw.byFrame]]
+        .map(([set, more]) => tables.filter(([name]) => set.has(name)).length + more);
     list.forEach((a) => {
       if (a.id !== undefined) this.addRomBytes('sprites', a.id, a.romBytes + perAnimation + perFrame * a.frames);
     });
@@ -722,6 +648,7 @@ export default (Blockly, B) => {
       setup.push(...solid.setup);
     }
     if (path) subroutines.push('', ...path.subroutines);
-    return {graphics: graphics.lines, blockUsed: graphics.blockUsed, setup, common, subroutines, tables, files: graphics.files};
+    return {graphics: graphics.lines, blockUsed: graphics.blockUsed, setup, common, drawn, subroutines, tables, asmTables: draw.tables,
+      files: graphics.files};
   };
 };

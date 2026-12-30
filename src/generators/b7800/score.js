@@ -18,7 +18,8 @@
 // number of six digits, drawn as two groups with a gap; Score left and Score right read and change the digits of a group.
 import {useConfigurationStorage} from '../../hooks/project';
 import {FORMATS_7800, characterPaint7800} from '../../utils/sprite-7800';
-import {DECIMAL_DIGIT_COUNT, DIGIT_COUNT, DIGIT_HEIGHT, DIGIT_WIDTH, fontToDigits, resolveScoreDigitBytes, secondaryScoreFontName}
+import {DECIMAL_DIGIT_COUNT, DIGIT_COUNT, DIGIT_HEIGHT, DIGIT_WIDTH, TIMER_DOT_GLYPH, fontToDigits, resolveScoreDigitBytes,
+  secondaryScoreFontName, withTimerGlyphs}
 from '../../utils/score-font';
 import {scoreShown7800, tileClocksOf} from '../../utils/tiles-7800';
 import {DEFAULTS_7800} from '../../hooks/rom-7800';
@@ -98,10 +99,10 @@ export default (Blockly, B) => {
   };
 
   // The glyphs a score font has in the graphic: the ten digits, or all 16 with the Score tab's Use extra glyphs (10-15) on (a digit of
-  // 10 to 15 shows glyph 10 to 15). Not limited as on the 2600: the glyphs are characters of the tiles' graphic, so the extra ones work
+  // 10 to 15 shows glyph 10 to 15), or the digits and the timer's colon and dot (b7800/score-timer.js). Not limited as on the 2600: the glyphs are characters of the tiles' graphic, so the extra ones work
   // with the secondary font too.
   B.scoreGlyphCount = function() {
-    return config().scoreFontExtraGlyphsEnabled ? DIGIT_COUNT : DECIMAL_DIGIT_COUNT;
+    return config().scoreFontExtraGlyphsEnabled ? DIGIT_COUNT : this.scoreTimer && this.scoreTimer.shown ? TIMER_DOT_GLYPH + 1 : DECIMAL_DIGIT_COUNT;
   };
 
   // The pixels of the glyphs of the score's fonts, rows of the zone's height: a font's glyphs (scoreGlyphCount, a missing one blank)
@@ -111,7 +112,7 @@ export default (Blockly, B) => {
     const digitWidth = tileWidth * data.charsPerDigit;
     const top = Math.max(0, Math.floor((zoneHeight - DIGIT_HEIGHT) / 2));
     const count = this.scoreGlyphCount();
-    const glyphs = this.scoreFonts().flatMap((font) => fontToDigits(resolveScoreDigitBytes(font, count)).slice(0, count));
+    const glyphs = this.scoreFonts().flatMap((font) => fontToDigits(withTimerGlyphs(resolveScoreDigitBytes(font, count))).slice(0, count));
     // (The bars' characters: each pattern of the units one holds but the empty one, the rows of the digits lit.)
     const bars = this.scoreBarsUsed ? this.scoreBarLayout() : null;
     const barPixel = this.scoreBarsSeparateColor() ? this.scoreBarPaint().pixel : data.pixel;
@@ -502,10 +503,13 @@ export default (Blockly, B) => {
     };
   });
   forBlock['score_layout_set'] = function(block) {
+    // (The timer is drawn as the one score is, from its bytes: see b7800/score-timer.js.)
+    const layout = block.getFieldValue('LAYOUT');
+    const timer = B.scoreTimerShowLine(layout === 'timer');
     const keys = B.scoreLayoutKeys();
-    const at = keys.indexOf(block.getFieldValue('LAYOUT'));
-    if (keys.length < 2 || at < 0) return '';
-    return `${B.devVar('_scorelay')} = ${at}\n`;
+    const at = keys.indexOf(layout === 'timer' ? 'normal' : layout);
+    if (keys.length < 2 || at < 0) return timer;
+    return `${timer}${B.devVar('_scorelay')} = ${at}\n`;
   };
 
   // ---------------------------------------------------------------- The program's part
@@ -626,8 +630,8 @@ export default (Blockly, B) => {
     // (The font: the first's 0, or the second's.)
     const fontLines = switched ? [`lda #${digitBase}`, `ldx ${fontVar}`, 'beq _scoreplot0', `lda #${digitBase + fontStride}`, '@_scoreplot0',
       `sta ${base}`] : [];
-    const digitLines = ['ldx #0', 'ldy #0', '@_scoreplot1', 'lda score0,y', 'and #$F0', ...Array(4 - shifts).fill('lsr'), ...store,
-      'lda score0,y', 'and #$0F', ...Array(shifts).fill('asl'), ...store, 'iny', 'cpy #3', 'bne _scoreplot1'];
+    const digitLines = this.scoreSourceLines(['ldx #0', 'ldy #0', '@_scoreplot1', 'lda score0,y', 'and #$F0', ...Array(4 - shifts).fill('lsr'), ...store,
+      'lda score0,y', 'and #$0F', ...Array(shifts).fill('asl'), ...store, 'iny', 'cpy #3', 'bne _scoreplot1']);
     // Double buffered (the Options tab's Double buffering, see b7800.js frameLines): _scoreplot only plots, into the display lists being
     // drawn, and _scorewrite, run right after the flip (in the time between frames, as the characters in RAM are read by both buffers'
     // lists), does the color work and writes the characters; while the lists are not double buffered (the title screen's pages) it waits

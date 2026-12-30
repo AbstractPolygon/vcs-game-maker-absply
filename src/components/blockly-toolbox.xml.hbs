@@ -1290,8 +1290,30 @@
                 </shadow>
             </value>
         </block>
-        {{#if scoreLayoutOn}}
+        {{#if scoreShown}}
         <block type="score_layout_set"></block>
+        {{/if}}
+        <block type="score_timer_set">
+            <value name="MIN">
+                <shadow type="math_number">
+                    <field name="NUM">1</field>
+                </shadow>
+            </value>
+            <value name="SEC">
+                <shadow type="math_number">
+                    <field name="NUM">30</field>
+                </shadow>
+            </value>
+            <value name="TENTHS">
+                <shadow type="math_number">
+                    <field name="NUM">0</field>
+                </shadow>
+            </value>
+        </block>
+        <block type="score_timer_count"></block>
+        <block type="score_timer_get"></block>
+        <block type="score_timer_done"></block>
+        {{#if scoreLayoutOn}}
         <block type="score_left_get"></block>
         <block type="score_right_get"></block>
         <block type="score_left_set">

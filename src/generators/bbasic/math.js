@@ -17,6 +17,25 @@ goog.require('Blockly.BBasic');
 */
 
 
+// A worked out value times a number, as shifts: "(a + b) * 10" is "(a + b) * 8 + (a + b) * 2", "(a / 16) * 60" is "(a / 16) * 64 - (a / 16) * 4". bB
+// makes code that does not assemble ("adc Areg") when the number has a factor of 3, 5 or 7 and the other side is not a plain variable. Null for
+// everything else, which bB takes as it is, and for a value that must not be worked out twice (rand, a call of a function).
+const timesByShifts = (argument0, argument1) => {
+  const isNumber = (code) => /^\d+$/.test(code);
+  const [value, number] = isNumber(argument1) ? [argument0, Number(argument1)] : [argument1, Number(argument0)];
+  if (!isNumber(argument1) && !isNumber(argument0)) return null;
+  if (!/^\(.*\)$/.test(value) || /rand|\w\s*\(/.test(value) || number < 3 || number > 255) return null;
+  if ([3, 5, 7].every((factor) => number % factor)) return null;
+  const terms = [];
+  for (let [left, power] = [number, 1]; left; power *= 2) {
+    // (A run of ones, 60 = %111100, is one term taken from another: 64 - 4.)
+    const digit = left % 2 ? 2 - left % 4 : 0;
+    if (digit) terms.unshift({digit, code: power === 1 ? value : `${value} * ${power}`});
+    left = (left - digit) / 2;
+  }
+  return terms.map(({digit, code}, i) => (i ? `${digit > 0 ? ' + ' : ' - '}${code}` : code)).join('');
+};
+
 export default (Blockly) => {
   Blockly.BBasic.forBlock['math_number'] = function(block) {
   // Numeric value. Accepts decimal, hexadecimal written as $1F or 0x1F, and
@@ -85,6 +104,8 @@ export default (Blockly) => {
       code = 'Math.pow(' + argument0 + ', ' + argument1 + ')';
       return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
     }
+    const shifts = op === 'MULTIPLY' ? timesByShifts(argument0, argument1) : null;
+    if (shifts) return [shifts, Math.max(Blockly.BBasic.ORDER_ADDITION, Blockly.BBasic.ORDER_SUBTRACTION)];
     code = argument0 + operator + argument1;
     return [code, order];
   };

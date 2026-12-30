@@ -42,9 +42,9 @@
         <v-select
           v-model="scoreLayout"
           :items="scoreLayoutOptions"
-          :disabled="scoreLayoutUnavailable"
           label="Score layout"
-          :title="scoreLayoutUnavailable ? 'Two scores are on the standard and DPC+ kernels, not PXE.' : 'One score, or two side by side. Not with the Text Minikernel.'"
+          :title="scoreLayoutUnavailable ? 'One score, or a timer that the Score timer blocks set and start. Two scores are not on PXE.' :
+            'One score, two side by side (not with the Text Minikernel), or a timer that the Score timer blocks set and start.'"
           hide-details
           class="score-padding-field"
         />
@@ -106,7 +106,7 @@
         <v-checkbox
           v-if="!console7800"
           v-model="fiveScoreDigits"
-          :disabled="cycleScoreOn || twoScoreLayoutOn"
+          :disabled="cycleScoreOn || twoScoreLayoutOn || scoreLayout === 'timer'"
           label="5 score digits"
           title="Shows 5 digits instead of 6."
           hide-details
@@ -574,8 +574,10 @@ export default defineComponent({
     // On: 5 digits, the standard and DPC+ kernels leave the leftmost digit blank (const score5digits); off (default): 6.
     // The cycle score (Options tab) always shows six digits, so the switch is off and cannot be turned on while it is on.
     const cycleScoreOn = computed(() => isCycleScoreOn(configurationStorage.value || {}));
-    // Two score layouts (batari's score minikernels, see generators/bbasic/score-layout.js): the standard kernel only.
-    const scoreLayoutOptions = Object.entries(SCORE_LAYOUTS).map(([value, {label}]) => ({text: label, value}));
+    // Two score layouts (batari's score minikernels, see generators/bbasic/score-layout.js): not on PXE.
+    // (PXE: the one score and the timer.)
+    const scoreLayoutOptions = computed(() => Object.entries(SCORE_LAYOUTS)
+        .filter(([, {right}]) => !right || !isPxeConfig(configurationStorage.value || {})).map(([value, {label}]) => ({text: label, value})));
     // (A two score layout has its digits: the 5 digit setting does not apply to it.)
     const twoScoreLayoutOn = computed(() => scoreLayoutOf(configurationStorage.value || {}) !== 'normal');
     const scoreLayoutUnavailable = computed(() => {
@@ -585,7 +587,7 @@ export default defineComponent({
     const scoreLayout = computed({
       get() {
         const value = (configurationStorage.value || {}).scoreLayout;
-        return SCORE_LAYOUTS[value] ? value : 'normal';
+        return scoreLayoutOptions.value.some((option) => option.value === value) ? value : 'normal';
       },
       set(value) {
         configurationStorage.value = {

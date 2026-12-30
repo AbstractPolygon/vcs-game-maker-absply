@@ -1,7 +1,9 @@
 import * as Blockly from 'blockly/core';
 
 import {COLOR_ICON, SCORE_ICON} from './icon';
+import {registerExtension, numberDefaultsExtension} from './extension';
 
+registerExtension('score_timer_set_defaults', numberDefaultsExtension({MIN: 1, SEC: 30, TENTHS: 0}));
 
 // The score is six digits, numbered left to right.
 const SCORE_DIGIT_OPTIONS = [...Array(6).keys()].map((n) => [`${n + 1}`, `${n + 1}`]);
@@ -46,11 +48,51 @@ Blockly.defineBlocksWithJsonArray([
   {
     'type': 'score_layout_set',
     'message0': `${SCORE_ICON} Set score layout to %1`,
-    'args0': [{'type': 'field_dropdown', 'name': 'LAYOUT', 'options': [['one score', 'normal'], ['3 + 3 digits', '3+3'], ['4 + 2 digits', '4+2'], ['5 + 1 digits', '5+1']]}],
+    'args0': [{'type': 'field_dropdown', 'name': 'LAYOUT', 'options': [['one score', 'normal'], ['3 + 3 digits', '3+3'], ['4 + 2 digits', '4+2'], ['5 + 1 digits', '5+1'], ['timer', 'timer']]}],
     'previousStatement': null,
     'nextStatement': null,
     'style': 'score_blocks',
-    'tooltip': 'Shows the score as one 6-digit score or as two scores. Standard kernel only.',
+    'tooltip': 'Shows the score as one 6-digit score, as two scores (not on PXE) or as the timer.',
+  },
+  // The score's timer (the layout Timer, M:SS.T): see generators/bbasic/score-timer.js.
+  {
+    'type': 'score_timer_set',
+    'message0': `${SCORE_ICON} Score timer set to %1 : %2 . %3`,
+    'args0': [
+      {'type': 'input_value', 'name': 'MIN', 'check': 'Number'},
+      {'type': 'input_value', 'name': 'SEC', 'check': 'Number'},
+      {'type': 'input_value', 'name': 'TENTHS', 'check': 'Number'},
+    ],
+    'inputsInline': true,
+    'previousStatement': null,
+    'nextStatement': null,
+    'style': 'score_blocks',
+    'extensions': ['score_timer_set_defaults'],
+    'tooltip': 'Minutes (0 to 9), seconds (0 to 59) and tenths of a second (0 to 9). Shown with the Timer score layout.',
+  },
+  {
+    'type': 'score_timer_count',
+    'message0': `${SCORE_ICON} Score timer %1`,
+    'args0': [{'type': 'field_dropdown', 'name': 'ACTION', 'options': [['count down', 'down'], ['count up', 'up'], ['stop', 'stop']]}],
+    'previousStatement': null,
+    'nextStatement': null,
+    'style': 'score_blocks',
+    'tooltip': 'Run it once: the timer goes on by itself until it is stopped or runs out.',
+  },
+  {
+    'type': 'score_timer_get',
+    'message0': `${SCORE_ICON} Score timer %1`,
+    'args0': [{'type': 'field_dropdown', 'name': 'PART', 'options': [['minutes', 'minutes'], ['seconds', 'seconds'], ['tenths', 'tenths']]}],
+    'output': 'Number',
+    'style': 'score_blocks',
+    'tooltip': 'A part of the time on the timer.',
+  },
+  {
+    'type': 'score_timer_done',
+    'message0': `${SCORE_ICON} Score timer ran out`,
+    'output': 'Boolean',
+    'style': 'score_blocks',
+    'tooltip': 'True for one frame when the timer gets to 0:00.0 counting down, or passes 9:59.9 counting up.',
   },
   // Two score layout (Score tab): the left and right scores as numbers.
   {

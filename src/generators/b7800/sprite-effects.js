@@ -217,7 +217,7 @@ export default (Blockly, B) => {
       // that the lines it should not show read a DMA hole: the zone the sprite starts in reads from NOISE_PAGE + the lines it starts down
       // (its lines above it read the hole above NOISE_PAGE's block), the whole zones from NOISE_PAGE, and the lines it reaches into the
       // zone under it from NOISE_LAST's block (whose page below is in a hole, which NOISE_PAGE's is not: $7000 is not ROM). _sprtm is the
-      // palette, _plotx and _ploty where, _spri the sprite (as _sprplot has them).
+      // palette, _plotx and _ploty where, _spri the sprite (see b7800/sprite-loop.js).
       const [low, top, zones, page, down] = ['_snl', '_sny', '_snk', '_snp', '_snd'].map(v);
       const last = zone === 16 ? NOISE_LAST_16 : NOISE_LAST_8;
       // (A part, at _sny: A its first page.) The parts stop at the first one under the screen; a sprite a zone above the top (its y

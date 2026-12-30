@@ -102,6 +102,49 @@ export const invertCondition = (condition) => {
   return inverted.join(orTerms.length > 1 ? ' && ' : ' || ');
 };
 
+// Whether bB cannot take a condition in one if: a chain with && or || where a part has arithmetic in it ("if-then too complex for logical OR").
+const hasSums = (condition) => (condition.includes('&&') || condition.includes('||')) &&
+  /[+*/^]|-|&|\|/.test(condition.replace(/&&|\|\|/g, ' ').replace(/collision\([^()]*\)|pfread\([^()]*\)/g, ''));
+// "(x)" without the parentheses when they go round all of it.
+const withoutOuterParens = (text) => {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return i === text.length - 1 && text[0] === '(' ? withoutOuterParens(text.slice(1, -1).trim()) : text;
+  }
+  return text;
+};
+const isGroup = (text) => /&&|\|\|/.test(text) || /^!\s*\(/.test(text);
+// A condition as several ifs, a part each: lines that go to label when the condition's outcome is `when`, and go on to the next line when it is not.
+// newLabel(): a label's name.
+const branchLines = (condition, when, label, newLabel) => {
+  const text = isGroup(condition) ? withoutOuterParens(condition.trim()) : condition.trim();
+  if (text === 'true' || text === 'false') return (text === 'true') === when ? [`goto ${label}`] : [];
+  // (&& binds tighter than ||, so a mixed chain is split at the || first.)
+  const orTerms = splitTopLevel(text, '||');
+  const terms = orTerms.length > 1 ? orTerms : splitTopLevel(text, '&&');
+  if (terms.length > 1) {
+    // One part settles it: a true one in a chain of ||, a false one in a chain of &&.
+    const settles = orTerms.length > 1;
+    if (settles === when) return terms.flatMap((term) => branchLines(term, when, label, newLabel));
+    const past = newLabel();
+    return [...terms.slice(0, -1).flatMap((term) => branchLines(term, settles, past, newLabel)),
+      ...branchLines(terms[terms.length - 1], when, label, newLabel), `@ ${past}`];
+  }
+  if (/^!\s*\(/.test(text)) return branchLines(text.slice(1), !when, label, newLabel);
+  if (when) return [`if ${text} then goto ${label}`];
+  const opposite = invertAtom(text);
+  if (opposite !== null) return [`if ${opposite} then goto ${label}`];
+  const past = newLabel();
+  return [`if ${text} then goto ${past}`, `goto ${label}`, `@ ${past}`];
+};
+// The same for a condition of a block, or null when one if does (as it did before): labelBase begins the names of the labels it needs.
+export const conditionBranchLines = (condition, when, label, labelBase) => {
+  if (!hasSums(condition)) return null;
+  let count = 0;
+  return branchLines(condition, when, label, () => `${labelBase}_part${count++}`);
+};
+
 export default (Blockly) => {
   Blockly.BBasic.forBlock['controls_if'] = function(block) {
   // If/elseif/else condition. Loops over every "IFn"/"DOn" pair the
@@ -173,7 +216,10 @@ export default (Blockly) => {
         // else goto next" costs a branch and three jumps (about 9 more bytes
         // and several more cycles for every if block).
         const inverse = invertCondition(finalCondition);
-        if (inverse !== null) {
+        const parts = conditionBranchLines(finalCondition, false, nextLabel, `${labelStart}_${n}`);
+        if (parts) {
+          lines.push(...parts.map((line) => (line.startsWith('@') ? line : `  ${line}`)));
+        } else if (inverse !== null) {
           lines.push(`  if ${inverse} then goto ${nextLabel}`);
         } else {
           const bodyLabel = `${labelStart}_body${n}`;
