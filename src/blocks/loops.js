@@ -17,7 +17,7 @@ Blockly.defineBlocksWithJsonArray([
     // Matches the Event category's  colour (rgb(39, 176, 176) - see
     // blocks/event.js) now that this block lives in that toolbox category
     // instead of Loops.
-    'colour': 'rgb(39, 176, 176)',
+    'style': 'event_blocks',
     'tooltip': `Pauses for the given number of video frames (about 60 a second NTSC, 50 PAL).`,
   },
 ]);

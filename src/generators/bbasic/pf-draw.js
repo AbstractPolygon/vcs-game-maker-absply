@@ -1423,6 +1423,7 @@ export const generatePfDrawStep = (Blockly) => {
   // (The pulse of Playfield terrain done is cleared here, at the end of the frame that saw it, before the steps that may set it again.)
   const tick = Blockly.BBasic.pfDraw.gravityTick;
   return [...(done ? [` ${terrainDoneName(Blockly)} = ${terrainDoneName(Blockly)} & ${255 ^ terrainDoneAllMask()}`] : []), ...(tick ? [` temp1 = ${Blockly.BBasic.pfDraw.state.read} / 8`, ` if temp1 = 30 && ${tick.read} > 0 then ${tick.write} = ${tick.read} - 1`] : []), ` if ${Blockly.BBasic.pfDraw.state.read} = 0 then goto _pfd_idle`,
+    ...(Blockly.BBasic.pathFrameGuard ? Blockly.BBasic.pathFrameGuard('_pfd_idle') : []),
     ` gosub _pfd_step${Blockly.BBasic.bankJumpSuffix(Blockly.BBasic.primaryBank ? Blockly.BBasic.primaryBank() : 1,
         Blockly.BBasic.getSubroutineBank(PF_DRAW_SUBROUTINE))}`, '_pfd_idle'].join('\n');
 };

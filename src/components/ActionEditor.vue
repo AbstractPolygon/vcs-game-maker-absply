@@ -17,6 +17,7 @@ import {scoreLayoutUsable} from '../generators/bbasic/score-layout';
 import Blockly from 'blockly';
 
 import BlocklyComponent from './BlocklyComponent.vue';
+import {BLOCK_STYLES, CATEGORY_STYLES} from '../blocks/block-styles';
 
 import '../blocks/prompt-fix';
 
@@ -89,6 +90,9 @@ const APP_BLOCKLY_THEME = Blockly.Theme.defineTheme('app', {
   // weren't resolving correctly layered under this app's custom theme;
   // Classic's simpler single-colour block styles never hit that.
   base: Blockly.Themes.Classic,
+  // The colors of the app's blocks and toolbox categories, as styles (blocks/block-styles.js; asked 2026-12-29).
+  blockStyles: BLOCK_STYLES,
+  categoryStyles: CATEGORY_STYLES,
   fontStyle: {
     // Quoted ("IBM Plex Mono", not bare IBM Plex Mono) - this string gets
     // concatenated directly into a canvas 2D context's font property

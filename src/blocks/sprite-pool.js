@@ -1,5 +1,5 @@
 import * as Blockly from 'blockly/core';
-import {registerExtension} from './extension';
+import {registerExtension, ignoreUiEvents} from './extension';
 
 import {PLAYER_ICON} from './icon';
 import {useConfigurationStorage} from '../hooks/project';
@@ -9,7 +9,6 @@ import {is7800, projectSpriteWord} from '../utils/console';
 // The sprite pool blocks share a range of the virtual sprites (Player 1 and up) out among the things a game makes while it runs, such as
 // the powerups of Bricks: the blocks inside a pool block say what to do with "pool sprite", and the build makes a copy of them for each sprite
 // of the pool (see utils/sprite-pool.js). A sprite is free while it is hidden.
-export const SPRITE_POOL_COLOUR = '#3f7f93';
 export const SPRITE_POOL_TYPES = ['sprite_pool_spawn', 'sprite_pool_each', 'sprite_pool_release_all', 'sprite_pool_full', 'sprite_pool_free', 'sprite_pool_release_player'];
 // The pools are made by "Sprite pool ID" blocks (an id and the players it spans); the blocks that work on a pool name only its id.
 export const SPRITE_POOL_DEFINE = 'sprite_pool_define';
@@ -111,7 +110,7 @@ const poolWarning = (block) => {
     const named = namedPoolMembers(block, range[0], range[1]);
     if (named.length) text.push(`Blocks inside name ${named.map((n) => `Player ${n}`).join(' and ')}, a sprite of this pool: they are left out of the build. Use "pool sprite" in them, or put them outside the pool.`);
   }
-  block.setWarningText(text.length ? text.join(' ') : null);
+  block.setWarningText(text.length ? text.join(' ') : null, 'pool');
 };
 
 Blockly.defineBlocksWithJsonArray([
@@ -125,7 +124,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
     'extensions': ['sprite_pool_warning'],
     'tooltip': 'Makes the players from the first to the last a pool with this id. Put it once.',
   },
@@ -141,7 +140,7 @@ Blockly.defineBlocksWithJsonArray([
     'args2': [{'type': 'input_statement', 'name': 'FULL'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
     'tooltip': 'Takes a free sprite of the pool and runs the blocks inside with it.',
   },
@@ -155,7 +154,7 @@ Blockly.defineBlocksWithJsonArray([
     'args1': [{'type': 'input_statement', 'name': 'DO'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
     'tooltip': 'Runs the blocks inside for each shown sprite of the pool.',
   },
@@ -165,7 +164,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'field_checkbox', 'name': 'ORIGIN', 'checked': false}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
     'tooltip': 'Hides the pool sprite so it can be used again.',
   },
   {
@@ -178,7 +177,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
     'tooltip': 'Frees and hides one sprite of the pool.',
   },
@@ -191,7 +190,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
     'tooltip': 'Hides every sprite of the pool.',
   },
@@ -202,7 +201,7 @@ Blockly.defineBlocksWithJsonArray([
       {'type': 'input_value', 'name': 'ID', 'check': 'Number'},
     ],
     'output': 'Boolean',
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
     'tooltip': 'True while no sprite of the pool is free.',
   },
@@ -213,7 +212,7 @@ Blockly.defineBlocksWithJsonArray([
       {'type': 'input_value', 'name': 'ID', 'check': 'Number'},
     ],
     'output': 'Boolean',
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
     'extensions': ['sprite_pool_warning', 'sprite_pool_id_shadow'],
     'tooltip': 'True while the pool has a free sprite.',
   },
@@ -235,7 +234,7 @@ registerExtension('sprite_pool_id_shadow', function() {
 registerExtension('sprite_pool_warning', function() {
   // eslint-disable-next-line no-invalid-this
   const block = this;
-  block.setOnChange(() => poolWarning(block));
+  block.setOnChange(ignoreUiEvents(() => poolWarning(block)));
 });
 
 // "Pool sprite" means the sprite a Sprite pool block is working on, so the lists that offer it (the Player blocks' player lists and the
@@ -268,19 +267,6 @@ const poolValueOffered = (value, block) => {
   if (/all$/.test(value)) return (!!block.previousConnection || block.type === 'collision_get' || block.type === 'sprite_overlap_event') && projectUsesPool(block);
   return insidePoolBody(block);
 };
-const rawGetOptions = Blockly.FieldDropdown.prototype.getOptions;
-Blockly.FieldDropdown.prototype.getOptions = function(useCache) {
-  const options = rawGetOptions.call(this, useCache);
-  if (!options.some((option) => isPoolValue(option[1]))) return options;
-  const block = this.getSourceBlock();
-  return options.filter((option) => !isPoolValue(option[1]) || option[1] === this.getValue() || poolValueOffered(option[1], block));
-};
-// (A block is made, and loaded from a project, before it is put in its place: the value is accepted whenever the list has it at all.)
-const rawValidate = Blockly.FieldDropdown.prototype.doClassValidation_;
-Blockly.FieldDropdown.prototype.doClassValidation_ = function(newValue) {
-  if (isPoolValue(newValue) && rawGetOptions.call(this, true).some((option) => option[1] === newValue)) return newValue;
-  return rawValidate.call(this, newValue);
-};
 // A block with "all pool sprites" or "any pool sprite" chosen shows which sprites of the pool they are.
 const syncPoolRange = (block) => {
   if (!block.workspace || block.isInsertionMarker() || (typeof block.isDeadOrDying === 'function' && block.isDeadOrDying())) return;
@@ -297,12 +283,36 @@ const syncPoolRange = (block) => {
     block.removeInput('POOLID');
   }
 };
-const rawUpdate = Blockly.FieldDropdown.prototype.doValueUpdate_;
-Blockly.FieldDropdown.prototype.doValueUpdate_ = function(newValue) {
-  rawUpdate.call(this, newValue);
-  const block = this.getSourceBlock();
-  if (block && block.inputList && block.inputList.length && (isMultiValue(newValue) || block.getInput('POOLID'))) syncPoolRange(block);
-};
+/**
+ * The dropdowns that offer the pool's choices: 'field_pool_dropdown' in a block's JSON, new FieldPoolDropdown(...) in its init. (Every
+ * dropdown of the app went through these checks before, the pool's or not.)
+ */
+export class FieldPoolDropdown extends Blockly.FieldDropdown {
+  /** @override */
+  getOptions(useCache) {
+    const options = super.getOptions(useCache);
+    if (!options.some((option) => isPoolValue(option[1]))) return options;
+    const block = this.getSourceBlock();
+    return options.filter((option) => !isPoolValue(option[1]) || option[1] === this.getValue() || poolValueOffered(option[1], block));
+  }
+  /**
+   * (A block is made, and loaded from a project, before it is put in its place: the value is accepted whenever the list has it at all.)
+   * @override
+   */
+  doClassValidation_(newValue) {
+    if (isPoolValue(newValue) && super.getOptions(true).some((option) => option[1] === newValue)) return newValue;
+    return super.doClassValidation_(newValue);
+  }
+  /** @override */
+  doValueUpdate_(newValue) {
+    super.doValueUpdate_(newValue);
+    const block = this.getSourceBlock();
+    if (block && block.inputList && block.inputList.length && (isMultiValue(newValue) || block.getInput('POOLID'))) syncPoolRange(block);
+  }
+}
+// (The page's hot reload runs this file again: the class is registered again.)
+if (Blockly.registry.hasItem(Blockly.registry.Type.FIELD, 'field_pool_dropdown')) Blockly.fieldRegistry.unregister('field_pool_dropdown');
+Blockly.fieldRegistry.register('field_pool_dropdown', FieldPoolDropdown);
 
 // The blocks the build puts in place of a pool (see utils/sprite-pool.js); they are never in the toolbox.
 Blockly.defineBlocksWithJsonArray([
@@ -312,7 +322,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'field_input', 'name': 'NAME', 'text': 'poolbody'}, {'type': 'input_statement', 'name': 'DO'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
   {
     'type': 'sprite_pool_body_call',
@@ -320,7 +330,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'field_input', 'name': 'NAME', 'text': 'poolbody'}, {'type': 'field_input', 'name': 'HOST', 'text': ''}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
   {
     'type': 'sprite_pool_step',
@@ -329,14 +339,14 @@ Blockly.defineBlocksWithJsonArray([
       {'type': 'field_input', 'name': 'BODY', 'text': ''}, {'type': 'input_statement', 'name': 'COPY'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
   {
     'type': 'sprite_pool_visible',
     'message0': 'Sprite %1 is shown (%2)',
     'args0': [{'type': 'field_input', 'name': 'PLAYER', 'text': '2'}, {'type': 'field_input', 'name': 'VISIBLE', 'text': '1'}],
     'output': 'Boolean',
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
   {
     'type': 'sprite_pool_exit_set',
@@ -344,19 +354,19 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'field_input', 'name': 'CODE', 'text': '0'}, {'type': 'input_value', 'name': 'VALUE'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
   {
     'type': 'sprite_pool_exit_get',
     'message0': 'Pool exit',
     'output': 'Number',
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
   {
     'type': 'sprite_pool_exit_value',
     'message0': 'Pool exit value',
     'output': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
   {
     'type': 'sprite_pool_label',
@@ -364,7 +374,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'field_input', 'name': 'NAME', 'text': ''}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
   {
     'type': 'sprite_pool_goto',
@@ -372,7 +382,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'field_input', 'name': 'NAME', 'text': ''}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
   {
     'type': 'sprite_pool_shadow',
@@ -380,6 +390,6 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'input_statement', 'name': 'DO'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SPRITE_POOL_COLOUR,
+    'style': 'pool_blocks',
   },
 ]);

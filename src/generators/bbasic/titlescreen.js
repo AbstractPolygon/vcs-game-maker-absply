@@ -2096,7 +2096,7 @@ export const isInsideTitleShowing = (block) => {
 };
 
 export default (Blockly) => {
-  Blockly.BBasic['titlescreen_draw'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_draw'] = function(block) {
     const screenId = block.getFieldValue('SCREEN');
     const selectedIdVarName = Blockly.BBasic.titleScreenSelectedIdVarName;
     // Only unset if no "Draw title screen" block exists anywhere on the
@@ -2164,7 +2164,7 @@ export default (Blockly) => {
   };
 
   // Starts a fade of a single-color graphic's color: where it is going and how long each step waits (see generateTitleColorFadeChecks).
-  Blockly.BBasic['titlescreen_card_color_fade'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_card_color_fade'] = function(block) {
     const ref = block.getFieldValue('CARD');
     // A multicolor graphic: the step it is on is where it goes on from, and it is not started again while it fades or once it is done.
     const rowPlan = ref && (Blockly.BBasic.titleRowFadePlans || {})[ref];
@@ -2194,11 +2194,11 @@ export default (Blockly) => {
 
   // The game number (see GAME_NUMBER_VAR_NAME): a variable of the game, 1 to the game select card's Number of games.
   const gameNumberVar = () => Blockly.BBasic.nameDB_.getName(GAME_NUMBER_VAR_NAME, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
-  Blockly.BBasic['gamenumber_set'] = function(block) {
+  Blockly.BBasic.forBlock['gamenumber_set'] = function(block) {
     return `${gameNumberVar()} = ${Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '1'}\n`;
   };
   // Past the most it goes back to 1, below 1 (0, or past 255 taking away) to the most.
-  Blockly.BBasic['gamenumber_change'] = function(block) {
+  Blockly.BBasic.forBlock['gamenumber_change'] = function(block) {
     const name = gameNumberVar();
     const delta = Blockly.BBasic.valueToCode(block, 'DELTA', Blockly.BBasic.ORDER_NONE) || '1';
     const most = gameSelectGames();
@@ -2213,11 +2213,11 @@ export default (Blockly) => {
     return [`temp6 = ${delta}`, `${name} = ${name} + temp6`, `if temp6 < 128 then ${up}`, `if temp6 < 128 then goto ${skip}`, ...down, `@ ${skip}`]
         .join('\n') + '\n';
   };
-  Blockly.BBasic['gamenumber_get'] = function() {
+  Blockly.BBasic.forBlock['gamenumber_get'] = function() {
     return [gameNumberVar(), Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['titlescreen_card_color_set'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_card_color_set'] = function(block) {
     const ref = block.getFieldValue('CARD');
     if (!ref || !(Blockly.BBasic.titleCardColorRefs || new Set()).has(ref)) {
       return 'rem No single-color title screen graphic selected\n';
@@ -2235,7 +2235,7 @@ export default (Blockly) => {
     return ref && (Blockly.BBasic.titleBoxRefs || new Set()).has(ref) ? ref : null;
   };
 
-  Blockly.BBasic['titlescreen_box_set'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_box_set'] = function(block) {
     const ref = boxRefFor(block);
     if (!ref) return 'rem No 48-wide title screen graphic selected\n';
     const mode = block.getFieldValue('MODE');
@@ -2245,14 +2245,14 @@ export default (Blockly) => {
     return `${boxVar(titleCardBoxPf1VarName(ref))} = ${pf1}\n${boxVar(titleCardBoxPf2VarName(ref))} = ${pf2}\n`;
   };
 
-  Blockly.BBasic['titlescreen_box_color_set'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_box_color_set'] = function(block) {
     const ref = boxRefFor(block);
     if (!ref) return 'rem No 48-wide title screen graphic selected\n';
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     return `${boxVar(titleCardBoxColorVarName(ref))} = ${value}\n`;
   };
 
-  Blockly.BBasic['titlescreen_card_frame_set'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_card_frame_set'] = function(block) {
     const ref = block.getFieldValue('CARD');
     const animation = ref && Blockly.BBasic.titleScreenCardAnimations && Blockly.BBasic.titleScreenCardAnimations[ref];
     if (!animation) return 'rem No title screen graphic with several frames selected\n';
@@ -2298,7 +2298,7 @@ export default (Blockly) => {
   // Starts a graphic's animation again from the beginning (or from the last frame, in reverse): the frame counter
   // is put one tick before the start, since it moves before the frame is chosen (255, which goes round to 0: from the last tick of the
   // count a graphic that plays once would stay on its last frame).
-  Blockly.BBasic['titlescreen_card_animate'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_card_animate'] = function(block) {
     const ref = block.getFieldValue('CARD');
     const animation = ref && Blockly.BBasic.titleScreenCardAnimations && Blockly.BBasic.titleScreenCardAnimations[ref];
     if (!animation) return 'rem No title screen graphic with several frames selected\n';
@@ -2337,20 +2337,20 @@ export default (Blockly) => {
     return lines.join('\n') + '\n';
   };
 
-  Blockly.BBasic['titlescreen_bg_set'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_bg_set'] = function(block) {
     if (!Blockly.BBasic.titleBgUsed) return 'rem No title screen background color to set\n';
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     const bgVar = Blockly.BBasic.nameDB_.getName(TITLE_BG_COLOR_VAR_NAME, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     return `${bgVar} = ${value}\n${titleBgOverrideVar()}{${titleBgOverrideBit()}} = 1\n`;
   };
 
-  Blockly.BBasic['titlescreen_bg_reset'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_bg_reset'] = function(block) {
     if (!Blockly.BBasic.titleBgUsed) return 'rem No title screen background color to reset\n';
     return `${titleBgOverrideVar()}{${titleBgOverrideBit()}} = 0\n`;
   };
 
   // Its blocks are made in the Title Screen loop (see generateGameLoopEvent): nothing here.
-  Blockly.BBasic['titlescreen_while_showing'] = function() {
+  Blockly.BBasic.forBlock['titlescreen_while_showing'] = function() {
     return 'rem "While title screen is showing": its blocks run in the Title Screen loop\n';
   };
 
@@ -2359,7 +2359,7 @@ export default (Blockly) => {
   // go below the screen (as the players do), at the y of a hidden sprite. Their heights stay as they are: they were set to 0
   // here before, and on DPC+ and PXE a missile of height 0 is not drawn, so no missile fired after the title showed
   // (Blammo_0-0-1, 2026-11-25; only the program's setup gives them a height).
-  Blockly.BBasic['titlescreen_end'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_end'] = function(block) {
     if (!Blockly.BBasic.titleEndUsed) return 'rem No title screen kernel to end\n';
     if (Blockly.BBasic.currentEventName !== 'title_update') {
       return 'rem "End title screen" only works inside "Title screen update"\n';
@@ -2379,14 +2379,14 @@ export default (Blockly) => {
 
   // Starts the title screen over: the "Title screen start" event sets the title state back (and turns the kernel on again, see the
   // kernel-ended bit there) and carries on into "Title screen update". Inside "Title screen start" itself that would start over forever.
-  Blockly.BBasic['titlescreen_start'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_start'] = function(block) {
     const eventName = Blockly.BBasic.currentEventName;
     if (eventName === 'title_start') return 'rem "Start title screen" in "Title screen start": the Titlescreen Kernel stays on in "Title screen update"\n';
     const suffix = Blockly.BBasic.bankJumpSuffix(Blockly.BBasic.getCurrentBank(), Blockly.BBasic.getEventBank('title_start'));
     return `goto title_start_begin${suffix}\n`;
   };
 
-  Blockly.BBasic['titlescreen_scroll_set'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_scroll_set'] = function(block) {
     const ref = block.getFieldValue('CARD');
     const key = Blockly.BBasic.titleScreenCardSlots && Blockly.BBasic.titleScreenCardSlots[ref];
     // Falls back to a no-op rem, same as titlescreen_draw's "no
@@ -2418,7 +2418,7 @@ export default (Blockly) => {
   };
 
   // Changes how many lines a scrolling graphic draws (see windowVarValue): the scroll position follows so that the window stays inside the picture.
-  Blockly.BBasic['titlescreen_window_set'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_window_set'] = function(block) {
     const ref = block.getFieldValue('CARD');
     const key = Blockly.BBasic.titleScreenCardSlots && Blockly.BBasic.titleScreenCardSlots[ref];
     if (!key || !(Blockly.BBasic.titleWindowRefs || new Set()).has(ref)) return 'rem No scrolling title screen graphic selected\n';
@@ -2434,7 +2434,7 @@ export default (Blockly) => {
       ` ${windowVar} = ${key.startsWith('96x2') ? 'temp1' : 'temp1 - 1'}\n temp2 = ${frameHeight} - temp1\n if ${scrollVar} > temp2 then ${scrollVar} = temp2\n`;
   };
 
-  Blockly.BBasic['titlescreen_scroll_by'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_scroll_by'] = function(block) {
     const ref = block.getFieldValue('CARD');
     const key = Blockly.BBasic.titleScreenCardSlots && Blockly.BBasic.titleScreenCardSlots[ref];
     if (!key) return 'rem No scrolling title screen graphic selected\n';
@@ -2483,7 +2483,7 @@ export default (Blockly) => {
 
   // Runs once after a "Scroll title screen graphic" block stopped at the
   // chosen edge - same flag-then-clear shape as background_scroll_edge_reached.
-  Blockly.BBasic['titlescreen_scroll_edge_reached'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_scroll_edge_reached'] = function(block) {
     const ref = block.getFieldValue('CARD');
     const edge = block.getFieldValue('EDGE');
     const watches = Blockly.BBasic.titleScrollEdgeWatches || new Set();
@@ -2502,7 +2502,7 @@ export default (Blockly) => {
   };
 
   // Runs once each time a graphic's animation finishes (see detectFinish in generateTitleScreenAnimationChecks).
-  Blockly.BBasic['titlescreen_animation_finished'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_animation_finished'] = function(block) {
     const ref = block.getFieldValue('CARD');
     const index = (Blockly.BBasic.titleCardFinishedRefs || []).indexOf(ref);
     if (!ref || index === -1) return '';
@@ -2517,7 +2517,7 @@ export default (Blockly) => {
     ].join('\n') + '\n';
   };
 
-  Blockly.BBasic['titlescreen_player_frame_set'] = function(block) {
+  Blockly.BBasic.forBlock['titlescreen_player_frame_set'] = function(block) {
     const playerIndex = block.getFieldValue('PLAYER');
     const slots = Blockly.BBasic.titlePlayerSlots;
     // No "player" card configured anywhere in the project yet - same no-op
@@ -2572,9 +2572,9 @@ export default (Blockly) => {
     return `${indexVar} = ${value} * ${height}\n`;
   };
   // The PXE kernel has no Title Screen kernel yet (the one here switches banks): its blocks make no code.
-  Object.keys(Blockly.BBasic).filter((key) => key.startsWith('titlescreen_')).forEach((key) => {
-    const generate = Blockly.BBasic[key];
-    Blockly.BBasic[key] = function(block, ...rest) {
+  Object.keys(Blockly.BBasic.forBlock).filter((key) => key.startsWith('titlescreen_')).forEach((key) => {
+    const generate = Blockly.BBasic.forBlock[key];
+    Blockly.BBasic.forBlock[key] = function(block, ...rest) {
       if (isPxe(useConfigurationStorage().value)) return block.outputConnection ? ['0', Blockly.BBasic.ORDER_ATOMIC] : '';
       const code = generate.call(this, block, ...rest);
       // Once "End title screen" has run, "Title screen update" goes on without the kernel and the title graphics are over: the blocks that

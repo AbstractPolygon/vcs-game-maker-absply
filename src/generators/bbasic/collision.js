@@ -156,14 +156,14 @@ export default (Blockly) => {
   const hitVar = (player, feet = false) =>
     Blockly.BBasic.nameDB_.getName(pfHitVarName(player, feet), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
 
-  Blockly.BBasic[`collision_get`] = function(block) {
+  Blockly.BBasic.forBlock[`collision_get`] = function(block) {
     // "Any sprite" (or "Player sprites") as the first object: true when any of those sprites (but the second object) collides with the second, each pair
     // told as the block tells it.
     if (block.getFieldValue('VAR0') === 'any' || block.getFieldValue('VAR0') === 'anyplayer') {
       const second = block.getFieldValue('VAR1');
       const tests = firstObjectNames(block.getFieldValue('VAR0'), second).map((name) => {
         const pair = {getFieldValue: (field) => (field === 'VAR0' ? name : block.getFieldValue(field))};
-        return Blockly.BBasic.collision_get(pair)[0];
+        return Blockly.BBasic.forBlock.collision_get(pair)[0];
       });
       return [tests.length === 1 ? tests[0] : tests.join(' || '), tests.length === 1 ? Blockly.BBasic.ORDER_ATOMIC : Blockly.BBasic.ORDER_LOGICAL_OR];
     }
@@ -216,10 +216,10 @@ export default (Blockly) => {
   // see colliding-sprite.js; the other object when the first is the Playfield).
   // A block of more than one sprite makes the blocks inside once for all of them (see collisionWhenSharedCode; the user, 2026-11-25: "blocks should share
   // code, not rewrite it for every sprite"): there "Colliding sprite" is told by the pending bits (Blockly.BBasic.collidingShared).
-  Blockly.BBasic['collision_when'] = function(block) {
+  Blockly.BBasic.forBlock['collision_when'] = function(block) {
     const outer = {sprite: Blockly.BBasic.collidingSprite, shared: Blockly.BBasic.collidingShared};
     const names = collisionWhenNames(block);
-    const collidedOf = (name) => Blockly.BBasic.collision_get({getFieldValue: (field) => (field === 'VAR0' ? name : block.getFieldValue(field))})[0];
+    const collidedOf = (name) => Blockly.BBasic.forBlock.collision_get({getFieldValue: (field) => (field === 'VAR0' ? name : block.getFieldValue(field))})[0];
     const pend = names.length > 1 ? collisionWhenPendRefs(Blockly, block) : null;
     // (The blocks inside made for each sprite, as before.)
     const eachSprite = () => {
@@ -258,7 +258,7 @@ export default (Blockly) => {
   // The Jump block: it goes inside an if block, and each time it runs it sets the numbers the jump and gravity use (a number that is a
   // block is worked out now) and asks for a jump. The jump itself, with the gravity and the landing on the playfield, is done every
   // frame by generatePlatformerChecks (see below) for every player that has a Jump block.
-  Blockly.BBasic['sprite_platformer'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_platformer'] = function(block) {
     const playerNum = block.getFieldValue('PLAYER');
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -545,7 +545,7 @@ export default (Blockly) => {
   };
 
   // Whether a player the Jump block moves is jumping (rising), falling or on the ground: a bit of its state byte.
-  Blockly.BBasic['sprite_platformer_state'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_platformer_state'] = function(block) {
     const playerNum = block.getFieldValue('PLAYER');
     if (block.getFieldValue('STATE') === 'moving') {
       return [`${Blockly.BBasic.nameDB_.getName(platformerLandedVar(playerNum), Blockly.Names.DEVELOPER_VARIABLE_TYPE)}{2}`, Blockly.BBasic.ORDER_ATOMIC];
@@ -560,7 +560,7 @@ export default (Blockly) => {
   };
 
   // The jumps a player has made since it stood on the ground: the low three bits of its state byte.
-  Blockly.BBasic['sprite_platformer_jumps'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_platformer_jumps'] = function(block) {
     const state = Blockly.BBasic.nameDB_.getName(platformerStateVar(block.getFieldValue('PLAYER')), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     return [`(${state} & 7)`, Blockly.BBasic.ORDER_ATOMIC];
   };
@@ -570,7 +570,7 @@ export default (Blockly) => {
   // generateCollisionMoveChecks), with the box test of pf-box.js: the box is the whole of the sprite (its full width and height,
   // whatever pixels are lit in it) and a lit playfield pixel anywhere in it is a collision. A player that would be drawn in the playfield
   // goes back instead, so it is never shown there. Place this block ahead of whatever blocks move the player in the same event.
-  Blockly.BBasic['collision_check_position'] = function(block) {
+  Blockly.BBasic.forBlock['collision_check_position'] = function(block) {
     const playerNum = block.getFieldValue('PLAYER');
     const player = `player${playerNum}`;
     const lastXPair = Blockly.BBasic.superchipRwPairs[collisionMoveOldXVar(playerNum)];

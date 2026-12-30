@@ -81,11 +81,11 @@ export default (Blockly) => {
   };
   const asm = (lines) => ['asm', ...lines, '@end'].join('\n') + '\n';
 
-  Blockly.BBasic['list_define'] = function() {
+  Blockly.BBasic.forBlock['list_define'] = function() {
     return '';
   };
 
-  Blockly.BBasic['list_set'] = function(block) {
+  Blockly.BBasic.forBlock['list_set'] = function(block) {
     const place = placementOf(block);
     if (!place) return ` rem set list item: no List block named ${block.getFieldValue('LIST') || '(none)'}\n`;
     const indexCode = Blockly.BBasic.valueToCode(block, 'INDEX', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -98,7 +98,7 @@ export default (Blockly) => {
     return setup + asm([...reach(place, index), load, `sta ${operand(place, index)}`]);
   };
 
-  Blockly.BBasic['list_change'] = function(block) {
+  Blockly.BBasic.forBlock['list_change'] = function(block) {
     const place = placementOf(block);
     if (!place) return ` rem change list item: no List block named ${block.getFieldValue('LIST') || '(none)'}\n`;
     const indexCode = Blockly.BBasic.valueToCode(block, 'INDEX', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -116,7 +116,7 @@ export default (Blockly) => {
   };
 
   // The item read into a scratch byte, as a Display RAM get is (see freeReadScratch in generators/bbasic/variables.js).
-  Blockly.BBasic['list_get'] = function(block) {
+  Blockly.BBasic.forBlock['list_get'] = function(block) {
     const place = placementOf(block);
     if (!place) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const indexCode = Blockly.BBasic.valueToCode(block, 'INDEX', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -142,7 +142,7 @@ export default (Blockly) => {
   const writeAtX = (place) => (place.kind === 'dpc' ? ['pha', ...pointAtX(place), 'pla', 'sta DF6WRITE'] : [`sta ${operand(place, null)}`]);
 
   // Every item, the last first, X counting down to 0.
-  Blockly.BBasic['list_copy'] = function(block) {
+  Blockly.BBasic.forBlock['list_copy'] = function(block) {
     const from = Blockly.BBasic.listPlacements && Blockly.BBasic.listPlacements.get(block.getFieldValue('FROM'));
     const place = placementOf(block);
     if (!from || !place) return ' rem copy list: no List block of that name\n';
@@ -152,7 +152,7 @@ export default (Blockly) => {
     return asm([`ldx #${count - 1}`, `@${loop}`, ...readAtX(from), ...writeAtX(place), 'dex', `bpl ${loop}`]);
   };
 
-  Blockly.BBasic['list_fill'] = function(block) {
+  Blockly.BBasic.forBlock['list_fill'] = function(block) {
     const place = placementOf(block);
     if (!place) return ` rem fill list: no List block named ${block.getFieldValue('LIST') || '(none)'}\n`;
     const valueCode = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -167,7 +167,7 @@ export default (Blockly) => {
     return setup + asm([load, `ldx #${place.count - 1}`, `@${loop}`, `sta ${operand(place, null)}`, 'dex', `bpl ${loop}`]);
   };
 
-  Blockly.BBasic['list_length'] = function(block) {
+  Blockly.BBasic.forBlock['list_length'] = function(block) {
     const place = placementOf(block);
     return [String(place ? place.count : 0), Blockly.BBasic.ORDER_ATOMIC];
   };

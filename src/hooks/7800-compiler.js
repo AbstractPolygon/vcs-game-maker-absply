@@ -142,7 +142,14 @@ export const compile7800basic = async (source, files, log, packs = [], headerNam
     `-s${name}.symbol.txt`, `-o${name}.bin`]);
   const filtered = await runWasi(tool('7800filter'), [], dasm.stdout, {}, say);
   const dasmText = filtered.stdout + dasm.stderr;
-  if (!dasm.rawFiles[`./${name}.bin`] || dasm.exitCode !== 0) throw compileError('Errors while assembling.', dasmText);
+  if (!dasm.rawFiles[`./${name}.bin`] || dasm.exitCode !== 0) {
+    // (With the symbols DASM wrote, which a build out of room in bank 1 moves code by: see hooks/rom-7800.js.)
+    const error = compileError('Errors while assembling.', dasmText);
+    const symbols = dasm.rawFiles[`./${name}.symbol.txt`];
+    error.symbols = symbols ? toByteString(symbols) : '';
+    error.buildText = dasmText;
+    throw error;
+  }
   // (Every line telling the room left, a bank's each, then the last lines: a size with many banks has more than those.)
   const roomLines = lastLines(dasmText, 1000).filter((line) => ROOM_LINE.test(line));
   [...roomLines, ...lastLines(dasmText, 6).filter((line) => !ROOM_LINE.test(line))].forEach((line) => say(line));

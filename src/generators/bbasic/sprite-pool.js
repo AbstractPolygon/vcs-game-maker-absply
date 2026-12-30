@@ -25,7 +25,7 @@ const NUMBERED_STATE_PREFIXES = ['platSpeed', 'platFrac', 'platState', 'platPrev
 
 export default (Blockly) => {
   // The subroutine that holds the blocks of a pool: what a subroutine block does.
-  Blockly.BBasic['sprite_pool_body'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_pool_body'] = function(block) {
     const name = Blockly.BBasic.nameDB_.getName(block.getFieldValue('NAME'), Blockly.PROCEDURE_CATEGORY_NAME);
     // (A body is made once: the exchange of sprites asks for it ahead of its turn, see ensureBody.)
     Blockly.BBasic.poolBodiesMade = Blockly.BBasic.poolBodiesMade || new Set();
@@ -57,22 +57,22 @@ export default (Blockly) => {
     return callSub(name);
   };
 
-  Blockly.BBasic['sprite_pool_body_call'] = (block) => bodyCall(block.getFieldValue('NAME'), block);
+  Blockly.BBasic.forBlock['sprite_pool_body_call'] = (block) => bodyCall(block.getFieldValue('NAME'), block);
 
   // A block of a pool that leaves the pool (Return, Go to label, Change state) cannot do it from inside the pool's subroutine: it leaves its number in temp1
   // (the value of a Return in temp6, which the exchange of sprites does not touch either) and returns; the blocks run after the call (see utils/sprite-pool.js).
-  Blockly.BBasic['sprite_pool_exit_set'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_pool_exit_set'] = function(block) {
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_NONE);
     return `${value ? `temp6 = ${value}\n` : ''}temp1 = ${Number(block.getFieldValue('CODE')) || 0}\n`;
   };
-  Blockly.BBasic['sprite_pool_exit_get'] = () => ['temp1', Blockly.BBasic.ORDER_ATOMIC];
-  Blockly.BBasic['sprite_pool_exit_value'] = () => ['temp6', Blockly.BBasic.ORDER_ATOMIC];
-  Blockly.BBasic['sprite_pool_label'] = (block) => `@ ${block.getFieldValue('NAME')}\n`;
-  Blockly.BBasic['sprite_pool_goto'] = (block) => `goto ${block.getFieldValue('NAME')}\n`;
+  Blockly.BBasic.forBlock['sprite_pool_exit_get'] = () => ['temp1', Blockly.BBasic.ORDER_ATOMIC];
+  Blockly.BBasic.forBlock['sprite_pool_exit_value'] = () => ['temp6', Blockly.BBasic.ORDER_ATOMIC];
+  Blockly.BBasic.forBlock['sprite_pool_label'] = (block) => `@ ${block.getFieldValue('NAME')}\n`;
+  Blockly.BBasic.forBlock['sprite_pool_goto'] = (block) => `goto ${block.getFieldValue('NAME')}\n`;
 
   // The blocks inside are made and left out: what making them sets up for the sprite (colors, the animations it shows) is wanted, the code is not
   // (nor the subroutines they ask for that only the sprite would call).
-  Blockly.BBasic['sprite_pool_shadow'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_pool_shadow'] = function(block) {
     const before = new Set(Object.keys(Blockly.BBasic.subroutines));
     Blockly.BBasic.statementToCode(block, 'DO');
     Object.keys(Blockly.BBasic.subroutines).filter((name) => !before.has(name)).forEach((name) => delete Blockly.BBasic.subroutines[name]);
@@ -80,7 +80,7 @@ export default (Blockly) => {
   };
 
   // Whether a pool sprite is shown or hidden, as one test: a hidden player is on frame 255 (or has its bit in the hidden flags, when a project has those).
-  Blockly.BBasic['sprite_pool_visible'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_pool_visible'] = function(block) {
     const name = `player${block.getFieldValue('PLAYER')}`;
     const shown = block.getFieldValue('VISIBLE') === '1';
     if (hasHiddenFlag(Blockly, name)) {
@@ -99,7 +99,7 @@ export default (Blockly) => {
     if (Blockly.BBasic.subroutines[name] !== undefined || !block.workspace) return;
     const definition = block.workspace.getBlocksByType('sprite_pool_body', false)
         .find((candidate) => Blockly.BBasic.nameDB_.getName(candidate.getFieldValue('NAME'), Blockly.PROCEDURE_CATEGORY_NAME) === name);
-    if (definition) Blockly.BBasic['sprite_pool_body'](definition);
+    if (definition) Blockly.BBasic.forBlock['sprite_pool_body'](definition);
   };
 
   const reachableCode = (bodyName) => {
@@ -350,7 +350,7 @@ export default (Blockly) => {
     return null;
   };
 
-  Blockly.BBasic['sprite_pool_step'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_pool_step'] = function(block) {
     const inline = inlineStep(block);
     if (inline !== null) return inline;
     if (Blockly.BBasic.poolStepsOff) {
@@ -373,8 +373,8 @@ export default (Blockly) => {
 
   // The blocks that are only a way to ask for a pool, still there when the code is made from a workspace that was not expanded.
   ['sprite_pool_define', 'sprite_pool_release_player', 'sprite_pool_spawn', 'sprite_pool_each', 'sprite_pool_release', 'sprite_pool_release_all'].forEach((type) => {
-    Blockly.BBasic[type] = () => '';
+    Blockly.BBasic.forBlock[type] = () => '';
   });
-  Blockly.BBasic['sprite_pool_full'] = () => ['0', Blockly.BBasic.ORDER_ATOMIC];
-  Blockly.BBasic['sprite_pool_free'] = () => ['0', Blockly.BBasic.ORDER_ATOMIC];
+  Blockly.BBasic.forBlock['sprite_pool_full'] = () => ['0', Blockly.BBasic.ORDER_ATOMIC];
+  Blockly.BBasic.forBlock['sprite_pool_free'] = () => ['0', Blockly.BBasic.ORDER_ATOMIC];
 };

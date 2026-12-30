@@ -163,13 +163,13 @@ export const generateScanlinesDebugScoreCode = (config) => {
 };
 
 export default (Blockly) => {
-  Blockly.BBasic[`score_get`] = function(block) {
+  Blockly.BBasic.forBlock[`score_get`] = function(block) {
     // Score getter.
     const code = 'score';
     return [code, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic[`score_set`] = function(block) {
+  Blockly.BBasic.forBlock[`score_set`] = function(block) {
     // Score setter. batari Basic special-cases "score = <expr>" to parse a
     // LITERAL BCD digit string, not evaluate a real expression - a runtime
     // value (a variable, "framecounter", "loopcounter", ...) just gets its
@@ -247,7 +247,7 @@ export default (Blockly) => {
     return lines.join('\n') + '\n';
   };
 
-  Blockly.BBasic[`score_change`] = function(block) {
+  Blockly.BBasic.forBlock[`score_change`] = function(block) {
     // Add value to the score.
     const argument0 = Blockly.BBasic.valueToCode(block, 'DELTA',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -342,13 +342,13 @@ export default (Blockly) => {
   };
   const scoreSideClearLines = (layout, side) => ['asm', ...SCORE_SIDES[layout][side].clear, '@end'].join('\n');
   ['left', 'right'].forEach((side) => {
-    Blockly.BBasic[`score_${side}_change`] = function(block) {
+    Blockly.BBasic.forBlock[`score_${side}_change`] = function(block) {
       const keys = twoScoreLayoutsOrNote(block);
       if (!keys) return '';
       const amount = Blockly.BBasic.valueToCode(block, 'DELTA', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
       return forEachScoreLayout(keys, (layout) => scoreSideChangeLines(layout, side, amount, Blockly.BBasic.blockNumbers.next('scoreside'))) + '\n';
     };
-    Blockly.BBasic[`score_${side}_set`] = function(block) {
+    Blockly.BBasic.forBlock[`score_${side}_set`] = function(block) {
       const keys = twoScoreLayoutsOrNote(block);
       if (!keys) return '';
       const amount = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -368,7 +368,7 @@ export default (Blockly) => {
     return [`${alias} / 16`, `${alias} & $0F`];
   });
   ['left', 'right'].forEach((side) => {
-    Blockly.BBasic[`score_${side}_get`] = function(block) {
+    Blockly.BBasic.forBlock[`score_${side}_get`] = function(block) {
       const keys = twoScoreLayoutsOrNote(block);
       if (!keys) return ['0', Blockly.BBasic.ORDER_ATOMIC];
       const inFunction = isInsideFunctionBody(block);
@@ -397,7 +397,7 @@ export default (Blockly) => {
 
   // Set score layout: shows another of the two score layouts in the ROM (the one picked here is in it because this block names it). Only a project
   // with a two score layout on the Score tab can switch (a project with one score has no minikernel to switch from).
-  Blockly.BBasic['score_layout_set'] = function(block) {
+  Blockly.BBasic.forBlock['score_layout_set'] = function(block) {
     const keys = Blockly.BBasic.scoreLayoutKeys();
     if (!keys.length) {
       appendCompileLog('The Set score layout block needs another layout than the one on the Score tab to switch to, the standard or DPC+ kernel and the score showing; it does nothing now.', 'info');
@@ -411,7 +411,7 @@ export default (Blockly) => {
 
   // Points the score code at the table of the chosen font: both tables are in one page of ROM (see
   // buildScoreFontOverride), so only the low byte of the address changes.
-  Blockly.BBasic[`score_font_set`] = function(block) {
+  Blockly.BBasic.forBlock[`score_font_set`] = function(block) {
     const label = block.getFieldValue('FONT') === 'secondary' ? 'scorefontsecondary' : (Blockly.BBasic.dpcPlusMovedScoreFont ? 'scorefontprimary' : 'scoretable');
     if (Blockly.BBasic.dpcPlusScoreFonts) return ['asm', ...dpcPlusScoreFontPointerLines(label), '@end'].join('\n') + '\n';
     // (PXE reads the digits from the table its ROM header names and keeps no pointer to change: the score keeps the primary font.)
@@ -424,7 +424,7 @@ export default (Blockly) => {
     return ['asm', `lda #<${label}`, `sta ${fontLow}`, '@end'].join('\n') + '\n';
   };
 
-  Blockly.BBasic[`score_color_get`] = function(block) {
+  Blockly.BBasic.forBlock[`score_color_get`] = function(block) {
     // Score's color getter.
     const code = 'scorecolor';
     return [code, Blockly.BBasic.ORDER_ATOMIC];
@@ -468,7 +468,7 @@ export default (Blockly) => {
     }
     return [...lines, ...table(['lda scorecolor', ...dpcPlusScoreFillAsm(config)])];
   };
-  Blockly.BBasic[`score_flash`] = function(block) {
+  Blockly.BBasic.forBlock[`score_flash`] = function(block) {
     if (isPxe(((useConfigurationStorage() && useConfigurationStorage().value) || {}))) {
       appendCompileLog('The Flash Score color block does nothing on the PXE kernel.', 'info');
       return '';
@@ -542,7 +542,7 @@ export default (Blockly) => {
     return lines.length ? lines.join(NL) + NL : '';
   };
 
-  Blockly.BBasic[`score_color_set`] = function(block) {
+  Blockly.BBasic.forBlock[`score_color_set`] = function(block) {
     // Score's color setter.
     const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -551,7 +551,7 @@ export default (Blockly) => {
 
   // DPC+: changes the hue of the 8 lines of the score and keeps the brightness each line has on the Score tab: the hue (the top 4 bits of the color) is taken
   // from the value, and each line gets it with the brightness it has (the low bits of its Score tab color, or the score's brightness when the lines have one color).
-  Blockly.BBasic[`score_line_hue_set`] = function(block) {
+  Blockly.BBasic.forBlock[`score_line_hue_set`] = function(block) {
     const configurationStorage = useConfigurationStorage();
     const config = (configurationStorage && configurationStorage.value) || {};
     if (config.kernel !== 'dpcplus') return ' rem Score line colors hue: the score lines need the DPC+ kernel\n';
@@ -567,7 +567,7 @@ export default (Blockly) => {
   };
 
   // Gives the score bars one color. Without this block in the project the bars follow the score (see scoreBarColorFollow in bbasic.js).
-  Blockly.BBasic[`score_bar_color_set`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bar_color_set`] = function(block) {
     if (isPxe(((useConfigurationStorage() && useConfigurationStorage().value) || {}))) {
       appendCompileLog('The Score bars set color block does nothing on the PXE kernel: its bars follow the score.', 'info');
       return '';
@@ -576,7 +576,7 @@ export default (Blockly) => {
     return `pfscorecolor = ${argument0}\n`;
   };
 
-  Blockly.BBasic[`score_fade_to`] = function(block) {
+  Blockly.BBasic.forBlock[`score_fade_to`] = function(block) {
     // Score's color fade trigger - same shared mechanism as Background's
     // "Fade color to" (see emitColorFadeTrigger in
     // generators/bbasic/background.js), always targeting scorecolor.
@@ -585,7 +585,7 @@ export default (Blockly) => {
     return Blockly.BBasic.emitColorFadeTrigger('scorecolor', color, frames);
   };
 
-  Blockly.BBasic[`score_fade_finished`] = function(block) {
+  Blockly.BBasic.forBlock[`score_fade_finished`] = function(block) {
     // Score's  fade-finished watch - same shared mechanism as
     // Background's "When ... color has finished fading" (see
     // emitFadeFinishedWatch in generators/bbasic/background.js), always
@@ -593,7 +593,7 @@ export default (Blockly) => {
     return Blockly.BBasic.emitFadeFinishedWatch(block, 'scorecolor');
   };
 
-  Blockly.BBasic[`score_bk_color_set`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bk_color_set`] = function(block) {
     // Score's background color setter. scorebkcolor only ever gets dimmed
     // (see generateScoreBkColorRuntimeDims/the scoreBkColorNeedsOwnVar
     // pre-scan in generators/bbasic.js) when the Text Minikernel is active
@@ -609,7 +609,7 @@ export default (Blockly) => {
     return `${scoreBkColorVarName()} = ${argument0}\n`;
   };
 
-  Blockly.BBasic[`score_color_change`] = function(block) {
+  Blockly.BBasic.forBlock[`score_color_change`] = function(block) {
     // Add value to the score's color.
     const argument0 = Blockly.BBasic.valueToCode(block, 'DELTA',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '1';
@@ -780,7 +780,7 @@ export default (Blockly) => {
     return ` scorebkcolor = ${colorByteToBuildBBasic(this.resolveScoreBkColorByte(config.scoreBkColor))}\n`;
   };
 
-  Blockly.BBasic[`score_digit_get`] = function(block) {
+  Blockly.BBasic.forBlock[`score_digit_get`] = function(block) {
     // Single score digit getter. Reading the score bytes compiles correctly,
     // unlike writing to them.
     const configurationStorage = useConfigurationStorage();
@@ -792,7 +792,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic[`score_digit_set`] = function(block) {
+  Blockly.BBasic.forBlock[`score_digit_set`] = function(block) {
     // batari Basic special cases any assignment whose target is the score, and
     // a dim alias of it inherits that: it discards the expression and stores a
     // six digit BCD literal instead. So the digit's nibble is merged in
@@ -806,13 +806,13 @@ export default (Blockly) => {
 
   // A decimal counter's byte is two score digits as it is (see decimal_set in blocks/bit.js). (Written in assembly: batari Basic turns an
   // assignment to the score into a literal.)
-  Blockly.BBasic['score_digits_decimal_set'] = function(block) {
+  Blockly.BBasic.forBlock['score_digits_decimal_set'] = function(block) {
     const byteIndex = Number(block.getFieldValue('PAIR')) || 0;
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);
     return ['asm', `lda ${varName}`, `sta ${byteIndex ? `score+${byteIndex}` : 'score'}`, '@end'].join('\n') + '\n';
   };
 
-  Blockly.BBasic[`score_digit_change`] = function(block) {
+  Blockly.BBasic.forBlock[`score_digit_change`] = function(block) {
     // Same "score is special-cased, so writing a single digit needs inline
     // asm" reasoning as score_digit_set above - this just reads the current
     // digit back out first (same expression score_digit_get's  generator
@@ -835,7 +835,7 @@ export default (Blockly) => {
     return buildDigitPokeLines(address, high, `${currentDigit} ${operator} ${argument0}`) + '\n';
   };
 
-  Blockly.BBasic[`score_bar_get`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bar_get`] = function(block) {
     // Score bar getter.
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'),
         Blockly.VARIABLE_CATEGORY_NAME);
@@ -845,7 +845,7 @@ export default (Blockly) => {
   // The number of units a score bar shows: the bits set in its byte (a health bar of N units is N bits in a row, N lives are N dots). The count is worked
   // out by a few lines ahead of the statement that uses it (the value block's lines before the last one are moved there, see scrub_), into temp1,
   // or into a variable kept for it inside a custom function, where temp1 to temp6 hold the arguments.
-  Blockly.BBasic[`score_bar_units`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bar_units`] = function(block) {
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'),
         Blockly.VARIABLE_CATEGORY_NAME);
     const id = Blockly.BBasic.blockNumbers.next('score_bar_units');
@@ -870,7 +870,7 @@ export default (Blockly) => {
     ].join('\n'), Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic[`score_bar_set`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bar_set`] = function(block) {
     // Score bar setter.
     Blockly.BBasic.definitions_['pfscore_enable'] = PFSCORE_ENABLE_CODE;
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'),
@@ -880,7 +880,7 @@ export default (Blockly) => {
     return varName + ' = ' + argument0 + '\n';
   };
 
-  Blockly.BBasic[`score_bar_change`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bar_change`] = function(block) {
     // Add value to a score bar.
     Blockly.BBasic.definitions_['pfscore_enable'] = PFSCORE_ENABLE_CODE;
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'),
@@ -946,7 +946,7 @@ export default (Blockly) => {
     ].join('\n') + '\n';
   };
 
-  Blockly.BBasic[`score_bar_set_health`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bar_set_health`] = function(block) {
     // Fill a score bar with a solid block, N units wide (0-8).
     Blockly.BBasic.definitions_['pfscore_enable'] = PFSCORE_ENABLE_CODE;
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'),
@@ -956,7 +956,7 @@ export default (Blockly) => {
     return buildBarFillLoop(varName, argument0, false, HEALTH_MAX);
   };
 
-  Blockly.BBasic[`score_bar_set_lives`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bar_set_lives`] = function(block) {
     // Fill a score bar with N evenly spaced dots (0-4).
     Blockly.BBasic.definitions_['pfscore_enable'] = PFSCORE_ENABLE_CODE;
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'),
@@ -1024,7 +1024,7 @@ export default (Blockly) => {
     ].join('\n') + '\n';
   };
 
-  Blockly.BBasic[`score_bar_change_health`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bar_change_health`] = function(block) {
     // Change a health-style score bar by a number of units.
     Blockly.BBasic.definitions_['pfscore_enable'] = PFSCORE_ENABLE_CODE;
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'),
@@ -1034,7 +1034,7 @@ export default (Blockly) => {
     return buildBarChangeLoop(varName, argument0, `${varName}*2+1`, `${varName}/2`, HEALTH_MAX, false);
   };
 
-  Blockly.BBasic[`score_bar_change_lives`] = function(block) {
+  Blockly.BBasic.forBlock[`score_bar_change_lives`] = function(block) {
     // Change a lives-style score bar by a number of dots.
     Blockly.BBasic.definitions_['pfscore_enable'] = PFSCORE_ENABLE_CODE;
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'),

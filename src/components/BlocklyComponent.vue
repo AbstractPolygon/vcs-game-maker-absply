@@ -51,6 +51,7 @@ import '@blockly/toolbox-search';
 import {useDarkModeStorage, useDesaturateBlocklyColorsStorage} from '../hooks/project';
 import {darkenHex, desaturateHex} from '../utils/block-colours';
 import {getUndoLimit} from '../hooks/undo-limit';
+import {useBuildWarnings, forgetBuildWarning} from '../hooks/block-warnings';
 
 // @blockly/toolbox-search indexes EVERY registered block type for its
 // search category (BlockSearcher.indexBlocks, node_modules/@blockly/
@@ -184,25 +185,16 @@ Blockly.blockRendering.ConstantProvider.prototype.generateTertiaryColour_ = func
 // Blockly.Variables.flyoutCategoryBlocks below, just hitting a different
 // function this time.
 //
-// Patching ConstantProvider.prototype.getBlockStyleForColour instead -
-// confirmed via the same bundle read that BlockSvg.prototype.setColour
-// calls it as a genuine `this.workspace.getRenderer().getConstants().
-// getBlockStyleForColour(...)` property access (not a captured local), so
-// wrapping it here reliably runs for every block. It returns a cached
-// {style, name} pair (style has colourPrimary/colourSecondary/
-// colourTertiary) keyed by the block's ALREADY-fully-resolved
-// (non-desaturated) hex colour, generated and cached once per distinct
-// colour - desaturating the three colour fields on that same style object,
-// in place, the first time each distinct colour is seen covers every block
-// using it from then on, including the ones already cached. Read live (not
-// cached) on every call, same "just check the stored value directly, no
-// reactive binding needed" pattern the dark-mode/desaturation reads
-// throughout this file already use - this only ever actually runs while a
-// workspace is being
-// (re)injected, once per tab visit, so there's no live-toggle-mid-session
-// case to handle here.
+// Patching ConstantProvider.prototype.validatedBlockStyle_ instead (2026-12-29; it was getBlockStyleForColour, which only a color
+// given to setColour reaches): every block style is made by it, called as a property (`this.validatedBlockStyle_(...)`, confirmed in
+// the bundle), not a captured local: the theme's styles (blocks/block-styles.js and Blockly's Classic ones, asked 2026-12-29: "yes",
+// those too) when a workspace's renderer takes the theme, and a setColour color's style (createBlockStyle_, cached by
+// getBlockStyleForColour, once per distinct color). Each style is adjusted once, as it is made; the settings are read live on every
+// call, same "just check the stored value directly, no reactive binding needed" pattern the dark-mode/desaturation reads throughout
+// this file already use - this only ever actually runs while a workspace is being (re)injected, once per tab visit, so there's no
+// live-toggle-mid-session case to handle here.
 //
-// Guarded (isDesaturationPatch) against re-wrapping itself - the 'blockly'
+// Guarded (isPreferencesPatch) against re-wrapping itself - the 'blockly'
 // module instance persists across this FILE's dev-server hot-reloads, but
 // this file's module-level code (this patch included) re-executes on every
 // one of them; without the guard, each edit-triggered reload wrapped
@@ -210,88 +202,99 @@ Blockly.blockRendering.ConstantProvider.prototype.generateTertiaryColour_ = func
 // desaturation further with every single edit made during a dev session -
 // confirmed as the actual cause of a real reported "the colors just
 // changed, they looked right and now don't" mid-session, with no code
-// change of the actual 0.5 factor involved at all.
-if (!Blockly.blockRendering.ConstantProvider.prototype.getBlockStyleForColour.isDesaturationPatch) {
-  const originalGetBlockStyleForColour =
-      Blockly.blockRendering.ConstantProvider.prototype.getBlockStyleForColour;
-  Blockly.blockRendering.ConstantProvider.prototype.getBlockStyleForColour = function(colour) {
-    const result = originalGetBlockStyleForColour.call(this, colour);
+// change of the actual 0.5 factor involved at all. (isAdjustedForPreferences, copied with a style, keeps one from being adjusted twice.)
+if (!Blockly.blockRendering.ConstantProvider.prototype.validatedBlockStyle_.isPreferencesPatch) {
+  const originalValidatedBlockStyle = Blockly.blockRendering.ConstantProvider.prototype.validatedBlockStyle_;
+  Blockly.blockRendering.ConstantProvider.prototype.validatedBlockStyle_ = function(blockStyle) {
+    const style = originalValidatedBlockStyle.call(this, blockStyle);
     const desaturate = useDesaturateBlocklyColorsStorage().value;
     // See darkenHex's comment above for why Dark Mode darkens block colors
     // directly here instead of relying on the app-wide CSS invert every
     // other tab uses.
     const darken = useDarkModeStorage().value;
-    if ((desaturate || darken) && !result.style.isAdjustedForPreferences) {
+    if ((desaturate || darken) && !style.isAdjustedForPreferences) {
       ['colourPrimary', 'colourSecondary', 'colourTertiary'].forEach((key) => {
-        let hex = result.style[key];
+        let hex = style[key];
         if (desaturate) hex = desaturateHex(hex, 0.5);
         if (darken) hex = darkenHex(hex, 0.5);
-        result.style[key] = hex;
+        style[key] = hex;
       });
-      result.style.isAdjustedForPreferences = true;
+      style.isAdjustedForPreferences = true;
     }
-    return result;
+    return style;
   };
-  Blockly.blockRendering.ConstantProvider.prototype.getBlockStyleForColour.isDesaturationPatch = true;
+  Blockly.blockRendering.ConstantProvider.prototype.validatedBlockStyle_.isPreferencesPatch = true;
 }
 
-// Same reasoning/guard as the parseBlockColour patch just above, for the
-// TOOLBOX CATEGORY labels ("Logic", "Loops", "Math", etc) - confirmed
-// directly that these resolve their  colour through an entirely
-// SEPARATE function (ToolboxCategory.prototype.parseColour_, not
-// Blockly.utils.parseBlockColour), so without this, "Soft Blockly colors"
-// left every category label in the toolbox sidebar still fully saturated
-// even with every actual block already muted.
-if (!Blockly.ToolboxCategory.prototype.parseColour_.isDesaturationPatch) {
-  const originalParseColour = Blockly.ToolboxCategory.prototype.parseColour_;
-  Blockly.ToolboxCategory.prototype.parseColour_ = function(colourValue) {
-    const hex = originalParseColour.call(this, colourValue);
+// The toolbox's categories are the app's classes, put in Blockly's registry in place of the ones Blockly comes with (asked 2026-12-29, "do 1,2,3,4,8",
+// 3: Blockly's way of changing what a category does, instead of changing Blockly's classes): a category's color follows the "Desaturate
+// Blockly block colors" setting (parseColour_, which a category's colour and categorystyle go through: without it "Soft Blockly colors"
+// left every category label in the toolbox fully saturated with every block muted), and a drawer that has drawers inside it opens and
+// folds by a double-click or its arrow (see AppCollapsibleToolboxCategory). The Search category (kind="search", @blockly/toolbox-search's
+// class) gets the color part too. Registered again over the last when this module is hot reloaded in development (allowOverrides); the
+// plugin's class is kept on the app's (pluginClass), so a reload does not make a class of a class.
+const TOOLBOX_ITEM = Blockly.registry.Type.TOOLBOX_ITEM;
+const withPreferenceColour = (Base) => class extends Base {
+  /** @override */
+  parseColour_(colourValue) {
+    const hex = super.parseColour_(colourValue);
     return hex && useDesaturateBlocklyColorsStorage().value ? desaturateHex(hex, 0.5) : hex;
-  };
-  Blockly.ToolboxCategory.prototype.parseColour_.isDesaturationPatch = true;
-}
-
-// A drawer that has drawers inside it (Playfield has Behaviors, Tiles and others; Behaviors has Scroll) is opened and folded
-// by a double-click on it. A single click only shows its own blocks, so moving between a parent and its drawers (or from any
-// other drawer) never folds one by accident. (The original createDom_ is kept on the class, so this is also put in place
-// again when the module is hot reloaded in development.)
-if (!Blockly.CollapsibleToolboxCategory.originalCreateDom) {
-  Blockly.CollapsibleToolboxCategory.originalCreateDom = Blockly.CollapsibleToolboxCategory.prototype.createDom_;
-}
-Blockly.CollapsibleToolboxCategory.prototype.onClick = function() {};
-Blockly.CollapsibleToolboxCategory.prototype.createDom_ = function() {
-  const dom = Blockly.CollapsibleToolboxCategory.originalCreateDom.call(this);
-  // The arrow opens and folds the drawer with a single click, leaving the drawer showing as it is (the flyout hides when a
-  // drawer folds: the drawer that is showing puts its blocks back).
-  const showSelectedFlyout = () => {
-    const toolbox = this.parentToolbox_;
-    const selected = toolbox && toolbox.getSelectedItem();
-    if (selected && selected.getContents && selected.getContents().length) toolbox.getFlyout().show(selected.getContents());
-  };
-  // (The row's contents let clicks through to the row itself, so the arrow is found by where the click is.)
-  const isOnArrow = (event) => {
-    if (!this.iconDom_) return false;
-    const rect = this.iconDom_.getBoundingClientRect();
-    return event.clientX >= rect.left - 4 && event.clientX <= rect.right + 4 && event.clientY >= rect.top && event.clientY <= rect.bottom;
-  };
-  this.rowDiv_.addEventListener('click', (event) => {
-    if (!isOnArrow(event)) return;
-    this.toggleExpanded();
-    showSelectedFlyout();
-  });
-  this.rowDiv_.addEventListener('dblclick', (event) => {
-    // (A double-click on the arrow is two single clicks on it: it is not a third toggle.)
-    if (isOnArrow(event)) return;
-    this.toggleExpanded();
-    // (The second click of the double-click took the selection off the drawer, and folding a drawer hides the flyout: show the
-    // drawer's blocks again.)
-    const toolbox = this.parentToolbox_;
-    if (!toolbox) return;
-    if (toolbox.getSelectedItem() !== this) toolbox.setSelectedItem(this);
-    else if (this.getContents().length) toolbox.getFlyout().show(this.getContents());
-  });
-  return dom;
+  }
 };
+/** A category of the toolbox. */
+class AppToolboxCategory extends withPreferenceColour(Blockly.ToolboxCategory) {}
+/**
+ * A drawer that has drawers inside it (Playfield has Behaviors, Tiles and others; Behaviors has Scroll) is opened and folded by a
+ * double-click on it. A single click only shows the blocks of that drawer, so moving between a parent and its drawers (or from any other
+ * drawer) never folds one by accident.
+ */
+class AppCollapsibleToolboxCategory extends withPreferenceColour(Blockly.CollapsibleToolboxCategory) {
+  /** @override */
+  onClick() {}
+  /** @override */
+  createDom_() {
+    const dom = super.createDom_();
+    // The arrow opens and folds the drawer with a single click, leaving the drawer showing as it is (the flyout hides when a drawer
+    // folds: the drawer that is showing puts its blocks back).
+    const showSelectedFlyout = () => {
+      const toolbox = this.parentToolbox_;
+      const selected = toolbox && toolbox.getSelectedItem();
+      if (selected && selected.getContents && selected.getContents().length) toolbox.getFlyout().show(selected.getContents());
+    };
+    // (The row's contents let clicks through to the row itself, so the arrow is found by where the click is.)
+    const isOnArrow = (event) => {
+      if (!this.iconDom_) return false;
+      const rect = this.iconDom_.getBoundingClientRect();
+      return event.clientX >= rect.left - 4 && event.clientX <= rect.right + 4 && event.clientY >= rect.top && event.clientY <= rect.bottom;
+    };
+    this.rowDiv_.addEventListener('click', (event) => {
+      if (!isOnArrow(event)) return;
+      this.toggleExpanded();
+      showSelectedFlyout();
+    });
+    this.rowDiv_.addEventListener('dblclick', (event) => {
+      // (A double-click on the arrow is two single clicks on it: it is not a third toggle.)
+      if (isOnArrow(event)) return;
+      this.toggleExpanded();
+      // (The second click of the double-click took the selection off the drawer, and folding a drawer hides the flyout: show the
+      // drawer's blocks again.)
+      const toolbox = this.parentToolbox_;
+      if (!toolbox) return;
+      if (toolbox.getSelectedItem() !== this) toolbox.setSelectedItem(this);
+      else if (this.getContents().length) toolbox.getFlyout().show(this.getContents());
+    });
+    return dom;
+  }
+}
+Blockly.registry.register(TOOLBOX_ITEM, Blockly.ToolboxCategory.registrationName, AppToolboxCategory, true);
+Blockly.registry.register(TOOLBOX_ITEM, Blockly.CollapsibleToolboxCategory.registrationName, AppCollapsibleToolboxCategory, true);
+const registeredSearch = Blockly.registry.getClass(TOOLBOX_ITEM, 'search');
+const SearchCategory = registeredSearch && (registeredSearch.pluginClass || registeredSearch);
+if (SearchCategory) {
+  const AppSearchCategory = class extends withPreferenceColour(SearchCategory) {};
+  AppSearchCategory.pluginClass = SearchCategory;
+  Blockly.registry.register(TOOLBOX_ITEM, 'search', AppSearchCategory, true);
+}
 
 // Keeps the toolbox flyout (the drawer of draggable block previews a
 // clicked category opens) open across a zoom - confirmed directly that
@@ -620,6 +623,8 @@ export default {
         if (event.type === Blockly.Events.BLOCK_DRAG && !event.isStart) this.debouncedHandleChange();
         return;
       }
+      // (A block that was changed loses the warning the last build gave it: see hooks/block-warnings.js.)
+      if (event.type === Blockly.Events.BLOCK_CHANGE && event.blockId) forgetBuildWarning(event.blockId);
       // A block moved to another place on the canvas (not into or out of a stack) changes where it is saved but nothing the code is made of.
       // (Noted before the check for a drag: a block taken out of a stack, or dropped into one, reports it while the drag is still on.)
       if (!(event.type === Blockly.Events.BLOCK_MOVE && !event.oldParentId && !event.newParentId)) this.codeMayHaveChanged = true;
@@ -627,6 +632,8 @@ export default {
       this.debouncedHandleChange();
     });
     this.loadWorkspace(this.value);
+    // The warning icons of the blocks the last build stopped at (hooks/block-warnings.js).
+    this.unwatchBuildWarnings = this.$watch(() => useBuildWarnings().value, () => this.showBlockWarnings());
 
     // Finds/highlights blocks already placed on the canvas - Ctrl+F (Cmd+F
     // on Mac) opens it, Escape or its close button closes it. Kept as an
@@ -835,6 +842,7 @@ export default {
   beforeDestroy() {
     this.unwatchFontLoading();
     if (this.unwatchUndoLimit) this.unwatchUndoLimit();
+    if (this.unwatchBuildWarnings) this.unwatchBuildWarnings();
     // Flushes any pending debounced save (see mounted()'s comment on
     // debouncedHandleChange) before the workspace below is disposed and
     // this component's "value" prop's last-known state becomes the
@@ -1138,6 +1146,27 @@ export default {
       // the exact same font-race check mounted() already runs once for the
       // initial inject.
       this.ensureBlockFontSizing();
+      this.showBlockWarnings();
+    },
+    // The warning icons of blocks the build stops at (asked 2026-12-29: "do 1,2,3,4,8", 8): on a second console project a block that
+    // console does not have yet, as soon as it is on the canvas; and a block the last build stopped at (hooks/block-warnings.js). Each
+    // is set only when its text changed (setting one again redraws the block).
+    showBlockWarnings() {
+      if (!this.workspace || this.workspace.isFlyout) return;
+      const marks = useBuildWarnings().value;
+      const secondConsole = projectIs7800();
+      const show = (block, id, text) => {
+        const shown = block.shownWarnings_ || (block.shownWarnings_ = {});
+        if ((shown[id] || null) === text) return;
+        shown[id] = text;
+        block.setWarningText(text, id);
+      };
+      this.workspace.getAllBlocks(false).forEach((block) => {
+        if (block.isInsertionMarker()) return;
+        show(block, 'console', secondConsole && !supports7800(block.type) && block.isEnabled() ?
+          'Not on the Atari 7800 yet: disable or remove it.' : null);
+        show(block, 'build', marks.get(block.id) || null);
+      });
     },
     // Entry point for the 'value' watch below - skipped outright (not
     // deferred/retried) whenever a drag is in progress, so a v-model round
@@ -1172,6 +1201,7 @@ export default {
       }
     },
     handleChange() {
+      this.showBlockWarnings();
       const xml = Blockly.Xml.workspaceToDom(this.workspace);
       const text = Blockly.Xml.domToPrettyText(xml);
       // Nothing changed since the last time: nothing to send on (the page would build the code again for the same blocks).

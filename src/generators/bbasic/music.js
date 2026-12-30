@@ -2108,7 +2108,7 @@ export default (Blockly) => {
       // Unpause block happened to run.
       `${flagsVar}{${musicPausedBit}} = 0\n`;
   };
-  Blockly.BBasic['music_play_song'] = generatePlaySong;
+  Blockly.BBasic.forBlock['music_play_song'] = generatePlaySong;
 
   // Whether the NAMED song is the one currently playing - musicPlayingBit
   // alone (see musicFlagsVarName's  comment) can't answer that on its
@@ -2126,7 +2126,7 @@ export default (Blockly) => {
   // songIndex to compare against at all, so it permanently reads false,
   // same leniency generateMusicEventCheck's "target is null" case uses
   // elsewhere in this file.
-  Blockly.BBasic['music_song_playing'] = function(block) {
+  Blockly.BBasic.forBlock['music_song_playing'] = function(block) {
     if (isIdMode(block)) return songPlayingById(block);
     const music = Blockly.BBasic.projectMusic;
     if (!music) return ['0', Blockly.BBasic.ORDER_ATOMIC];
@@ -2186,7 +2186,7 @@ export default (Blockly) => {
     return [lines.join('\n'), Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['music_stop_song'] = function() {
+  Blockly.BBasic.forBlock['music_stop_song'] = function() {
     const music = Blockly.BBasic.projectMusic;
     if (!music) return 'rem Song not found\n';
     const flagsVar = resolveVar(musicFlagsVarName());
@@ -2202,13 +2202,13 @@ export default (Blockly) => {
   // generateMusicChecks below, which does the actual freezing/thawing by
   // checking it. No AUDV/index/timer touched here at all, unlike Stop -
   // that's the whole point, nothing about playback position is disturbed.
-  Blockly.BBasic['music_pause_song'] = function() {
+  Blockly.BBasic.forBlock['music_pause_song'] = function() {
     const music = Blockly.BBasic.projectMusic;
     if (!music) return 'rem Song not found\n';
     return `${resolveVar(musicFlagsVarName())}{${musicPausedBit}} = 1\n`;
   };
 
-  Blockly.BBasic['music_unpause_song'] = function() {
+  Blockly.BBasic.forBlock['music_unpause_song'] = function() {
     const music = Blockly.BBasic.projectMusic;
     if (!music) return 'rem Song not found\n';
     return `${resolveVar(musicFlagsVarName())}{${musicPausedBit}} = 0\n`;
@@ -2243,7 +2243,7 @@ export default (Blockly) => {
     ].join('\n') +
     '\n';
   };
-  Blockly.BBasic['music_song_stopped'] = generateSongStopped;
+  Blockly.BBasic.forBlock['music_song_stopped'] = generateSongStopped;
 
   // Filters generateSongStopped's  shared flag by WHICH song actually
   // stopped (see musicJustStoppedSongVarName's  comment) - previously
@@ -2252,7 +2252,7 @@ export default (Blockly) => {
   // one's  SONG dropdown, a real reported bug. Target is known at
   // COMPILE time here (a fixed dropdown), so this only needs one constant
   // comparison, unlike music_song_stopped_by_id (by ID) below.
-  Blockly.BBasic['music_song_stopped_by_id'] = function(block) {
+  Blockly.BBasic.forBlock['music_song_stopped_by_id'] = function(block) {
     if (isIdMode(block)) return songStoppedById(block);
     const music = Blockly.BBasic.projectMusic;
     if (!music) return '';
@@ -2373,18 +2373,18 @@ export default (Blockly) => {
     ].join('\n') +
     '\n';
   };
-  Blockly.BBasic['music_sequence_chip_finished'] = function(block) {
+  Blockly.BBasic.forBlock['music_sequence_chip_finished'] = function(block) {
     const flags = Blockly.BBasic.musicEventFlags;
     return generateMusicEventCheck(block, flags && flags.general, 'chipfin');
   };
-  Blockly.BBasic['music_sequence_chip_finished_by_id'] = function(block) {
+  Blockly.BBasic.forBlock['music_sequence_chip_finished_by_id'] = function(block) {
     const flags = Blockly.BBasic.musicEventFlags;
     const songId = Number(block.getFieldValue('SONG'));
     const chipId = Number(block.getFieldValue('CHIP_ID'));
     const pair = flags && flags.pairs.get(`${songId}:${chipId}`);
     return generateMusicEventCheck(block, pair, 'chipfin');
   };
-  Blockly.BBasic['music_sequence_chip_finished_current_song'] = function(block) {
+  Blockly.BBasic.forBlock['music_sequence_chip_finished_current_song'] = function(block) {
     const flags = Blockly.BBasic.musicEventFlags;
     const chipId = Number(block.getFieldValue('CHIP_ID'));
     const entry = flags && flags.byChipId.get(chipId);
@@ -2406,7 +2406,7 @@ export default (Blockly) => {
     if (!layout.packed) return {pre: [], cond: `${resolveVar(musicSeqPosVarName(channel))} = ${seqIndex}`};
     return {pre: [`temp1 = ${resolveVar(musicPosVarName(channel))} & ${layout.seqMask}`], cond: `temp1 = ${seqIndex << layout.seqShift}`};
   };
-  Blockly.BBasic['music_sequence_chip_playing_by_id'] = function(block) {
+  Blockly.BBasic.forBlock['music_sequence_chip_playing_by_id'] = function(block) {
     const music = Blockly.BBasic.projectMusic;
     if (!music) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const songId = Number(block.getFieldValue('SONG'));
@@ -2443,7 +2443,7 @@ export default (Blockly) => {
       result.read,
     ].join('\n'), Blockly.BBasic.ORDER_ATOMIC];
   };
-  Blockly.BBasic['music_sequence_chip_playing_current_song'] = function(block) {
+  Blockly.BBasic.forBlock['music_sequence_chip_playing_current_song'] = function(block) {
     const music = Blockly.BBasic.projectMusic;
     if (!music) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const chipId = Number(block.getFieldValue('CHIP_ID'));
@@ -2478,7 +2478,7 @@ export default (Blockly) => {
     ];
     return [lines.join('\n'), Blockly.BBasic.ORDER_ATOMIC];
   };
-  Blockly.BBasic['music_note_played'] = function(block) {
+  Blockly.BBasic.forBlock['music_note_played'] = function(block) {
     const flags = Blockly.BBasic.musicEventFlags;
     const target = flags && flags.notePlayed.get(`${block.getFieldValue(isIdMode(block) ? 'INSTRUMENT_ID' : 'INSTRUMENT')}`);
     return generateMusicEventCheck(block, target, 'noteplayed');

@@ -18,13 +18,13 @@ goog.require('Blockly.BBasic');
 
 
 export default (Blockly) => {
-  Blockly.BBasic['text'] = function(block) {
+  Blockly.BBasic.forBlock['text'] = function(block) {
   // Text value.
     const code = Blockly.BBasic.quote_(block.getFieldValue('TEXT'));
     return [code, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['text_multiline'] = function(block) {
+  Blockly.BBasic.forBlock['text_multiline'] = function(block) {
   // Text value.
     const code = Blockly.BBasic.multiline_quote_(block.getFieldValue('TEXT'));
     const order = code.indexOf('+') != -1 ? Blockly.BBasic.ORDER_ADDITION :
@@ -40,8 +40,8 @@ export default (Blockly) => {
  *    the order of the returned code.
  * @private
  */
-  Blockly.BBasic.text.forceString_ = function(value) {
-    if (Blockly.BBasic.text.forceString_.strRegExp.test(value)) {
+  Blockly.BBasic.forBlock.text.forceString_ = function(value) {
+    if (Blockly.BBasic.forBlock.text.forceString_.strRegExp.test(value)) {
       return [value, Blockly.BBasic.ORDER_ATOMIC];
     }
     return ['String(' + value + ')', Blockly.BBasic.ORDER_FUNCTION_CALL];
@@ -50,9 +50,9 @@ export default (Blockly) => {
   /**
  * Regular expression to detect a single-quoted string literal.
  */
-  Blockly.BBasic.text.forceString_.strRegExp = /^\s*'([^']|\\')*'\s*$/;
+  Blockly.BBasic.forBlock.text.forceString_.strRegExp = /^\s*'([^']|\\')*'\s*$/;
 
-  Blockly.BBasic['text_join'] = function(block) {
+  Blockly.BBasic.forBlock['text_join'] = function(block) {
   // Create a string made up of any number of elements of any type.
     let code; let element; let element0; let element1; let codeAndOrder;
     switch (block.itemCount_) {
@@ -61,15 +61,15 @@ export default (Blockly) => {
       case 1:
         element = Blockly.BBasic.valueToCode(block, 'ADD0',
             Blockly.BBasic.ORDER_NONE) || '\'\'';
-        codeAndOrder = Blockly.BBasic.text.forceString_(element);
+        codeAndOrder = Blockly.BBasic.forBlock.text.forceString_(element);
         return codeAndOrder;
       case 2:
         element0 = Blockly.BBasic.valueToCode(block, 'ADD0',
             Blockly.BBasic.ORDER_NONE) || '\'\'';
         element1 = Blockly.BBasic.valueToCode(block, 'ADD1',
             Blockly.BBasic.ORDER_NONE) || '\'\'';
-        code = Blockly.BBasic.text.forceString_(element0)[0] +
-          ' + ' + Blockly.BBasic.text.forceString_(element1)[0];
+        code = Blockly.BBasic.forBlock.text.forceString_(element0)[0] +
+          ' + ' + Blockly.BBasic.forBlock.text.forceString_(element1)[0];
         return [code, Blockly.BBasic.ORDER_ADDITION];
       default:
         const elements = new Array(block.itemCount_);
@@ -82,32 +82,32 @@ export default (Blockly) => {
     }
   };
 
-  Blockly.BBasic['text_append'] = function(block) {
+  Blockly.BBasic.forBlock['text_append'] = function(block) {
   // Append to a variable in place.
     const varName = Blockly.BBasic.nameDB_.getName(
         block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);
     const value = Blockly.BBasic.valueToCode(block, 'TEXT',
         Blockly.BBasic.ORDER_NONE) || '\'\'';
     const code = varName + ' += ' +
-      Blockly.BBasic.text.forceString_(value)[0] + ';\n';
+      Blockly.BBasic.forBlock.text.forceString_(value)[0] + ';\n';
     return code;
   };
 
-  Blockly.BBasic['text_length'] = function(block) {
+  Blockly.BBasic.forBlock['text_length'] = function(block) {
   // String or array length.
     const text = Blockly.BBasic.valueToCode(block, 'VALUE',
         Blockly.BBasic.ORDER_MEMBER) || '\'\'';
     return [text + '.length', Blockly.BBasic.ORDER_MEMBER];
   };
 
-  Blockly.BBasic['text_isEmpty'] = function(block) {
+  Blockly.BBasic.forBlock['text_isEmpty'] = function(block) {
   // Is the string null or array empty?
     const text = Blockly.BBasic.valueToCode(block, 'VALUE',
         Blockly.BBasic.ORDER_MEMBER) || '\'\'';
     return ['!' + text + '.length', Blockly.BBasic.ORDER_LOGICAL_NOT];
   };
 
-  Blockly.BBasic['text_indexOf'] = function(block) {
+  Blockly.BBasic.forBlock['text_indexOf'] = function(block) {
   // Search the text for a substring.
     const operator = block.getFieldValue('END') == 'FIRST' ?
       'indexOf' : 'lastIndexOf';
@@ -123,7 +123,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['text_charAt'] = function(block) {
+  Blockly.BBasic.forBlock['text_charAt'] = function(block) {
   // Get letter at index.
   // Note: Until January 2013 this block did not have the WHERE input.
     const where = block.getFieldValue('WHERE') || 'FROM_START';
@@ -171,7 +171,7 @@ export default (Blockly) => {
  * @return {string|undefined} Index expression.
  * @private
  */
-  Blockly.BBasic.text.getIndex_ = function(stringName, where, optAt) {
+  Blockly.BBasic.forBlock.text.getIndex_ = function(stringName, where, optAt) {
     if (where == 'FIRST') {
       return '0';
     } else if (where == 'FROM_END') {
@@ -183,7 +183,7 @@ export default (Blockly) => {
     }
   };
 
-  Blockly.BBasic['text_getSubstring'] = function(block) {
+  Blockly.BBasic.forBlock['text_getSubstring'] = function(block) {
   // Get substring.
     const where1 = block.getFieldValue('WHERE1');
     const where2 = block.getFieldValue('WHERE2');
@@ -235,7 +235,7 @@ export default (Blockly) => {
     } else {
       at1 = Blockly.BBasic.getAdjusted(block, 'AT1');
       at2 = Blockly.BBasic.getAdjusted(block, 'AT2');
-      const getIndex_ = Blockly.BBasic.text.getIndex_;
+      const getIndex_ = Blockly.BBasic.forBlock.text.getIndex_;
       const wherePascalCase = {'FIRST': 'First', 'LAST': 'Last',
         'FROM_START': 'FromStart', 'FROM_END': 'FromEnd'};
       const functionName = Blockly.BBasic.provideFunction_(
@@ -261,7 +261,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['text_changeCase'] = function(block) {
+  Blockly.BBasic.forBlock['text_changeCase'] = function(block) {
   // Change capitalization.
     const OPERATORS = {
       'UPPERCASE': '.toUpperCase()',
@@ -293,7 +293,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['text_trim'] = function(block) {
+  Blockly.BBasic.forBlock['text_trim'] = function(block) {
   // Trim spaces.
     const OPERATORS = {
       'LEFT': '.replace(/^[\\s\\xa0]+/, \'\')',
@@ -306,14 +306,14 @@ export default (Blockly) => {
     return [text + operator, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['text_print'] = function(block) {
+  Blockly.BBasic.forBlock['text_print'] = function(block) {
   // Print statement.
     const msg = Blockly.BBasic.valueToCode(block, 'TEXT',
         Blockly.BBasic.ORDER_NONE) || '\'\'';
     return 'window.alert(' + msg + ');\n';
   };
 
-  Blockly.BBasic['text_prompt_ext'] = function(block) {
+  Blockly.BBasic.forBlock['text_prompt_ext'] = function(block) {
   // Prompt function.
     let msg;
     if (block.getField('TEXT')) {
@@ -332,9 +332,9 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['text_prompt'] = Blockly.BBasic['text_prompt_ext'];
+  Blockly.BBasic.forBlock['text_prompt'] = Blockly.BBasic.forBlock['text_prompt_ext'];
 
-  Blockly.BBasic['text_count'] = function(block) {
+  Blockly.BBasic.forBlock['text_count'] = function(block) {
     const text = Blockly.BBasic.valueToCode(block, 'TEXT',
         Blockly.BBasic.ORDER_NONE) || '\'\'';
     const sub = Blockly.BBasic.valueToCode(block, 'SUB',
@@ -353,7 +353,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['text_replace'] = function(block) {
+  Blockly.BBasic.forBlock['text_replace'] = function(block) {
     const text = Blockly.BBasic.valueToCode(block, 'TEXT',
         Blockly.BBasic.ORDER_NONE) || '\'\'';
     const from = Blockly.BBasic.valueToCode(block, 'FROM',
@@ -375,7 +375,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['text_reverse'] = function(block) {
+  Blockly.BBasic.forBlock['text_reverse'] = function(block) {
     const text = Blockly.BBasic.valueToCode(block, 'TEXT',
         Blockly.BBasic.ORDER_MEMBER) || '\'\'';
     const code = text + '.split(\'\').reverse().join(\'\')';

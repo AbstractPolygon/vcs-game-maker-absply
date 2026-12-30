@@ -10,6 +10,14 @@ export const numberDefaultsExtension = (defaults) => function() {
   });
 };
 
+// A block's change handler that skips the events of scrolling, zooming, clicking, selecting and dragging the canvas (Blockly's UI events):
+// they change no block, and the canvas fires a stream of them. (Called with no event, as a first run after a 0 ms wait, it runs.)
+export const ignoreUiEvents = (handler) => function(event) {
+  if (event && event.isUiEvent) return undefined;
+  // eslint-disable-next-line no-invalid-this
+  return handler.call(this, event);
+};
+
 // Registers a block extension, replacing one of the same name. The page's hot reload runs a block file again after an edit, and registering a name that
 // is already registered throws: the rest of the file was then not run again, and the blocks after it kept their old definitions (a block coming out
 // malformed, until the page was refreshed).

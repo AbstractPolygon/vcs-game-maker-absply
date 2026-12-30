@@ -12,7 +12,7 @@ export const everyFramesMask = (block) => {
 export const everyFramesVarName = (index) => `everyFrames${index}`;
 
 export default (Blockly) => {
-  Blockly.BBasic['event_block'] = function(block) {
+  Blockly.BBasic.forBlock['event_block'] = function(block) {
     // Event block
     const eventName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('EVENT'),
         Blockly.VARIABLE_CATEGORY_NAME);
@@ -28,11 +28,11 @@ export default (Blockly) => {
   };
 
   // Restart console: bB's reboot (the start of the program, as at power on).
-  Blockly.BBasic['event_restart'] = function() {
+  Blockly.BBasic.forBlock['event_restart'] = function() {
     return ' reboot\n';
   };
 
-  Blockly.BBasic['event_change_state'] = function(block) {
+  Blockly.BBasic.forBlock['event_change_state'] = function(block) {
     // Change game state
     const stateName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('STATE'),
         Blockly.VARIABLE_CATEGORY_NAME);
@@ -59,7 +59,7 @@ export default (Blockly) => {
     return `goto ${targetEvent}_begin${suffix}\n`;
   };
 
-  Blockly.BBasic['event_frame_even_odd'] = function(block) {
+  Blockly.BBasic.forBlock['event_frame_even_odd'] = function(block) {
     // Block for even/odd frames
     const blockNumber = Blockly.BBasic.blockNumbers.next();
 
@@ -82,7 +82,7 @@ export default (Blockly) => {
     '\n';
   };
 
-  Blockly.BBasic['event_frame_every_n'] = function(block) {
+  Blockly.BBasic.forBlock['event_frame_every_n'] = function(block) {
     // Every n frames
     const blockNumber = Blockly.BBasic.blockNumbers.next();
 
@@ -124,7 +124,7 @@ export default (Blockly) => {
 
   // Every x frames, x from a number block. A number that is a power of two (1 to 128) is the frame counter masked, as the dropdown block does it; any other x
   // (a variable, an expression, 3, 10 ...) counts in a byte (see everyFramesVarName): at 0 the blocks inside run and the byte is set to x - 1, else it counts down.
-  Blockly.BBasic['event_frame_every_x'] = function(block) {
+  Blockly.BBasic.forBlock['event_frame_every_x'] = function(block) {
     const blockNumber = Blockly.BBasic.blockNumbers.next();
     const labelEnd = `_frame_every_x_${blockNumber}_end`;
     const labelWait = `_frame_every_x_${blockNumber}_wait`;
@@ -142,7 +142,7 @@ export default (Blockly) => {
       `@ ${labelWait}`, `${counter} = ${counter} - 1`, `@ ${labelEnd}`, ''].join('\n');
   };
 
-  Blockly.BBasic['event_run_once'] = function(block) {
+  Blockly.BBasic.forBlock['event_run_once'] = function(block) {
     // Run once PER ACTIVATION of whatever condition contains this block
     // (e.g. once each time an enclosing "if BGScene = 2" becomes true,
     // again next time it does) - not just once ever. See bbasic.js's
@@ -192,7 +192,7 @@ export default (Blockly) => {
   const sanitizeCommentText = (text) => text.replace(/\r/g, '').split('\n')
       .map((line) => ` rem ${line}`).join('\n');
 
-  Blockly.BBasic['event_comment'] = function(block) {
+  Blockly.BBasic.forBlock['event_comment'] = function(block) {
     return `${sanitizeCommentText(block.getFieldValue('TEXT'))}\n`;
   };
 
@@ -201,7 +201,7 @@ export default (Blockly) => {
   // passed straight through with no gosub/goto/state tracking of any kind -
   // unlike event_block, this doesn't represent a new event, just a labeled
   // section of an existing one).
-  Blockly.BBasic['event_comment_wrapper'] = function(block) {
+  Blockly.BBasic.forBlock['event_comment_wrapper'] = function(block) {
     const comment = `${sanitizeCommentText(block.getFieldValue('TEXT'))}\n`;
     const code = Blockly.BBasic.statementToCode(block, 'DO');
     return comment + code;

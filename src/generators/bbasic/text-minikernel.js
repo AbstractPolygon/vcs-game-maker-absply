@@ -511,7 +511,7 @@ export default (Blockly) => {
   // draws automatically when "Wrap to line 2" is ALSO on (namedMessageWrapToLine2)
   // - a multi-row entry with it off still has real, scrollable row 2+ data
   // (setTextLinesRangeCode below), just never shown without scrolling to it.
-  Blockly.BBasic['text_minikernel_show_named'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_show_named'] = function(block) {
     if (isIdMode(block)) return showById(block);
     markTextMinikernelUsed();
     const id = block.getFieldValue('TEXT_ID');
@@ -537,7 +537,7 @@ export default (Blockly) => {
   // its  free-typed text. That always left-justifies, so the entry's  justify setting
   // (Left, Center, Right on the Text tab) is applied here, by padding the line with the
   // spaces encodeTextMessage would put in front of it.
-  Blockly.BBasic['text_minikernel_show_named_row'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_show_named_row'] = function(block) {
     if (isIdMode(block)) return showRowById(block);
     markTextMinikernelUsed();
     const row = block.getFieldValue('ROW');
@@ -566,7 +566,7 @@ export default (Blockly) => {
   // room to move) so those blocks become harmless no-ops if used together
   // with a horizontally-scrolling message, rather than acting on a stale
   // range left over from some earlier wrapping message.
-  Blockly.BBasic['text_minikernel_show_named_scroll'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_show_named_scroll'] = function(block) {
     if (isIdMode(block)) return scrollById(block);
     markTextMinikernelUsed();
     const position = namedMessagePosition(block.getFieldValue('TEXT_ID'));
@@ -577,7 +577,7 @@ export default (Blockly) => {
       setTextLinesRangeCode(entry.offset, entry.offset);
   };
 
-  Blockly.BBasic['text_minikernel_show'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_show'] = function(block) {
     markTextMinikernelUsed();
     const entry = registerFreeTypedMessage(block.getFieldValue('TEXT'));
     return emitScrollSetup(entry.offset, entry.maxOffset, DEFAULT_SCROLL_SPEED, DEFAULT_SCROLL_PAUSE) +
@@ -590,7 +590,7 @@ export default (Blockly) => {
   // real row 2 right after row 1 (blank for whichever row wasn't chosen),
   // so the kernel should always draw it, never fall back to the blank guard
   // row setTextRow2ActiveCode(false) would otherwise point it at.
-  Blockly.BBasic['text_minikernel_show_row'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_show_row'] = function(block) {
     markTextMinikernelUsed();
     const row = block.getFieldValue('ROW');
     const offset = registerFreeTypedRowMessage(row, block.getFieldValue('TEXT'));
@@ -598,7 +598,7 @@ export default (Blockly) => {
       setTextRow2ActiveCode(true) +
       setTextLinesRangeCode(offset, offset);
   };
-  Blockly.BBasic['text_minikernel_show_scroll'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_show_scroll'] = function(block) {
     markTextMinikernelUsed();
     const entry = registerFreeTypedScrollMessage(Blockly, block.getFieldValue('TEXT'));
     return emitScrollSetup(entry.offset, entry.maxOffset, ...scrollFieldCodes(block), startAtEndCode(block)) +
@@ -826,7 +826,7 @@ export default (Blockly) => {
 
   // The frames left before a "Clear text after" block clears the text (0: none is waiting): counted down once a frame, in the code
   // that runs every frame.
-  Blockly.BBasic['text_minikernel_clear_after'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_clear_after'] = function(block) {
     markTextMinikernelUsed();
     const timer = Blockly.BBasic.nameDB_.getName(textClearTimerVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     const argument0 = Blockly.BBasic.valueToCode(block, 'FRAMES', Blockly.BBasic.ORDER_ASSIGNMENT) || '60';
@@ -837,7 +837,7 @@ export default (Blockly) => {
 
   // Blink text: hides the text for the off phases by giving it the color of the text background, and puts its color back for the on phases.
   // The off phases are the frames in which the Blink speed's bit of the frame counter is set (16 frames when the speed is Never).
-  Blockly.BBasic['text_minikernel_blink'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_blink'] = function(block) {
     markTextMinikernelUsed();
     const state = Blockly.BBasic.nameDB_.getName(textBlinkVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     const saved = Blockly.BBasic.nameDB_.getName(textBlinkColorVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -863,7 +863,7 @@ export default (Blockly) => {
   };
 
   // Runs the blocks inside in the one frame the blinking is done.
-  Blockly.BBasic['text_minikernel_blink_done'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_blink_done'] = function(block) {
     markTextMinikernelUsed();
     const body = Blockly.BBasic.statementToCode(block, 'DO').trim();
     if (!Blockly.BBasic.textBlinkUsed) return '';
@@ -937,7 +937,7 @@ ${body}
     ].join('\n') + '\n';
   };
 
-  Blockly.BBasic['text_minikernel_clear'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_clear'] = function(block) {
     markTextMinikernelUsed();
     return Blockly.BBasic.textClearCode();
   };
@@ -999,14 +999,14 @@ ${body}
   // another "both"/"row 1" set) the way the automatic fallback otherwise
   // does. Only "2" ever writes row 2's  var, switching it from
   // "following row 1" to "independent" from that point on.
-  Blockly.BBasic['text_minikernel_set_background'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_set_background'] = function(block) {
     markTextMinikernelUsed();
     const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     return `${Blockly.BBasic.nameDB_.getName(textBkColorVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE)} = ${argument0}
 `;
   };
 
-  Blockly.BBasic['text_minikernel_set_color'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_set_color'] = function(block) {
     markTextMinikernelUsed();
     const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -1028,7 +1028,7 @@ ${body}
 
   // Adds to the text color (palette cycling inside an Every x frames block). Row 1 follows the blink as Text set color does: in the off phase the
   // saved color changes. Row 2's color byte is only there when something can show a second row (see init).
-  Blockly.BBasic['text_minikernel_change_color'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_change_color'] = function(block) {
     markTextMinikernelUsed();
     const delta = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '16';
     const row = block.getFieldValue('ROW') || '1';
@@ -1051,7 +1051,7 @@ ${body}
 
   // The scroll cursor's  color (see textScrollCursorColorVarName's
   // comment above).
-  Blockly.BBasic['text_minikernel_set_cursor_color'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_set_cursor_color'] = function(block) {
     markTextMinikernelUsed();
     const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -1061,7 +1061,7 @@ ${body}
   };
 
   // The end icon's  color (see textEndIconColorVarName's  comment).
-  Blockly.BBasic['text_minikernel_set_end_icon_color'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_set_end_icon_color'] = function(block) {
     markTextMinikernelUsed();
     const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -1076,7 +1076,7 @@ ${body}
   // spliced asm. Leaves every other bit (the actual color) untouched, so
   // hiding/showing the cursor never disturbs whatever color it was last set
   // to.
-  Blockly.BBasic['text_minikernel_scroll_cursor_visible'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_scroll_cursor_visible'] = function(block) {
     markTextMinikernelUsed();
     const varName = Blockly.BBasic.nameDB_.getName(
         textScrollCursorColorVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -1086,7 +1086,7 @@ ${body}
       `${varName} = ${varName} & $FE\n`;
   };
 
-  Blockly.BBasic['text_minikernel_fade_to'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_fade_to'] = function(block) {
     // Text's color fade trigger - same shared mechanism as Background's
     // "Fade color to" (see emitColorFadeTrigger in
     // generators/bbasic/background.js), always targeting TextColor.
@@ -1096,7 +1096,7 @@ ${body}
     return Blockly.BBasic.emitColorFadeTrigger('TextColor', color, frames);
   };
 
-  Blockly.BBasic['text_minikernel_fade_finished'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_fade_finished'] = function(block) {
     // Text's  fade-finished watch - same shared mechanism as
     // Background's "When ... color has finished fading" (see
     // emitFadeFinishedWatch in generators/bbasic/background.js), always
@@ -1118,7 +1118,7 @@ ${body}
   // see buildTextScrollSetupLines'  comment); "Right" reads TextIndex =
   // farEnd, which is only ever reached by a message that's actually
   // scrolling.
-  Blockly.BBasic['text_minikernel_scroll_at'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_scroll_at'] = function(block) {
     markTextMinikernelUsed();
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -1135,7 +1135,7 @@ ${body}
   // vars, not the cursor's  scorepointers scratch bytes (those are only
   // ever valid transiently during the minikernel's  scanlines, not
   // readable from ordinary game logic running elsewhere in the frame).
-  Blockly.BBasic['text_minikernel_end_icon_visible'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_end_icon_visible'] = function(block) {
     markTextMinikernelUsed();
     const linesMax = Blockly.BBasic.nameDB_.getName(
         textLinesMaxVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -1147,7 +1147,7 @@ ${body}
   // shared scroll state directly (see text-scroll.js) - none of them need
   // to know which message is currently showing, since there's only ever
   // one at a time.
-  Blockly.BBasic['text_minikernel_scroll_control'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_scroll_control'] = function(block) {
     markTextMinikernelUsed();
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -1218,14 +1218,14 @@ ${body}
       `if TextIndex < ${bound} then TextIndex = TextIndex + ${TEXT_MESSAGE_LENGTH}\n`;
     return step.repeat(Math.max(1, Math.min(2, lines)));
   };
-  Blockly.BBasic['text_minikernel_line_scroll_up'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_line_scroll_up'] = function(block) {
     markTextMinikernelUsed();
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     const base = resolveVar(textLinesBaseVarName());
     return buildLineScrollSteps(block, base, 'up');
   };
-  Blockly.BBasic['text_minikernel_line_scroll_down'] = function(block) {
+  Blockly.BBasic.forBlock['text_minikernel_line_scroll_down'] = function(block) {
     markTextMinikernelUsed();
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -1651,9 +1651,9 @@ ${body}
   };
 
   // The PXE kernel has no Text Minikernel yet (the one here switches banks): its blocks make no code.
-  Object.keys(Blockly.BBasic).filter((key) => key.startsWith('text_minikernel_')).forEach((key) => {
-    const generate = Blockly.BBasic[key];
-    Blockly.BBasic[key] = function(block, ...rest) {
+  Object.keys(Blockly.BBasic.forBlock).filter((key) => key.startsWith('text_minikernel_')).forEach((key) => {
+    const generate = Blockly.BBasic.forBlock[key];
+    Blockly.BBasic.forBlock[key] = function(block, ...rest) {
       if (!isPxe(useConfigurationStorage().value)) return generate.call(this, block, ...rest);
       return block.outputConnection ? ['0', Blockly.BBasic.ORDER_ATOMIC] : '';
     };

@@ -14,7 +14,7 @@ export default (Blockly) => {
         variable ? variable.getId() : value, Blockly.VARIABLE_CATEGORY_NAME);
   };
 
-  Blockly.BBasic['bit_get'] = function(block) {
+  Blockly.BBasic.forBlock['bit_get'] = function(block) {
     const varName = resolveVariable(block);
     const bit = block.getFieldValue('BIT');
     const code = `${varName}{${bit}}`;
@@ -25,7 +25,7 @@ export default (Blockly) => {
   // branched on, since a batari Basic condition is not a value.
   const BIT_LITERALS = {'true': '1', '1': '1', 'false': '0', '0': '0'};
 
-  Blockly.BBasic['nibble_get'] = function(block) {
+  Blockly.BBasic.forBlock['nibble_get'] = function(block) {
     const varName = resolveVariable(block);
     if (block.getFieldValue('HALF') === 'LAST') {
       return [`${varName} / 16`, Blockly.BBasic.ORDER_DIVISION];
@@ -33,7 +33,7 @@ export default (Blockly) => {
     return [`${varName} & 15`, Blockly.BBasic.ORDER_BITWISE_AND];
   };
 
-  Blockly.BBasic['nibble_set'] = function(block) {
+  Blockly.BBasic.forBlock['nibble_set'] = function(block) {
     const varName = resolveVariable(block);
     const value = (Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_BITWISE_AND) || '0').trim();
     // A plain number as the block keeps it (four 0s and 1s are the bits, above 15 is 15, see nibbleNumber); a worked out one is held to 15 in temp1.
@@ -48,7 +48,7 @@ export default (Blockly) => {
   };
 
   // Two bits side by side as 0 to 3 (see BIT_PAIR_OPTIONS in blocks/bit.js: the field is the lower bit).
-  Blockly.BBasic['bitpair_get'] = function(block) {
+  Blockly.BBasic.forBlock['bitpair_get'] = function(block) {
     const varName = resolveVariable(block);
     const low = Number(block.getFieldValue('PAIR')) || 0;
     if (low === 0) return [`${varName} & 3`, Blockly.BBasic.ORDER_BITWISE_AND];
@@ -56,7 +56,7 @@ export default (Blockly) => {
     return [`(${varName} / ${1 << low}) & 3`, Blockly.BBasic.ORDER_BITWISE_AND];
   };
 
-  Blockly.BBasic['bitpair_set'] = function(block) {
+  Blockly.BBasic.forBlock['bitpair_set'] = function(block) {
     const varName = resolveVariable(block);
     const low = Number(block.getFieldValue('PAIR')) || 0;
     const value = (Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_BITWISE_AND) || '0').trim();
@@ -120,13 +120,13 @@ export default (Blockly) => {
     }
     return lines.join('\n') + '\n';
   };
-  Blockly.BBasic['carry_add'] = carryGenerator(false);
-  Blockly.BBasic['carry_subtract'] = carryGenerator(true);
-  Blockly.BBasic['overflow_add'] = carryGenerator(false, true);
-  Blockly.BBasic['overflow_subtract'] = carryGenerator(true, true);
+  Blockly.BBasic.forBlock['carry_add'] = carryGenerator(false);
+  Blockly.BBasic.forBlock['carry_subtract'] = carryGenerator(true);
+  Blockly.BBasic.forBlock['overflow_add'] = carryGenerator(false, true);
+  Blockly.BBasic.forBlock['overflow_subtract'] = carryGenerator(true, true);
 
   // Bit 7, as bit_get reads a bit: the variable read as -128 to 127 is below 0.
-  Blockly.BBasic['variable_negative'] = function(block) {
+  Blockly.BBasic.forBlock['variable_negative'] = function(block) {
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);
     return [`${varName}{7}`, Blockly.BBasic.ORDER_ATOMIC];
   };
@@ -151,15 +151,15 @@ export default (Blockly) => {
     asm.push(`${subtract ? 'bcc' : 'bcs'} ${label}_go`, `jmp .${label}_end`, `@${label}_go`, '@end');
     return [...asm, body, `@ ${label}_end`].join('\n') + '\n';
   };
-  Blockly.BBasic['decimal_add'] = decimalStepGenerator(false);
-  Blockly.BBasic['decimal_subtract'] = decimalStepGenerator(true);
+  Blockly.BBasic.forBlock['decimal_add'] = decimalStepGenerator(false);
+  Blockly.BBasic.forBlock['decimal_subtract'] = decimalStepGenerator(true);
 
-  Blockly.BBasic['decimal_set'] = function(block) {
+  Blockly.BBasic.forBlock['decimal_set'] = function(block) {
     return `${varNameOf(block)} = ${asDigits(decimalNumber(block))}\n`;
   };
 
   // The digits as a number: tens * 16 + ones less tens * 6 (tens * 4 and tens * 2, both shifts, no multiply).
-  Blockly.BBasic['decimal_get'] = function(block) {
+  Blockly.BBasic.forBlock['decimal_get'] = function(block) {
     const varName = varNameOf(block);
     return [`${varName} - ((${varName} / 4) & $3C) - ((${varName} / 8) & $1E)`, Blockly.BBasic.ORDER_SUBTRACTION];
   };
@@ -167,12 +167,12 @@ export default (Blockly) => {
   // Just the plain built-in name - it's already a real, directly-readable
   // batari Basic variable, no lookup/resolution needed the way bit_get's
   // combined user-variable-or-built-in dropdown does.
-  Blockly.BBasic['system_variable_get'] = function(block) {
+  Blockly.BBasic.forBlock['system_variable_get'] = function(block) {
     const code = block.getFieldValue('VAR');
     return [code, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['bit_set'] = function(block) {
+  Blockly.BBasic.forBlock['bit_set'] = function(block) {
     const varName = resolveVariable(block);
     const bit = block.getFieldValue('BIT');
     const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE',

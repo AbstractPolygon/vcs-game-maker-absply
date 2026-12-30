@@ -1,6 +1,7 @@
 'use strict';
 
 import {isPxe, playerCount} from './pxe';
+import {giveCopyIds} from '../hooks/block-warnings';
 import {MAX_SPRITE_COUNT_7800, is7800, projectIs7800, projectSpriteWord} from './console';
 
 // A scene is a Data table card (see blocks/data.js) with `scene: true`, whose values are laid out the same way for every kind of game, so that a
@@ -67,6 +68,8 @@ export const SCENE_FLAG_FLIPPED = 16;
 export const SCENE_FLAG_HEIGHT = 32;
 // A reference point that moves no sprite.
 export const SCENE_NO_SPRITE = 255;
+// The sprite of a trigger's "Put sprite at point" that is the one that set the trigger off (asked 2026-12-29).
+export const SCENE_COLLIDING_SPRITE = 254;
 // The tests of a sprite's variable (the ops of the logic_compare block), and the test that fails when each passes.
 export const SCENE_CONDITION_OPS = ['EQ', 'NEQ', 'LT', 'LTE', 'GT', 'GTE'];
 const OPPOSITE_OP = {EQ: 'NEQ', NEQ: 'EQ', LT: 'GTE', LTE: 'GT', GT: 'LTE', GTE: 'LT'};
@@ -165,7 +168,8 @@ export const newSceneObject = (object) => ({
 export const newSceneOffset = () => ({left: 4, top: 2, right: 27, bottom: 7, direction: 'left', whole: false, mask: 3, delta: 0});
 
 // A trigger as the scene editor holds it, with every field filled in: a move trigger that every sprite the project has can trigger.
-export const newSceneTrigger = (name, config) => ({
+// (Set off by no sprite at first: the Triggered by boxes are ticked by hand, asked 2026-12-28.)
+export const newSceneTrigger = (name) => ({
   name,
   left: 56,
   top: 80,
@@ -175,7 +179,7 @@ export const newSceneTrigger = (name, config) => ({
   targetX: 80,
   targetY: 50,
   targetScene: 0,
-  mask: triggerObjectsOf(config),
+  mask: [],
   call: null,
   entries: [],
 });
@@ -191,9 +195,12 @@ const triggerCallOf = (call) => (call && typeof call === 'object' ? {
 } : null);
 // The calls of the triggers of a scene, as the card keeps them beside the values.
 export const triggerCallsOf = (triggers) => (triggers || []).map((trigger) => triggerCallOf(trigger.call));
-// The sprites a trigger that sets up a scene puts at points of it, as the card keeps them: [{sprite, point}].
+// The sprites a trigger that sets up a scene puts at points of it, as the card keeps them: [{sprite, point, x, y}]. x, y: whether the sprite
+// takes the point's X, Y (asked 2026-12-29); off, it keeps the one it has (see triggerLoadBlocks). (Both on for an entry saved before.)
 const triggerEntriesOfOne = (entries) => (Array.isArray(entries) ? entries : []).filter((entry) => entry && typeof entry === 'object')
-    .map((entry) => ({sprite: Math.min(SCENE_OBJECT_NAMES.length - 1, clampByte(entry.sprite)), point: String(entry.point || '')}));
+    .map((entry) => ({sprite: Number(entry.sprite) === SCENE_COLLIDING_SPRITE ? SCENE_COLLIDING_SPRITE :
+      Math.min(SCENE_OBJECT_NAMES.length - 1, clampByte(entry.sprite)), point: String(entry.point || ''),
+    x: entry.x !== false, y: entry.y !== false}));
 // The same for the triggers of a scene, as the card keeps them beside the values.
 export const triggerEntriesOf = (triggers) => (triggers || []).map((trigger) => triggerEntriesOfOne(trigger.entries));
 
@@ -395,11 +402,12 @@ const setBall = (variable, value) =>
   `<block type="sprite_ball_set"><field name="VAR">${variable}</field><value name="VALUE">${value}</value></block>`;
 
 // The blocks that put a sprite at X and Y (each the XML of a value block): its X and Y blocks.
+// (x or y null: that one is left as it is.)
 const placeSpriteXml = (object, x, y) => {
   const name = sceneObjectName(object);
-  if (isScenePlayer(object)) return [setPlayer(scenePlayerNumber(object), `${name}x`, x), setPlayer(scenePlayerNumber(object), `${name}y`, y)];
-  if (object === 12) return [setBall('ballx', x), setBall('bally', y)];
-  return [setMissile(object - 10, `${name}x`, x), setMissile(object - 10, `${name}y`, y)];
+  const set = isScenePlayer(object) ? (field, value) => setPlayer(scenePlayerNumber(object), `${name}${field}`, value) :
+    object === 12 ? (field, value) => setBall(`ball${field}`, value) : (field, value) => setMissile(object - 10, `${name}${field}`, value);
+  return [x === null ? null : set('x', x), y === null ? null : set('y', y)].filter(Boolean);
 };
 
 // The y a hidden sprite is moved to (as generators/bbasic/sprites.js's hiddenSpriteY): below the picture on DPC+, 0 on the standard kernel and PXE.
@@ -440,10 +448,15 @@ const conditionBlocks = (sprite, config, variables) => {
 // The blocks (as XML text, each in the next of the one before) that put a scene on the screen: the same blocks as a project would have for it.
 // variables: the project's variables, name -> id (see conditionBlocks).
 export const sceneBlocksXml = (table, config = {}, mark = false, variables = null) => chain(sceneBlockList(table, config, mark, variables));
-// The same blocks, each by itself (in a list).
-const sceneBlockList = (table, config = {}, mark = false, variables = null) => {
+// The same blocks, each by itself (in a list). kept: the sprites whose X or Y the scene leaves as it is (object -> {x, y}, true for kept: a
+// trigger's "Put sprite at point" with X or Y off, see triggerLoadBlocks).
+const sceneBlockList = (table, config = {}, mark = false, variables = null, kept = null) => {
   const scene = sceneOfTable(table);
   const blocks = [];
+  const place = (object, x, y) => {
+    const keep = (kept && kept.get(object)) || {};
+    return placeSpriteXml(object, keep.x ? null : x, keep.y ? null : y);
+  };
   // With triggers in the project the scene that is showing is kept (see generators/bbasic/triggers.js).
   if (mark) blocks.push(`<block type="scene_mark"><field name="SCENE">${table.id}</field></block>`);
   if (scene.background > 0) blocks.push(`<block type="background_set_select"><field name="VAR">${scene.background}</field></block>`);
@@ -454,7 +467,7 @@ const sceneBlockList = (table, config = {}, mark = false, variables = null) => {
     const flags = sprite.flags;
     if (isScenePlayer(sprite.object)) {
       const player = scenePlayerNumber(sprite.object);
-      blocks.push(...placeSpriteXml(sprite.object, number(sprite.x), number(sprite.y)));
+      blocks.push(...place(sprite.object, number(sprite.x), number(sprite.y)));
       if (flags & SCENE_FLAG_COLOR) blocks.push(setPlayer(player, `${name}realcolor`, number(console7800 ? sprite.color & 7 : sprite.color)));
       if (flags & SCENE_FLAG_SIZE && !console7800) {
         blocks.push(`<block type="sprite_player_size"><field name="PLAYER">${player}</field><field name="SIZE">$${Math.min(7, sprite.size)}</field></block>`);
@@ -466,13 +479,13 @@ const sceneBlockList = (table, config = {}, mark = false, variables = null) => {
       if (!console7800) blocks.push(setPlayer(player, `__${name}size_3_`, number(flags & SCENE_FLAG_FLIPPED ? 1 : 0)));
       blocks.push(setPlayer(player, `${name}visibility`, number(flags & SCENE_FLAG_HIDDEN ? 0 : 1)));
     } else if (sprite.object === 12) {
-      blocks.push(...placeSpriteXml(sprite.object, number(sprite.x), number(sprite.y)));
+      blocks.push(...place(sprite.object, number(sprite.x), number(sprite.y)));
       if (flags & SCENE_FLAG_HEIGHT) blocks.push(setBall('ballheight', number(sprite.height)));
       if (flags & SCENE_FLAG_SIZE) blocks.push(setBall('ballwidth', number(Math.min(3, sprite.size))));
       if (flags & SCENE_FLAG_HIDDEN) blocks.push(setBall('ballheight', number(0)));
     } else {
       const missile = sprite.object - 10;
-      blocks.push(...placeSpriteXml(sprite.object, number(sprite.x), number(sprite.y)));
+      blocks.push(...place(sprite.object, number(sprite.x), number(sprite.y)));
       if (flags & SCENE_FLAG_HEIGHT) blocks.push(setMissile(missile, `${name}height`, number(sprite.height)));
       if (flags & SCENE_FLAG_SIZE) blocks.push(setMissile(missile, `${name}width`, number(MISSILE_WIDTHS[Math.min(3, sprite.size)])));
       // A missile has a color apart from its player's only with DPC+.
@@ -485,22 +498,69 @@ const sceneBlockList = (table, config = {}, mark = false, variables = null) => {
   // The sprites the reference points move to them (after the sprites, so a point wins over where the scene places the sprite), when the project has them.
   const available = availableSceneObjects(config);
   scene.points.forEach((point) => {
-    if (point.sprite !== SCENE_NO_SPRITE && available.includes(point.sprite)) blocks.push(...placeSpriteXml(point.sprite, number(point.x), number(point.y)));
+    if (point.sprite !== SCENE_NO_SPRITE && available.includes(point.sprite)) blocks.push(...place(point.sprite, number(point.x), number(point.y)));
   });
   return blocks;
 };
+// The same when a sprite put at a point is the colliding one, and more than one sprite (hits) can set the trigger off: which one it was is only
+// known while the game runs. The trigger check leaves its place in hits in a byte the blocks of the scene may use too (see trigger_check in
+// generators/bbasic/triggers.js), so the places of all the sprites in hits come first: the scene's (with X or Y off for the colliding sprite,
+// inside a block that leaves that sprite out), then the points', in the order of the rows; then the rest of the scene.
+const collidingLoadBlocks = (target, placed, hits, config, variables) => {
+  const scene = sceneOfTable(target);
+  const names = hits.map(sceneObjectName).join(',');
+  const isColliding = ({entry}) => entry.sprite === SCENE_COLLIDING_SPRITE;
+  const keeps = (test, axis) => placed.some((row) => test(row) && !row.entry[axis]);
+  const [heldX, heldY] = [keeps(isColliding, 'x'), keeps(isColliding, 'y')];
+  const first = [];
+  hits.forEach((object, index) => {
+    // (Where the scene puts it: a point that moves it wins over its place in the scene.)
+    const place = [...scene.objects.filter((sprite) => sprite.object === object), ...scene.points.filter((point) => point.sprite === object)].pop();
+    if (!place) return;
+    const isIt = ({entry}) => entry.sprite === object;
+    const x = keeps(isIt, 'x') ? null : number(place.x);
+    const y = keeps(isIt, 'y') ? null : number(place.y);
+    first.push(...placeSpriteXml(object, heldX ? null : x, heldY ? null : y));
+    const held = placeSpriteXml(object, heldX ? x : null, heldY ? y : null);
+    if (held.length) {
+      first.push(`<block type="trigger_colliding_not"><field name="NUM">${index}</field><field name="SPRITES">${sceneObjectName(object)}</field>` +
+        `<statement name="DO">${chain(held)}</statement></block>`);
+    }
+  });
+  const pointBlocks = ({entry, point}) => placeSpriteXml(entry.sprite, entry.x ? number(point.x) : null, entry.y ? number(point.y) : null);
+  const last = [];
+  placed.forEach((row) => {
+    const {entry, point} = row;
+    if (!isColliding(row)) (hits.includes(entry.sprite) ? first : last).push(...pointBlocks(row));
+    else if (entry.x || entry.y) {
+      first.push(`<block type="trigger_colliding_set"><field name="SPRITES">${names}</field><field name="X">${entry.x ? Math.round(point.x) : ''}</field>` +
+        `<field name="Y">${entry.y ? Math.round(point.y) : ''}</field></block>`);
+    }
+  });
+  const kept = new Map([...placed.filter(({entry}) => !entry.x || !entry.y).map(({entry}) => [entry.sprite, {x: !entry.x, y: !entry.y}]),
+    ...hits.map((object) => [object, {x: true, y: true}])]);
+  return [...first, ...sceneBlockList(target, config, true, variables, kept), ...last];
+};
+
 // What a trigger that sets up a scene does when it fires: the blocks of that scene, then the sprites it names put at the scene's points (after the places the
 // scene gives them, so they win; a point the scene does not have, or a sprite the project does not have, is left out). [] when its scene is not a scene.
+// A sprite put at a point with X (or Y) off keeps the X it has when the trigger fires: the scene does not move it that way either.
+// "Colliding sprite" is the sprite that set the trigger off: the one that can, when only one can; else see collidingLoadBlocks.
 const triggerLoadBlocks = (trigger, tables, config, variables) => {
   if (trigger.kind !== SCENE_TRIGGER_LOAD) return [];
   const target = (tables || []).find((table) => isSceneTable(table) && table.id === trigger.targetScene);
   if (!target) return [];
   const points = sceneOfTable(target).points;
   const available = availableSceneObjects(config);
-  return [...sceneBlockList(target, config, true, variables), ...trigger.entries.flatMap((entry) => {
-    const point = points.find((candidate) => candidate.name === entry.point);
-    return point && available.includes(entry.sprite) ? placeSpriteXml(entry.sprite, number(point.x), number(point.y)) : [];
-  })];
+  const hits = triggerSpritesOf(config, trigger.mask);
+  const placed = trigger.entries
+      .map((entry) => (entry.sprite === SCENE_COLLIDING_SPRITE && hits.length === 1 ? {...entry, sprite: hits[0]} : entry))
+      .map((entry) => ({entry, point: points.find((candidate) => candidate.name === entry.point)}))
+      .filter(({entry, point}) => point && (available.includes(entry.sprite) || (entry.sprite === SCENE_COLLIDING_SPRITE && hits.length)));
+  if (placed.some(({entry}) => entry.sprite === SCENE_COLLIDING_SPRITE)) return collidingLoadBlocks(target, placed, hits, config, variables);
+  const kept = new Map(placed.filter(({entry}) => !entry.x || !entry.y).map(({entry}) => [entry.sprite, {x: !entry.x, y: !entry.y}]));
+  return [...sceneBlockList(target, config, true, variables, kept), ...placed.flatMap(({entry, point}) =>
+    placeSpriteXml(entry.sprite, entry.x ? number(point.x) : null, entry.y ? number(point.y) : null))];
 };
 // Whether a trigger of the scenes sets up a scene by itself (the triggers are then worked with no "On trigger" block in the project).
 const sceneTablesLoadOnTrigger = (tables) => (tables || []).some((table) => isSceneTable(table) &&
@@ -620,17 +680,21 @@ const expandScenePointBlocks = (dom, tables, Blockly) => {
       replaceBlockXml(node, numberXml(found && (showing !== null || distinct.size <= 1) ? found.value : 0), Blockly);
       continue;
     }
-    // (The copies are of the statement without the blocks after it, and without the ids: Blockly would give the copies new ones anyway.)
+    // (The copies are of the statement without the blocks after it; their blocks take ids of copies, so a block the build stops at is found
+    // on the canvas: see hooks/block-warnings.js.)
     const template = statement.cloneNode(true);
     elementChildren(template, 'next').forEach((next) => template.removeChild(next));
     [template, ...template.querySelectorAll('block, shadow')].forEach((element) => {
-      element.removeAttribute('id');
       element.removeAttribute('x');
       element.removeAttribute('y');
     });
-    const body = new XMLSerializer().serializeToString(template);
+    const body = () => {
+      const copy = template.cloneNode(true);
+      giveCopyIds(copy, false);
+      return new XMLSerializer().serializeToString(copy);
+    };
     replaceBlockXml(statement, chain(values.map(({scene}) =>
-      `<block type="scene_active_if"><field name="SCENE">${scene}</field><statement name="DO">${body}</statement></block>`)), Blockly);
+      `<block type="scene_active_if"><field name="SCENE">${scene}</field><statement name="DO">${body()}</statement></block>`)), Blockly);
     copied = true;
   }
   return copied;

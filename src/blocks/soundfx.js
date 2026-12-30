@@ -15,7 +15,6 @@ import {SWEEP_FRAME_OPTIONS, DEFAULT_SWEEP_END, DEFAULT_SWEEP_STEP, DEFAULT_SWEE
   DEFAULT_PITCH_ENVELOPE_DECAY_END, DEFAULT_PITCH_ENVELOPE_SUSTAIN_LENGTH, DEFAULT_PITCH_ENVELOPE_RELEASE_START,
   DEFAULT_PITCH_ENVELOPE_RELEASE} from '../utils/pitch-table';
 
-const SOUND_COLOR = 'rgb(156, 39, 176)';
 
 // How often the arpeggio flips pitch, as a note division relative to the
 // song/pattern's  tempo (matching DURATION_SUBDIVISION_OPTIONS' style in
@@ -426,7 +425,7 @@ Blockly.Blocks['soundfx_play'] = {
         .appendField('loop');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SOUND_COLOR);
+    this.setStyle('sound_blocks');
     this.setTooltip('Plays a sound from the Sound tab. Ticked: it repeats.');
   },
 };
@@ -439,7 +438,7 @@ Blockly.Blocks['soundfx_stop'] = {
         .appendField(new Blockly.FieldDropdown(() => channelOptions()), 'CHANNEL');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SOUND_COLOR);
+    this.setStyle('sound_blocks');
     this.setTooltip('Stops the sound on the channel, including a looping one.');
   },
 };
@@ -454,7 +453,7 @@ Blockly.Blocks['soundfx_max_volume'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SOUND_COLOR);
+    this.setStyle('sound_blocks');
     this.setTooltip('Sets the loudest volume any sound can play at (15 is no limit).');
   },
 };

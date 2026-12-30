@@ -2,7 +2,7 @@
 
 import {superchipOn} from '../utils/superchip';
 import * as Blockly from 'blockly/core';
-import {registerExtension, numberDefaultsExtension} from './extension';
+import {registerExtension, numberDefaultsExtension, ignoreUiEvents} from './extension';
 
 import {useBackgroundsStorage, useConfigurationStorage} from '../hooks/project';
 import {cardOptions} from '../utils/card-refs';
@@ -13,7 +13,6 @@ import {spriteOptionsWithPool} from './sprite-pool';
 import {rainbowRangeArgs} from './rainbow-colors';
 import {BACKGROUND_ICON, COLOR_ICON, CHECKBOX_CHECKED_ICON, CHECKBOX_CLEAR_ICON, FLIP_ICON, BACKGROUND_PFSCROLL_LEFT_ICON, BACKGROUND_PFSCROLL_RIGHT_ICON, BACKGROUND_PFSCROLL_UP_ICON, BACKGROUND_PFSCROLL_DOWN_ICON, BACKGROUND_PFSCROLL_DOWN2X_ICON, BACKGROUND_PFSCROLL_UP2X_ICON, MISSILE_ICON, BALL_ICON} from './icon';
 
-const BACKGROUND_COLOR = '#ffa500';
 // The sprites a "Find playfield pixel collided with" block can look at: the players (under DPC+ the virtual sprites and the pool sprite too), the missiles, the ball.
 const COLLISION_PIXEL_SPRITE_OPTIONS = spriteOptionsWithPool([
   [MISSILE_ICON + ' Missile 0', 'missile0'],
@@ -696,7 +695,7 @@ Blockly.Blocks['background_scroll'] = {
         .appendField('scroll background colors');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     Blockly.Extensions.apply('background_scroll_direction_sync', this, false);
     this.setTooltip('Scrolls the background in a direction.');
   },
@@ -721,7 +720,7 @@ Blockly.Blocks['background_scroll_colors'] = {
         .appendField('background colors');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     this.setTooltip('Scrolls only the row colors. Needs per-row playfield colors.');
   },
 };
@@ -758,7 +757,7 @@ Blockly.Blocks['background_offset'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     this.setTooltip('Moves the playfield pixels one step, carrying on or wrapping at the edges.');
   },
   mutationToDom: function() {
@@ -821,7 +820,7 @@ Blockly.Blocks['background_gravity'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     Blockly.Extensions.apply('background_gravity_defaults', this, false);
     this.setTooltip(`Makes the playfield pixels fall until they land. 0 frames: all at once.`);
   },
@@ -886,7 +885,7 @@ Blockly.Blocks['background_fill_circle'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     Blockly.Extensions.apply('background_circle_padding_sync', this, false);
     this.setTooltip(`Sets, clears or flips the playfield pixels in a circle.`);
   },
@@ -919,7 +918,7 @@ Blockly.Blocks['background_fill_area'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     Blockly.Extensions.apply('background_area_mode_sync', this, false);
     this.setTooltip(`Sets, clears or flips the playfield pixels in a rectangle.`);
   },
@@ -1008,7 +1007,7 @@ registerExtension('background_convert_column_sync', function() {
     if (typeof block.queueRender === 'function') block.queueRender();
     else if (typeof block.render === 'function') block.render();
   };
-  block.setOnChange(apply);
+  block.setOnChange(ignoreUiEvents(apply));
   setTimeout(apply, 0);
 });
 
@@ -1114,7 +1113,7 @@ Blockly.Blocks['background_select'] = {
         .appendField(`${BACKGROUND_ICON} Playfield`)
         .appendField(new Blockly.FieldDropdown(buildBackgroundOptions), 'VAR');
     this.setOutput(true, 'Number');
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     this.setTooltip('Selects a background.');
   },
 };
@@ -1132,7 +1131,7 @@ Blockly.Blocks['background_transition'] = {
         ]), 'DIRECTION');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     this.setTooltip('Scrolls another background in a row at a time with each Playfield scroll block.');
   },
 };
@@ -1144,7 +1143,7 @@ Blockly.Blocks['background_set_select'] = {
         .appendField(new Blockly.FieldDropdown(buildBackgroundOptions), 'VAR');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     this.setTooltip('Updates the background');
   },
 };
@@ -1165,7 +1164,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `Updates the background`,
   },
   // Block for the color setter.
@@ -1188,7 +1187,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `Sets the background color`,
   },
   // Block for the color getter - one block with a Background/Playfield
@@ -1210,7 +1209,7 @@ Blockly.defineBlocksWithJsonArray([
       },
     ],
     'output': 'Number',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `Gets the current background or playfield color`,
   },
   // Block for fading a background/playfield color TOWARD a target color -
@@ -1254,7 +1253,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Fades the background or playfield color toward a color over about this many frames.',
   },
   {
@@ -1282,7 +1281,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Fades each row in from a color to its usual color. Needs per-row colors.',
   },
   // Palette cycling of the row colors (DPC+): every row's color changes by a number.
@@ -1307,7 +1306,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'DPC+ only: adds a number to every row color, for color cycling.',
   },
   // Block for reading a playfield pixel
@@ -1328,7 +1327,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Boolean',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Reads a pixel of the background; can only be used on "if" statements.',
   },
   // Block for checking a whole area of the playfield
@@ -1343,7 +1342,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Boolean',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'True when every playfield pixel in the rectangle is off.',
   },
   // Block for setting a playfield pixel
@@ -1370,7 +1369,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `Changes a pixel of the background. ${DRAW_QUEUE_TOOLTIP}`,
   },
   // Block for drawing an horizontal/vertical line
@@ -1407,7 +1406,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `Draws a horizontal or vertical line. ${DRAW_QUEUE_TOOLTIP}`,
   },
   // Block for drawing an arbitrary (diagonal) line between two points (Bresenham's, in the drawing engine: see generators/bbasic/pf-draw.js).
@@ -1444,7 +1443,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `Draws a line between two points. ${DRAW_QUEUE_TOOLTIP}`,
   },
   // The fill (the bucket of the graphic editors) and the blocks that stop it and tell when it is done.
@@ -1459,7 +1458,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'extensions': ['background_fill_defaults'],
     'tooltip': `Fills, or erases, the area joined to the pixel at X and Y.`,
   },
@@ -1479,7 +1478,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'extensions': ['background_terrain_defaults'],
     'tooltip': `Random ground along an edge, between two heights.`,
   },
@@ -1490,7 +1489,7 @@ Blockly.defineBlocksWithJsonArray([
       {'type': 'field_dropdown', 'name': 'WHICH', 'options': [['all', 'ALL'], ['bottom', 'BOTTOM'], ['top', 'TOP'], ['left', 'LEFT'], ['right', 'RIGHT']]},
     ],
     'output': 'Boolean',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `True for one frame after the terrain is finished. Use only in "if" blocks.`,
   },
   {
@@ -1503,7 +1502,7 @@ Blockly.defineBlocksWithJsonArray([
     'args1': [{'type': 'input_statement', 'name': 'DO'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Runs the blocks inside once after the terrain is finished.',
   },
   {
@@ -1513,7 +1512,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Steps the Draw blocks take a frame. 0: as fast as possible.',
   },
   {
@@ -1521,7 +1520,7 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${BACKGROUND_ICON} Stop playfield fill`,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Stops the fill being drawn and any waiting fills.',
   },
   {
@@ -1531,21 +1530,21 @@ Blockly.defineBlocksWithJsonArray([
     'args1': [{'type': 'input_statement', 'name': 'DO'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Runs the blocks inside once after the playfield gravity has landed.',
   },
   {
     'type': 'background_gravity_done',
     'message0': `${BACKGROUND_ICON} Playfield gravity done`,
     'output': 'Boolean',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `True when no playfield gravity is running. Use only in "if" blocks.`,
   },
   {
     'type': 'background_flood_fill_done',
     'message0': `${BACKGROUND_ICON} Playfield fill done`,
     'output': 'Boolean',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `True when no fill is running. Use only in "if" blocks.`,
   },
   // Block for reading the playfield's vertical resolution (row count)
@@ -1554,7 +1553,7 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${BACKGROUND_ICON} Playfield height (rows)`,
     'args0': [],
     'output': 'Number',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'The playfield height in rows.',
   },
   // Blocks for converting between playfield pixel coordinates (columns
@@ -1599,7 +1598,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Number',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'extensions': ['background_convert_column_sync'],
     'tooltip': 'Converts a playfield column or row to a sprite X or Y.',
   },
@@ -1632,7 +1631,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Number',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'extensions': ['background_convert_column_sync'],
     'tooltip': 'Converts a sprite X or Y to a playfield column or row.',
   },
@@ -1652,7 +1651,7 @@ Blockly.defineBlocksWithJsonArray([
     'message1': `moving right %1 moving down %2`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'SPRITE',
         'options': COLLISION_PIXEL_SPRITE_OPTIONS,
       },
@@ -1672,7 +1671,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Finds which playfield pixel the sprite hit. Use after a playfield collision check.',
   },
   // The same block, but taking one direction of travel instead of the two
@@ -1688,7 +1687,7 @@ Blockly.defineBlocksWithJsonArray([
     'message1': `moving in direction %1`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'SPRITE',
         'options': COLLISION_PIXEL_SPRITE_OPTIONS,
       },
@@ -1703,7 +1702,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Finds which playfield pixel the sprite hit. Use after a playfield collision check.',
   },
   {
@@ -1711,7 +1710,7 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${BACKGROUND_ICON} Playfield collision column`,
     'args0': [],
     'output': 'Number',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'The column found by "Find playfield pixel collided with". 255: nothing new.',
   },
   {
@@ -1719,7 +1718,7 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${BACKGROUND_ICON} Playfield collision row`,
     'args0': [],
     'output': 'Number',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'The row found by "Find playfield pixel collided with". 255: nothing new.',
   },
   // Per-row color noise for the playfield, the background twin of the player
@@ -1738,7 +1737,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'extensions': ['rainbow_legacy_hues'],
     'tooltip': 'Gives every playfield row a different color.',
   },
@@ -1748,7 +1747,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Stops "Playfield rainbow colors" and puts the row colors back.',
   },
   // Block for clearing every playfield pixel at once
@@ -1758,7 +1757,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Turns off every playfield pixel (batari Basic\'s "pfclear").',
   },
   // Read-only - how far Up/Down scrolling has moved the CURRENTLY shown
@@ -1772,7 +1771,7 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${BACKGROUND_ICON} Playfield scroll position`,
     'args0': [],
     'output': 'Number',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'How many rows the background has scrolled from its top row.',
   },
   // Jumps the scroll position to a chosen row instead of always starting at
@@ -1790,7 +1789,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Starts the scroll at this row of the background.',
   },
   // The playfield tilemap (DPC+, the Options tab's "Keep backgrounds as tiles"): one tile put in while the game runs.
@@ -1805,7 +1804,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Puts a tile in the playfield (DPC+ with backgrounds kept as tiles).',
   },
   // The tile at a column and row of the map shown (Atari 7800: see generators/b7800/background.js).
@@ -1818,7 +1817,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Number',
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'The tile number at a column and row of the background.',
   },
   // Back to the top row: the same as "Set playfield scroll to row" 0.
@@ -1828,7 +1827,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Puts the scroll back to the top row.',
   },
   // Block for drawing the screen
@@ -1838,7 +1837,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': `Draws the screen`,
   },
   // Standard kernel's  undocumented "shakescreen" hook (see
@@ -1865,7 +1864,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'Shakes the screen for about this many frames.',
   },
   // DPC+ only (see blockly-toolbox.xml.hbs's own {{#if kernelIsDpcPlus}}
@@ -1890,7 +1889,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': BACKGROUND_COLOR,
+    'style': 'background_blocks',
     'tooltip': 'DPC+ only: the height of each playfield row in lines. Set it once at the start.',
   },
 ]);
@@ -1930,7 +1929,7 @@ Blockly.Blocks['background_fade_finished'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     this.setTooltip('Runs the blocks inside once when a matching Fade reaches its color.');
   },
 };
@@ -1952,7 +1951,7 @@ Blockly.Blocks['background_scroll_edge_reached'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     this.setTooltip('Runs the blocks inside when scrolling reaches the top or bottom row.');
   },
 };
@@ -1973,7 +1972,7 @@ Blockly.Blocks['background_fade_active'] = {
         ]), 'VAR')
         .appendField(`${COLOR_ICON} color fade active?`);
     this.setOutput(true, 'Boolean');
-    this.setColour(BACKGROUND_COLOR);
+    this.setStyle('background_blocks');
     this.setTooltip('True while a Fade of the background or playfield color is running.');
   },
 };

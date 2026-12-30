@@ -95,6 +95,18 @@ export default (Blockly, B) => {
     return code([`if !${sceneBit(block.getFieldValue('SCENE'))} then goto ${done}`, B.statementToCode(block, 'DO'), `@${done}`]);
   };
 
+  // The colliding sprite of a trigger's card (its slot, left in _trgs by the check around these blocks: see collidingLoadBlocks in
+  // utils/scene.js): its place, and the blocks that leave it out.
+  forBlock['trigger_colliding_set'] = function(block) {
+    return code(['x', 'y'].filter((axis) => block.getFieldValue(axis.toUpperCase()) !== '')
+        .map((axis) => `${B.devVar(`_spr${axis}`)}[${B.devVar('_trgs')}] = ${Number(block.getFieldValue(axis.toUpperCase())) || 0}`));
+  };
+  forBlock['trigger_colliding_not'] = function(block) {
+    const done = B.newLabel('trgcol');
+    return code([`if ${B.devVar('_trgs')} = ${B.slotOfName(block, block.getFieldValue('SPRITES'))} then goto ${done}`,
+      B.statementToCode(block, 'DO').replace(/\n$/, ''), `@${done}`]);
+  };
+
   // One trigger: when a sprite that can set it off is in its rectangle and none was the frame before, it fires (and what it calls, from its
   // card, runs); for each sprite a block asks about by itself, the same for that sprite alone.
   forBlock['trigger_check'] = function(block) {
@@ -111,13 +123,15 @@ export default (Blockly, B) => {
     const label = B.newLabel('trg').slice(1);
     const scene = asmBit(sceneBit(block.getFieldValue('SCENE')));
     const [was, fired] = [wasBit(index), firedBit(index)];
+    // (The card's colliding sprite: _trgin leaves the slot of the sprite it found in X.)
+    const colliding = block.getDescendants(false).some(({type}) => ['trigger_colliding_set', 'trigger_colliding_not'].includes(type));
     const lines = [`lda ${scene.byte}`, `and #${scene.mask}`, 'bne ' + `${label}s`, `jmp ${label}d`, `@${label}s`,
       ...[['_trgx', left], ['_trgy', top], ['_trgw', width], ['_trgh', height]].flatMap(([name, n]) => [`lda #${n}`, `sta ${B.devVar(name)}`]),
       // (A jump for each sprite: with many sprites the branch would not reach.)
       ...sprites.flatMap((name, k) => [`ldx #${slot(name)}`, 'jsr _trgin', `beq ${label}n${k}`, `jmp ${label}i`, `@${label}n${k}`]),
       // (None is in it: it can fire again.)
       ...clearAsm(was), `jmp ${label}b`,
-      `@${label}i`, `lda ${asmBit(was).byte}`, `and #${asmBit(was).mask}`, `bne ${label}b`, ...setAsm(was), ...setAsm(fired),
+      `@${label}i`, ...(colliding ? [`stx ${B.devVar('_trgs')}`] : []), `lda ${asmBit(was).byte}`, `and #${asmBit(was).mask}`, `bne ${label}b`, ...setAsm(was), ...setAsm(fired),
       `@${label}b`,
       ...(B.triggerBy || []).flatMap(({check, sprite}, pair) => (check.id !== block.id ? [] : [
         `ldx #${slot(sprite)}`, 'jsr _trgin', `bne ${label}p${pair}`, ...clearAsm(byWasBit(pair)), `jmp ${label}q${pair}`,

@@ -3,7 +3,6 @@
 import * as Blockly from 'blockly/core';
 import {nameWorkspaceOf, pickFirstName} from './name-dropdown';
 
-const SUBROUTINE_COLOR = 'rgb(39, 176, 176)';
 
 // Block for defining a named, reusable subroutine (bBasic gosub/return) -
 // its body isn't emitted where it's dropped on the canvas (see
@@ -18,7 +17,7 @@ Blockly.Blocks['subroutine_define'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SUBROUTINE_COLOR);
+    this.setStyle('event_blocks');
     this.setTooltip('Defines a reusable block of code. Call it with a "Call" block.');
   },
 };
@@ -165,6 +164,8 @@ function ensureSubroutineCallListener(workspace) {
   if (!workspace || workspace.isFlyout || workspace.subroutineCallListener_) return;
   workspace.subroutineCallListener_ = true;
   workspace.addChangeListener((event) => {
+    // (Not for scrolling, zooming, clicking or selecting: no name changes then.)
+    if (event.isUiEvent) return;
     cascadeSubroutineRename(workspace, event);
     fixSubroutineCallNames(workspace);
   });
@@ -225,7 +226,7 @@ Blockly.Blocks['subroutine_call'] = {
         .appendField(nameField, 'NAME');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SUBROUTINE_COLOR);
+    this.setStyle('event_blocks');
     this.setTooltip('Runs a subroutine, then continues after this block.');
     if (this.workspace) ensureSubroutineCallListener(this.workspace);
     // (The first subroutine of the canvas for a block made with none named, in the toolbox too: see blocks/name-dropdown.js.)

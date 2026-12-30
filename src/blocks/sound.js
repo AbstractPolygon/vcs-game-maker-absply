@@ -115,7 +115,7 @@ Blockly.Blocks['simple_sound_set'] = {
     this.setInputsInline(false);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour('rgb(156, 39, 176)');
+    this.setStyle('sound_blocks');
     this.setTooltip('Starts a simple sound. Ticked: it repeats.');
   },
 };

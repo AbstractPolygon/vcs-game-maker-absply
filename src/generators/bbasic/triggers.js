@@ -28,6 +28,10 @@ const MAX_SCENE_BITS = 8;
 const RIGHT_EDGE_X = 177;
 // Where the picture starts, in the units of the x of a sprite: the playfield's first pixel (the same number as the Scene tab's).
 const PICTURE_LEFT = 16;
+// Which of its sprites set a trigger off (its place in the list, from 0), for the "Colliding sprite" of the trigger's card: a temporary
+// byte, read by the first blocks after the check, before any other can use it (see collidingLoadBlocks in utils/scene.js).
+const COLLIDING_TEMP = 'temp5';
+const COLLIDING_TYPES = ['trigger_colliding_set', 'trigger_colliding_not'];
 const SCENE_FAMILY = 'triggerScene';
 const wasFamily = (index) => `triggerWas${Math.floor(index / BITS_PER_BYTE)}`;
 const firedFamily = (index) => `triggerFired${Math.floor(index / BITS_PER_BYTE)}`;
@@ -147,7 +151,7 @@ export default (Blockly) => {
   const placeOf = (check) => Number(check.getFieldValue('KEY').split(':')[1]) + 1;
   const sceneOf = (check) => Number(check.getFieldValue('SCENE')) || 0;
 
-  Blockly.BBasic['trigger_clear'] = function() {
+  Blockly.BBasic.forBlock['trigger_clear'] = function() {
     if (!Blockly.BBasic.triggerSceneUsed) return '';
     // (A bit at a time: the byte is shared with other bits.)
     return [...checks().map((_, index) => ` ${bit(Blockly, firedFamily, index)} = 0`),
@@ -161,9 +165,9 @@ export default (Blockly) => {
     firedByRefs(block.getFieldValue('TRIGGER'), block.getFieldValue('BY')) : firedRefsByName(block.getFieldValue('TRIGGER')));
 
   // (Only an Atari 7800 build has these: see utils/scene.js.)
-  Blockly.BBasic['scene_bytes'] = () => '';
+  Blockly.BBasic.forBlock['scene_bytes'] = () => '';
   // The scene that is showing, and its triggers counted as having a sprite in them (see the top of this file).
-  Blockly.BBasic['scene_mark'] = function(block) {
+  Blockly.BBasic.forBlock['scene_mark'] = function(block) {
     if (!Blockly.BBasic.triggerSceneUsed) return '';
     const id = block.getFieldValue('SCENE');
     const lines = [];
@@ -182,7 +186,7 @@ export default (Blockly) => {
   };
 
   // The blocks inside run while the scene is the one showing.
-  Blockly.BBasic['scene_active_if'] = function(block) {
+  Blockly.BBasic.forBlock['scene_active_if'] = function(block) {
     if (!Blockly.BBasic.triggerSceneUsed) return '';
     const scene = block.getFieldValue('SCENE');
     const id = Blockly.BBasic.blockNumbers.next('scene_if');
@@ -192,7 +196,7 @@ export default (Blockly) => {
 
   // "On trigger": the blocks inside run when the "fired" bit of a trigger with the name is set (the frame a sprite came into it, for as long as the
   // frame goes on: the bit is put back to 0 at the start of the check of the next frame).
-  Blockly.BBasic['trigger_on'] = function(block) {
+  Blockly.BBasic.forBlock['trigger_on'] = function(block) {
     if (isIdMode(block)) return triggerOnByNumber(block);
     const refs = firedRefsFor(block);
     if (!refs.length) return '';
@@ -202,10 +206,10 @@ export default (Blockly) => {
   };
 
   // The reference point blocks become numbers and X and Y blocks when the project is built (utils/scene.js); these are only for a build that skips that.
-  Blockly.BBasic['scene_point_get'] = () => ['0', Blockly.BBasic.ORDER_ATOMIC];
-  Blockly.BBasic['scene_point_move'] = () => '';
+  Blockly.BBasic.forBlock['scene_point_get'] = () => ['0', Blockly.BBasic.ORDER_ATOMIC];
+  Blockly.BBasic.forBlock['scene_point_move'] = () => '';
 
-  Blockly.BBasic['trigger_fired'] = function(block) {
+  Blockly.BBasic.forBlock['trigger_fired'] = function(block) {
     const refs = firedRefsFor(block);
     return [refs.length ? refs.join(' || ') : '0', Blockly.BBasic.ORDER_LOGICAL_OR];
   };
@@ -249,8 +253,29 @@ export default (Blockly) => {
     return `${lines.join('\n')}\n goto _trigger_n_${id}_done\n@ _trigger_n_${id}_hit\n${Blockly.BBasic.statementToCode(block, 'DO')}@ _trigger_n_${id}_done\n`;
   };
 
+  // The colliding sprite's place, and the blocks that leave it out (only inside a trigger_check).
+  Blockly.BBasic.forBlock['trigger_colliding_set'] = function(block) {
+    const names = block.getFieldValue('SPRITES').split(',').filter(Boolean);
+    const id = Blockly.BBasic.blockNumbers.next('trigger_colliding');
+    // (DPC+ counts a player's y in lines from the top edge of the sprite: the same number the Y block of the player makes, see sprites.js.)
+    const dpcPlus = (configurationValue() || {}).kernel === 'dpcplus';
+    const placeFor = (name, axis, to) => (dpcPlus && axis === 'y' && /^player\d+$/.test(name) ?
+      Math.min(255, Math.max(0, 2 * to - Blockly.BBasic.dpcPlusSpriteLines(name, false))) : to);
+    const sets = (name) => ['x', 'y'].map((axis) => [axis, block.getFieldValue(axis.toUpperCase())]).filter(([, to]) => to !== '')
+        .map(([axis, to]) => ` ${name}${axis} = ${placeFor(name, axis, Number(to) || 0)}`);
+    // (The last one needs no test: it is that one when it is none of the others.)
+    return names.flatMap((name, i) => (i === names.length - 1 ? [...sets(name), `@ _trigger_col_${id}_done`] :
+      [` if ${COLLIDING_TEMP} <> ${i} then goto _trigger_col_${id}_${i}`, ...sets(name), ` goto _trigger_col_${id}_done`, `@ _trigger_col_${id}_${i}`]))
+        .join('\n') + '\n';
+  };
+  Blockly.BBasic.forBlock['trigger_colliding_not'] = function(block) {
+    const id = Blockly.BBasic.blockNumbers.next('trigger_colliding');
+    return ` if ${COLLIDING_TEMP} = ${Number(block.getFieldValue('NUM')) || 0} then goto _trigger_col_${id}_done\n` +
+      `${Blockly.BBasic.statementToCode(block, 'DO')}@ _trigger_col_${id}_done\n`;
+  };
+
   // One trigger: when a sprite that can set it off is in its rectangle and none was in it at the end of the last frame, it fires.
-  Blockly.BBasic['trigger_check'] = function(block) {
+  Blockly.BBasic.forBlock['trigger_check'] = function(block) {
     const index = checks().findIndex((check) => check.id === block.id);
     if (index < 0 || !Blockly.BBasic.triggerSceneUsed) return '';
     const sprites = block.getFieldValue('SPRITES').split(',').filter(Boolean);
@@ -295,9 +320,10 @@ export default (Blockly) => {
       }
       return out;
     };
+    const colliding = block.getDescendants(false).some(({type}) => COLLIDING_TYPES.includes(type));
     sprites.forEach((name, i) => {
       const miss = `_trigger_${id}_miss${i}`;
-      lines.push(...geometry(name, miss), ` goto _trigger_${id}_in`, `@ ${miss}`);
+      lines.push(...geometry(name, miss), ...(colliding ? [` ${COLLIDING_TEMP} = ${i}`] : []), ` goto _trigger_${id}_in`, `@ ${miss}`);
     });
     // No sprite is in it: it can fire again. A sprite is in it: it fires if none was.
     // (What it calls when it fires, from its card, runs then.)

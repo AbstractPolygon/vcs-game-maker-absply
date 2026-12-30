@@ -1,6 +1,6 @@
-<category name="Ball movement" colour="#ff8800">
+<category name="Ball movement" categorystyle="ball_category">
 
-    <category name="Vertically bouncing ball" colour="#ff8800">
+    <category name="Vertically bouncing ball" categorystyle="ball_category">
         
         <block type="controls_if">
         <value name="IF0">
@@ -155,7 +155,7 @@
 
     </category>
 
-    <category name="Diagonally bouncing ball" colour="#ff8800">
+    <category name="Diagonally bouncing ball" categorystyle="ball_category">
         <block type="controls_if">
         <value name="IF0">
             <block type="logic_negate">

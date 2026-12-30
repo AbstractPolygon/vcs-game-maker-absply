@@ -669,8 +669,10 @@ export default (BlocklyArg, B) => {
     // The solid tiles under a box (see b7800/solid.js): _sbx, _sby, _sbw and _sbh the box on the screen, _sbdir the order the cells
     // are looked at in (bit 0 the rows from the bottom up, bit 1 the columns from the right). A is 1 when a cell of a solid tile is in
     // it (the first in that order: _sbrow its row on the screen, _sbcol its column of the map), else 0. Only the rows the screen shows
-    // count. (temp1 and temp2 the first and last row, temp3 to temp4 the x in the map, temp5 and temp6 the first and last column,
-    // temp7 the row looked at, temp8 and temp9 its cells.)
+    // count; a box past the screen's left edge or top (its x or y wrapped round, as the graphics chip draws it) has its part on the screen
+    // tested, and on the left the map's columns left of the screen too.
+    // (temp1 and temp2 the first and last row, temp3 to temp4 the x in the map, temp5 and temp6 the first and last column, temp7 the row
+    // looked at, temp8 and temp9 its cells.)
     if (this.bg.solid) {
       const [sbx, sby, sbw, sbh, sbdir, sbrow, sbcol] = ['_sbx', '_sby', '_sbw', '_sbh', '_sbdir', '_sbrow', '_sbcol'].map(v);
       const byZone = Array(Math.log2(this.options.zoneHeight)).fill('lsr');
@@ -679,20 +681,28 @@ export default (BlocklyArg, B) => {
         // (The early ways out go back to _bgsnone0, near enough for a branch.)
         '@_bgsnone0', 'lda #0', 'rts',
         '@_bgsolid', `lda ${cur}`, 'beq _bgsnone0', `lda ${sbw}`, 'beq _bgsnone0', `lda ${sbh}`, 'beq _bgsnone0',
-        // (The box's lines on the screen, and the lines the view is into its top row: the rows of the screen they are in.)
-        `lda ${sby}`, ...(fine ? ['clc', `adc ${fy}`, 'bcs _bgsnone0'] : []), ...byZone, `cmp #${rows}`, 'bcs _bgsnone0', 'sta temp1',
-        `lda ${sbh}`, 'sec', 'sbc #1', 'clc', `adc ${sby}`, ...(fine ? ['bcs _bgs1a', 'clc', `adc ${fy}`] : []), 'bcc _bgs1', '@_bgs1a',
-        'lda #255', '@_bgs1', ...byZone, `cmp #${rows}`, 'bcc _bgs2',
-        `lda #${rows - 1}`, '@_bgs2', 'sta temp2',
+        // (The box's lines on the screen, and the lines the view is into its top row: the rows of the screen they are in. A box whose
+        // bottom goes past line 255 is drawn from the screen's top, as the graphics chip wraps the y round: its lines from the top.)
+        `lda ${sbh}`, 'sec', 'sbc #1', 'clc', `adc ${sby}`, 'bcc _bgsy1',
+        ...(fine ? ['clc', `adc ${fy}`, 'bcc _bgsy0', 'lda #255', '@_bgsy0'] : []), ...byZone, `cmp #${rows}`, 'bcc _bgsy2',
+        `lda #${rows - 1}`, '@_bgsy2', 'sta temp2', 'lda #0', 'sta temp1', 'jmp _bgsy3',
+        '@_bgsy1', `lda ${sby}`, ...(fine ? ['clc', `adc ${fy}`, 'bcs _bgsnone0'] : []), ...byZone, `cmp #${rows}`, 'bcs _bgsnone0', 'sta temp1',
+        `lda ${sbh}`, 'sec', 'sbc #1', 'clc', `adc ${sby}`, ...(fine ? ['clc', `adc ${fy}`, 'bcc _bgs1', 'lda #255', '@_bgs1'] : []),
+        ...byZone, `cmp #${rows}`, 'bcc _bgs2', `lda #${rows - 1}`, '@_bgs2', 'sta temp2', '@_bgsy3',
         // (The rows of the map: the last one at most its height less 1.)
         'lda temp1', 'clc', `adc ${sy}`, `cmp ${h}`, 'bcs _bgsnone0', 'lda temp2', 'clc', `adc ${sy}`, `cmp ${h}`, 'bcc _bgs3', `lda ${h}`,
         'clc', `sbc ${sy}`, 'sta temp2', '@_bgs3',
         // (A way out near enough for the columns' branches.)
-        ...(fine ? ['jmp _bgs3a', '@_bgsnone1', 'lda #0', 'rts', '@_bgs3a'] : []),
-        // (The columns: the box's x and the view's, in tiles.)
-        `lda ${sbx}`, 'clc', `adc ${sxl}`, 'sta temp3', `lda ${sxh}`, 'adc #0', 'sta temp4', 'sta temp5', 'lda temp3', ...byTile('temp5'),
-        `cmp ${w}`, `bcs ${fine ? '_bgsnone1' : '_bgsnone0'}`, 'sta temp5', `lda ${sbw}`, 'sec', 'sbc #1', 'clc', 'adc temp3', 'sta temp3', 'lda temp4', 'adc #0',
-        'sta temp4', 'lda temp3', ...byTile('temp4'), `cmp ${w}`, 'bcc _bgs4', `lda ${w}`, 'sec', 'sbc #1', '@_bgs4', 'sta temp6',
+        'jmp _bgs3a', '@_bgsnone1', 'lda #0', 'rts', '@_bgs3a',
+        // (The columns: the box's x and the view's, in tiles. A box whose right end goes past x 255 is drawn from the screen's left edge,
+        // as the graphics chip wraps the x round: its x is then less than 0, temp7 255 the high byte added; temp3/temp4 its left end and
+        // temp8/temp9 its right end in the map, signed. All of it left of the map: none; its left end there: the first column.)
+        'lda #0', 'sta temp7', `lda ${sbw}`, 'sec', 'sbc #1', 'clc', `adc ${sbx}`, 'bcc _bgsx1', 'dec temp7', '@_bgsx1',
+        `lda ${sbx}`, 'clc', `adc ${sxl}`, 'sta temp3', `lda ${sxh}`, 'adc temp7', 'sta temp4',
+        `lda ${sbw}`, 'sec', 'sbc #1', 'clc', 'adc temp3', 'sta temp8', 'lda temp4', 'adc #0', 'sta temp9', 'bmi _bgsnone1',
+        'lda temp4', 'bpl _bgsx2', 'lda #0', 'sta temp3', 'sta temp4', '@_bgsx2',
+        'lda temp4', 'sta temp5', 'lda temp3', ...byTile('temp5'), `cmp ${w}`, 'bcs _bgsnone1', 'sta temp5',
+        'lda temp8', ...byTile('temp9'), `cmp ${w}`, 'bcc _bgs4', `lda ${w}`, 'sec', 'sbc #1', '@_bgs4', 'sta temp6',
         `lda ${sbdir}`, 'lsr', 'lda temp1', 'bcc _bgs5', 'lda temp2', '@_bgs5', 'sta temp7',
         // A row: its cells at _bgbl/_bgbh + (row + top row) * width.
         '@_bgsrow', 'lda temp7', 'clc', `adc ${sy}`, 'sta temp8', 'lda #0', 'ldx #8', 'lsr temp8', '@_bgsmul', 'bcc _bgsmul1', 'clc',
@@ -807,7 +817,7 @@ export default (BlocklyArg, B) => {
         '@_bgfys1', `sta ${fys}`, 'tax', 'bne _bgfys2',
         '@_bgfys0', 'lda #>DLLMEM', 'sta DPPH', 'lda #<DLLMEM', 'sta DPPL', 'rts',
         '@_bgfys2', ...areaLines('_bgfysnone'),
-        '@_bgfyswait', 'lda visibleover', 'bne _bgfyswait',
+        ...this.visibleWait('_bgfyswait'),
         ...copyLines('lda DLLMEM,y'),
         // (No area between the bands: nothing to scroll by lines.)
         '@_bgfysnone', 'lda #0', `sta ${fys}`, 'jmp _bgfys0',
@@ -824,14 +834,14 @@ export default (BlocklyArg, B) => {
         ...asm(dbl ? this.longBranches([
           `lda ${sxl}`, `and ${fineMask}`, `sta ${t}`, 'ldy #0', 'lda doublebufferdloffset', 'beq _bgpatchdb', 'iny', '@_bgpatchdb',
           `lda ${pfine},y`, 'sec', `sbc ${t}`, 'beq _bgpatchdone', `sta ${d}`, `lda ${t}`, `sta ${pfine},y`,
-          'lda doublebufferstate', 'bne _bgpatchgo', '@_bgpatchwait', 'lda visibleover', 'bne _bgpatchwait', '@_bgpatchgo',
+          'lda doublebufferstate', 'bne _bgpatchgo', ...this.visibleWait('_bgpatchwait'), '@_bgpatchgo',
           `ldx #${rows - 1}`, '@_bgpatchzone', 'lda DLPOINTL,x', 'clc', 'adc doublebufferdloffset', 'sta temp6',
           'lda DLPOINTH,x', 'adc #0', 'sta temp7', 'ldy #4', '@_bgpatchobj', 'tya', 'sec', 'sbc #4', 'cmp dlendsave,x', 'bcs _bgpatchnext',
           'lda (temp6),y', 'clc', `adc ${d}`, 'sta (temp6),y', 'tya', 'clc', 'adc #5', 'tay', 'jmp _bgpatchobj', '@_bgpatchnext', 'dex',
           'bpl _bgpatchzone', '@_bgpatchdone',
         ]) : [
           `lda ${sxl}`, `and ${fineMask}`, `sta ${t}`, `lda ${pfine}`, 'sec', `sbc ${t}`, 'beq _bgpatchdone', `sta ${d}`, `lda ${t}`, `sta ${pfine}`,
-          '@_bgpatchwait', 'lda visibleover', 'bne _bgpatchwait', `ldx #${rows - 1}`, '@_bgpatchzone', 'lda DLPOINTL,x', 'sta temp6',
+          ...this.visibleWait('_bgpatchwait'), `ldx #${rows - 1}`, '@_bgpatchzone', 'lda DLPOINTL,x', 'sta temp6',
           'lda DLPOINTH,x', 'sta temp7', 'ldy #4', '@_bgpatchobj', 'tya', 'sec', 'sbc #4', 'cmp dlendsave,x', 'bcs _bgpatchnext',
           'lda (temp6),y', 'clc', `adc ${d}`, 'sta (temp6),y', 'tya', 'clc', 'adc #5', 'tay', 'jmp _bgpatchobj', '@_bgpatchnext', 'dex',
           'bpl _bgpatchzone', '@_bgpatchdone',

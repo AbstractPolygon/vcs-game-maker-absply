@@ -2,7 +2,6 @@ import * as Blockly from 'blockly/core';
 
 import {COLOR_ICON, SCORE_ICON} from './icon';
 
-const SCORE_COLOR = '#f2691e';
 
 // The score is six digits, numbered left to right.
 const SCORE_DIGIT_OPTIONS = [...Array(6).keys()].map((n) => [`${n + 1}`, `${n + 1}`]);
@@ -25,7 +24,7 @@ Blockly.defineBlocksWithJsonArray([
     'type': `score_get`,
     'message0': `${SCORE_ICON} Score`,
     'output': 'Number',
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': `Reads the score`,
   },
   // Block for the score setter.
@@ -40,7 +39,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': `Updates the score`,
   },
   // Two score layouts at once: shows another of the layouts the project names.
@@ -50,7 +49,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'field_dropdown', 'name': 'LAYOUT', 'options': [['one score', 'normal'], ['3 + 3 digits', '3+3'], ['4 + 2 digits', '4+2'], ['5 + 1 digits', '5+1']]}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Shows the score as one 6-digit score or as two scores. Standard kernel only.',
   },
   // Two score layout (Score tab): the left and right scores as numbers.
@@ -58,14 +57,14 @@ Blockly.defineBlocksWithJsonArray([
     'type': 'score_left_get',
     'message0': `${SCORE_ICON} Score left`,
     'output': 'Number',
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'The left score of a two-score layout (0 to 255).',
   },
   {
     'type': 'score_right_get',
     'message0': `${SCORE_ICON} Score right`,
     'output': 'Number',
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'The right score of a two-score layout (0 to 255).',
   },
   // Two score layout (Score tab): left score.
@@ -75,7 +74,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'input_value', 'name': 'VALUE', 'check': 'Number'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Sets the left score of a two-score layout.',
   },
   {
@@ -84,7 +83,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'input_value', 'name': 'DELTA', 'check': 'Number'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Adds to the left score of a two-score layout.',
   },
   // Two score layout (Score tab): right score.
@@ -94,7 +93,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'input_value', 'name': 'VALUE', 'check': 'Number'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Sets the right score of a two-score layout.',
   },
   {
@@ -103,7 +102,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'input_value', 'name': 'DELTA', 'check': 'Number'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Adds to the right score of a two-score layout.',
   },
   // Block for adding to the score in place.
@@ -119,7 +118,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'extensions': ['math_change_tooltip'],
   },
   // Block for choosing which of the two score fonts is drawn.
@@ -135,7 +134,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Switches the score to the Score tab\'s primary or secondary font.',
   },
   // Block that changes the hue of the DPC+ score lines.
@@ -150,7 +149,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'DPC+ only: sets the hue of the score lines, keeping their brightness.',
   },
   // Block that gives the score bars one flat color.
@@ -165,7 +164,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Gives the score bars one color.',
   },
   // Block for the color getter.
@@ -173,7 +172,7 @@ Blockly.defineBlocksWithJsonArray([
     'type': `score_color_get`,
     'message0': `${SCORE_ICON} Score ${COLOR_ICON} color`,
     'output': 'Number',
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': `Reads the score's color`,
   },
   // Block for the color setter.
@@ -188,7 +187,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': `Updates the score's color`,
   },
   // Block for fading the score's color - same mechanism as Background's
@@ -216,7 +215,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Fades the score color toward a color over about this many frames.',
   },
   // Block for flashing the score's color: the color alternates with the one the score had, every so many frames, a number of times.
@@ -247,7 +246,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Flashes the score digits, bars or both in a color.',
   },
   // Block for the background color setter - only takes effect when the
@@ -266,7 +265,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Sets the score row\'s background color (with the Text Minikernel).',
   },
   // Block for adding to the score's color in place.
@@ -282,7 +281,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'extensions': ['math_change_tooltip'],
   },
   // Block for a single score digit getter.
@@ -297,7 +296,7 @@ Blockly.defineBlocksWithJsonArray([
       },
     ],
     'output': 'Number',
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Reads a score digit, counting from the left.',
   },
   // Block for a single score digit setter.
@@ -318,7 +317,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Sets a score digit, counting from the left.',
   },
   // Two score digits from a decimal counter (decimal_set in blocks/bit.js): its byte is two score digits as it is.
@@ -339,7 +338,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Shows a decimal counter in two score digits.',
   },
   // Block for changing a single score digit in place.
@@ -360,7 +359,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Adds to a score digit, without carrying.',
   },
   // Block for the score bar getter.
@@ -375,7 +374,7 @@ Blockly.defineBlocksWithJsonArray([
       },
     ],
     'output': 'Number',
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': `Reads the binary pattern (style) of a playfield score bar`,
   },
   // Block for the number of units a score bar shows.
@@ -390,7 +389,7 @@ Blockly.defineBlocksWithJsonArray([
       },
     ],
     'output': 'Number',
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'How many units a score bar shows (0 to 8).',
   },
   // Block for the score bar setter.
@@ -410,7 +409,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Sets a score bar\'s pattern of 8 pixels.',
   },
   // Block for adding to a score bar in place.
@@ -431,7 +430,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'extensions': ['math_change_tooltip'],
   },
   // Block for setting a score bar as a plain "N units filled" health bar,
@@ -453,7 +452,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Fills a score bar with a solid block this wide (0 to 8).',
   },
   // Block for setting a score bar as a plain "N lives" dot indicator,
@@ -475,7 +474,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Fills a score bar with this many dots (0 to 4).',
   },
   // Block for changing a health-style score bar by a number of units.
@@ -496,7 +495,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Grows or shrinks a health bar.',
   },
   // Block for changing a lives-style score bar by a number of dots.
@@ -517,7 +516,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': SCORE_COLOR,
+    'style': 'score_blocks',
     'tooltip': 'Adds or removes dots on a lives bar.',
   },
 ]);
@@ -534,7 +533,7 @@ Blockly.Blocks['score_fade_finished'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(SCORE_COLOR);
+    this.setStyle('score_blocks');
     this.setTooltip('Runs once when a "Fade score color" reaches its color.');
   },
 };

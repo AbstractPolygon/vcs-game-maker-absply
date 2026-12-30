@@ -168,9 +168,9 @@ export const collidingRuns = (Blockly, shared, body) => {
 // - outside a When ... collide block it gives nothing (a value block 0).
 export const installCollidingSprite = (Blockly) => {
   Object.entries(COLLIDING_FIELDS).forEach(([type, [field, kind]]) => {
-    const original = Blockly.BBasic[type];
+    const original = Blockly.BBasic.forBlock[type];
     if (typeof original !== 'function') return;
-    Blockly.BBasic[type] = function(block) {
+    Blockly.BBasic.forBlock[type] = function(block) {
       if (!block || block.getFieldValue(field) !== COLLIDING) return original.call(this, block);
       const isValue = !!block.outputConnection;
       const none = isValue ? ['0', Blockly.BBasic.ORDER_ATOMIC] : '';

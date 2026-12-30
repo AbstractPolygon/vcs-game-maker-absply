@@ -13,7 +13,7 @@ export default (Blockly) => {
   // generated INSIDE this subroutine's  body - a nested subroutine call,
   // a data table read - correctly targets wherever THIS subroutine actually
   // ends up, not always bank 1.
-  Blockly.BBasic['subroutine_define'] = function(block) {
+  Blockly.BBasic.forBlock['subroutine_define'] = function(block) {
     const name = Blockly.BBasic.nameDB_.getName(
         block.getFieldValue('NAME'), Blockly.PROCEDURE_CATEGORY_NAME);
     const previousEventName = Blockly.BBasic.currentEventName;
@@ -27,11 +27,11 @@ export default (Blockly) => {
   // A named label, and a jump to it, inside one event, subroutine or function. The label's name gets a prefix, so it can
   // never be the name of a subroutine or function.
   const labelNameOf = (rawName) => Blockly.BBasic.nameDB_.getName(`label_${rawName}`, Blockly.PROCEDURE_CATEGORY_NAME);
-  Blockly.BBasic['label_define'] = function(block) {
+  Blockly.BBasic.forBlock['label_define'] = function(block) {
     // The label, then the blocks inside it, which the code carries on through to the blocks after the label.
     return `@ ${labelNameOf(block.getFieldValue('NAME'))}\n` + Blockly.BBasic.statementToCode(block, 'DO');
   };
-  Blockly.BBasic['label_goto'] = function(block) {
+  Blockly.BBasic.forBlock['label_goto'] = function(block) {
     let name = block.getFieldValue('NAME');
     // A Go to whose dropdown has not settled on a real label yet (see ensureGotoListener in blocks/label.js) takes the first
     // one defined, rather than compile to a jump with no target.
@@ -44,7 +44,7 @@ export default (Blockly) => {
     return `goto ${labelNameOf(name)}\n`;
   };
   // "return" never takes a bank tag (see subroutine_call below).
-  Blockly.BBasic['subroutine_return'] = function() {
+  Blockly.BBasic.forBlock['subroutine_return'] = function() {
     return 'return\n';
   };
 
@@ -60,7 +60,7 @@ export default (Blockly) => {
   // preprocessor losing its place entirely, not a small mistake) - so
   // nothing on the definition side needs to know or care which bank called
   // it.
-  Blockly.BBasic['subroutine_call'] = function(block) {
+  Blockly.BBasic.forBlock['subroutine_call'] = function(block) {
     // The dropdown's  displayed value can be a stale/empty leftover from
     // before it's had a chance to snap to a real subroutine (see
     // ensureSubroutineCallListener in blocks/subroutine.js) - that snapping

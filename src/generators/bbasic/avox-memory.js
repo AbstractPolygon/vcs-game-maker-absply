@@ -545,13 +545,13 @@ export default (Blockly) => {
     return [` temp4 = ${code}`, ' if temp4 > 224 then temp4 = 224', ' temp4 = temp4 + 31'];
   };
 
-  Blockly.BBasic['avox_memory_save'] = function(block) {
+  Blockly.BBasic.forBlock['avox_memory_save'] = function(block) {
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     const slot = Blockly.BBasic.valueToCode(block, 'SLOT', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     return [` temp5 = ${value}`, ...slotLines(slot), ...fileLines(block), ' temp3 = 1', memoryCall()].join('\n') + '\n';
   };
 
-  Blockly.BBasic['avox_memory_load'] = function(block) {
+  Blockly.BBasic.forBlock['avox_memory_load'] = function(block) {
     const slot = Blockly.BBasic.valueToCode(block, 'SLOT', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     const variable = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);
     // A memory that does not answer leaves the variable as it was.
@@ -568,14 +568,14 @@ export default (Blockly) => {
     return (Blockly.BBasic.savedVariables || []).map((model, i) =>
       ({name: Blockly.BBasic.nameDB_.getName(model.getId(), Blockly.VARIABLE_CATEGORY_NAME), slot: 255 - i, file}));
   };
-  Blockly.BBasic['game_save'] = function() {
+  Blockly.BBasic.forBlock['game_save'] = function() {
     const slots = savedSlots();
     if (!Blockly.BBasic.saveGameUsed || !slots.length) return ' rem save game: no Saved variables on the Options tab\n';
     const done = label('saved');
     return slots.flatMap(({name, slot, file}) => [` temp5 = ${name}`, ` temp4 = ${slot}`, ` temp6 = ${file}`, ' temp3 = 1', memoryCall(),
       ` if temp6 = 0 then goto ${done}`]).concat(`@ ${done}`).join('\n') + '\n';
   };
-  Blockly.BBasic['game_load'] = function() {
+  Blockly.BBasic.forBlock['game_load'] = function() {
     const slots = savedSlots();
     if (!Blockly.BBasic.saveGameUsed || !slots.length) return ' rem load game: no Saved variables on the Options tab\n';
     const done = label('loaded');
@@ -584,23 +584,23 @@ export default (Blockly) => {
   };
 
   // The table of the 10 best scores (in the last save file of the range): add the score of the game, put a place of the table in the score, wipe the table.
-  Blockly.BBasic['avox_highscore_add'] = function(block) {
+  Blockly.BBasic.forBlock['avox_highscore_add'] = function(block) {
     const variable = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);
     return [' temp6 = 0', ' temp3 = 4', memoryCall(), ` ${variable} = temp6`].join('\n') + '\n';
   };
 
-  Blockly.BBasic['avox_highscore_get'] = function(block) {
+  Blockly.BBasic.forBlock['avox_highscore_get'] = function(block) {
     const place = Blockly.BBasic.valueToCode(block, 'PLACE', Blockly.BBasic.ORDER_ASSIGNMENT) || '1';
     return [` temp4 = ${place}`, ' temp3 = 5', memoryCall()].join('\n') + '\n';
   };
 
-  Blockly.BBasic['avox_highscore_clear'] = function() {
+  Blockly.BBasic.forBlock['avox_highscore_clear'] = function() {
     return [' temp3 = 6', memoryCall()].join('\n') + '\n';
   };
 
   // Looks for the memory: the variable is 1 when something answers as the memory (an AtariVox or SaveKey is plugged in), 0 when not. (Its
   // size is always 32 KB: every AtariVox and SaveKey has the same chip, so there is no size to read.)
-  Blockly.BBasic['avox_memory_check'] = function(block) {
+  Blockly.BBasic.forBlock['avox_memory_check'] = function(block) {
     const variable = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);
     return [' temp6 = 0', ' temp3 = 3', memoryCall(), ` ${variable} = temp6`].join('\n') + '\n';
   };

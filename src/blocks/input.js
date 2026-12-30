@@ -29,18 +29,18 @@ const buildDistanceBlock = (axis, icon) => ({
   'message0': `${icon} Distance ${axis.toUpperCase()} between %1 and %2`,
   'args0': [
     {
-      'type': 'field_dropdown',
+      'type': 'field_pool_dropdown',
       'name': 'VAR0',
       'options': DISTANCE_OBJECT_OPTIONS,
     },
     {
-      'type': 'field_dropdown',
+      'type': 'field_pool_dropdown',
       'name': 'VAR1',
       'options': DISTANCE_OBJECT_OPTIONS,
     },
   ],
   'output': 'Number',
-  'colour': 'purple',
+  'style': 'general_blocks',
   'tooltip': `The ${axis.toUpperCase()}-axis distance between the two objects, always positive.`,
 });
 
@@ -130,7 +130,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Boolean',
-    'colour': 'red',
+    'style': 'player0_blocks',
     'extensions': ['input_joystick_field_sync'],
     'tooltip': 'True while the joystick is pushed that way.',
   },
@@ -161,7 +161,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Number',
-    'colour': 'red',
+    'style': 'player0_blocks',
     'extensions': ['input_joystick_field_sync'],
     'tooltip': 'The joystick direction (0 Up to 7 Up-Left), or 255 when centered.',
   },
@@ -209,7 +209,7 @@ Blockly.Blocks['input_joystick_fire_pattern'] = {
         .appendField('frames');
     this.setInputsInline(true);
     this.setOutput(true, 'Boolean');
-    this.setColour('red');
+    this.setStyle('player0_blocks');
     Blockly.Extensions.apply('input_joystick_field_sync', this, false);
     Blockly.Extensions.apply('input_fire_pattern_frames_sync', this, false);
     this.setTooltip('True when Fire is tapped, held for some frames, released or double-tapped.');
@@ -296,7 +296,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Boolean',
-    'colour': 'red',
+    'style': 'player0_blocks',
     'extensions': ['input_keypad_field_sync'],
     'tooltip': 'True while the given key is pressed on the chosen keypad (Atari Keypad/Kids Controller).',
   },
@@ -316,7 +316,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Boolean',
-    'colour': 'red',
+    'style': 'player0_blocks',
     'extensions': ['input_keypad_field_sync'],
     'tooltip': 'True while any key is held on the chosen keypad.',
   },
@@ -336,7 +336,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Number',
-    'colour': 'red',
+    'style': 'player0_blocks',
     'extensions': ['input_keypad_field_sync'],
     'tooltip': 'The key held on the keypad (1 to 12), or 0 for none.',
   },
@@ -367,7 +367,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Number',
-    'colour': 'red',
+    'style': 'player0_blocks',
     'tooltip': 'What a paddle, driving controller, trak-ball or mouse reads.',
   },
 ]);
@@ -408,7 +408,7 @@ const buildDistanceToPointBlock = (axis, icon) => ({
   'message0': `${icon} Distance ${axis.toUpperCase()} between %1 and %2`,
   'args0': [
     {
-      'type': 'field_dropdown',
+      'type': 'field_pool_dropdown',
       'name': 'VAR0',
       'options': DISTANCE_OBJECT_OPTIONS,
     },
@@ -420,7 +420,7 @@ const buildDistanceToPointBlock = (axis, icon) => ({
   ],
   'inputsInline': true,
   'output': 'Number',
-  'colour': 'purple',
+  'style': 'general_blocks',
   'tooltip': `The ${axis.toUpperCase()}-axis distance between the object and a position, always positive.`,
 });
 
@@ -447,7 +447,7 @@ Blockly.defineBlocksWithJsonArray([
       },
     ],
     'output': 'Boolean',
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': '"is on" while the switch is set; "was just switched on" for one frame.',
   },
 ]);

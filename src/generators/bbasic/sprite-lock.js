@@ -42,7 +42,7 @@ export default (Blockly) => {
   const resolveVar = (canonicalName) =>
     Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
 
-  Blockly.BBasic['sprite_lock'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_lock'] = function(block) {
     const child = block.getFieldValue('CHILD');
     const parent = block.getFieldValue('PARENT');
     if (child === parent || !LOCK_SPRITES.includes(parent)) return '';
@@ -53,7 +53,7 @@ export default (Blockly) => {
       `${resolveVar(lockParentVarName(child))} = ${LOCK_SPRITES.indexOf(parent) + 1}\n`;
   };
 
-  Blockly.BBasic['sprite_unlock'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_unlock'] = function(block) {
     const child = block.getFieldValue('CHILD');
     return `${resolveVar(lockParentVarName(child))} = 0\n`;
   };

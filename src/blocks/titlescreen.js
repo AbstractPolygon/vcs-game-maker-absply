@@ -8,7 +8,6 @@ import {pictureFrames7800, processPicturesStorageDefaults} from '../utils/pictur
 import {cardOptions} from '../utils/card-refs';
 import {projectIs7800} from '../utils/console';
 
-const TITLESCREEN_COLOR = 'rgb(233, 30, 99)';
 
 // One entry per bitmap kernel type the Titlescreen Kernel (public/bb19/
 // titlescreen/) supports in this app - see generators/bbasic/titlescreen.js
@@ -732,7 +731,7 @@ Blockly.Blocks['titlescreen_draw'] = {
         .appendField(new Blockly.FieldDropdown(buildTitleScreenOptions), 'SCREEN');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Draws the chosen Title Screen page. Call it every frame to keep it shown.');
   },
 };
@@ -745,7 +744,7 @@ Blockly.Blocks['titlescreen_end'] = {
         .appendField(`${TITLE_ICON} End title screen`);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Ends the title screen and shows the game from the next frame. Use in "Title screen update".');
   },
 };
@@ -759,7 +758,7 @@ Blockly.Blocks['titlescreen_while_showing'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Runs the blocks inside every frame while the title screen shows.');
   },
 };
@@ -771,7 +770,7 @@ Blockly.Blocks['titlescreen_start'] = {
         .appendField(`${TITLE_ICON} Start title screen`);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Restarts the title screen.');
   },
 };
@@ -839,7 +838,7 @@ Blockly.Blocks['titlescreen_card_color_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip(() => projectIs7800() ?
       'Changes the color of a picture card.' :
       'Changes the color of a single-color graphic or the score card.');
@@ -861,7 +860,7 @@ Blockly.Blocks['titlescreen_card_color_fade'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip(() => projectIs7800() ?
       'Fades a picture card\'s colors toward a color over about this many frames.' :
       'Fades a graphic\'s color toward a color over about this many frames.');
@@ -881,7 +880,7 @@ Blockly.Blocks['titlescreen_box_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip(() => projectIs7800() ?
       'Shows or hides the area behind a picture card.' :
       'Shows or hides the area behind a 48-wide graphic.');
@@ -898,7 +897,7 @@ Blockly.Blocks['titlescreen_box_color_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip(() => `Changes the color of the area behind a ${projectIs7800() ? 'picture card' : '48-wide graphic'}.`);
   },
 };
@@ -922,7 +921,7 @@ Blockly.Blocks['titlescreen_card_frame_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Jumps an animated graphic to a frame (0 is the first).');
   },
 };
@@ -939,7 +938,7 @@ Blockly.Blocks['titlescreen_card_animate'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Starts an animated graphic from the beginning, forward or in reverse.');
   },
 };
@@ -953,7 +952,7 @@ Blockly.Blocks['titlescreen_bg_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Changes the title screen\'s background color on every page.');
   },
 };
@@ -964,7 +963,7 @@ Blockly.Blocks['titlescreen_bg_reset'] = {
         .appendField(`${TITLE_ICON} Reset title screen background color`);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Restores the background colors chosen for each page on the Title tab.');
   },
 };
@@ -1014,7 +1013,7 @@ Blockly.Blocks['titlescreen_scroll_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Scrolls a graphic within its window. 0 shows the top.');
   },
 };
@@ -1030,7 +1029,7 @@ Blockly.Blocks['titlescreen_window_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Changes how many rows a scrolling graphic shows.');
   },
 };
@@ -1049,7 +1048,7 @@ Blockly.Blocks['titlescreen_scroll_by'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Scrolls a graphic up or down by this many rows.');
   },
 };
@@ -1065,7 +1064,7 @@ Blockly.Blocks['titlescreen_animation_finished'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Runs each time an animated graphic finishes its animation.');
   },
 };
@@ -1080,7 +1079,7 @@ Blockly.Blocks['titlescreen_scroll_edge_reached'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Runs each time a scrolled graphic reaches an edge.');
   },
 };
@@ -1109,7 +1108,7 @@ Blockly.Blocks['titlescreen_player_frame_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Jumps the title screen player sprite to a frame (0 is the first).');
   },
 };
@@ -1123,7 +1122,7 @@ Blockly.Blocks['gamenumber_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Sets the game number the game select card shows.');
   },
 };
@@ -1135,7 +1134,7 @@ Blockly.Blocks['gamenumber_change'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('Adds to the game number, going round at the number of games.');
   },
 };
@@ -1144,7 +1143,7 @@ Blockly.Blocks['gamenumber_get'] = {
     this.appendDummyInput()
         .appendField(`${TITLE_ICON} Game number`);
     this.setOutput(true, 'Number');
-    this.setColour(TITLESCREEN_COLOR);
+    this.setStyle('title_blocks');
     this.setTooltip('The game number (1 at the start).');
   },
 };

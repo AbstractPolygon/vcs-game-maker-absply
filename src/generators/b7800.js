@@ -18,6 +18,7 @@ import Blockly from 'blockly/core';
 import {useConfigurationStorage} from '../hooks/project';
 import {saveGameIdOf, savedVariablesOf, usesSaveGame} from '../utils/saved-variables';
 import {CART_RAM_END_7800, CART_RAM_START_7800, hasCartRam7800, lastBank7800, lastBankBlocks7800, options7800Of} from '../hooks/rom-7800';
+import {romAt4k7800} from '../utils/code-banks-7800';
 import {RESERVED_NAMES_7800} from './b7800/reserved-names';
 import {SCREEN_COLOR_EMPTY_PROJECT_7800, palettes7800Of, screenColor7800Of} from '../utils/sprite-7800';
 import installBlocks, {KEYPAD_KEYS} from './b7800/blocks';
@@ -25,6 +26,7 @@ import installSprites from './b7800/sprites';
 import installMotion from './b7800/motion';
 import installBackground from './b7800/background';
 import installSolid from './b7800/solid';
+import installPathfind from './b7800/pathfind';
 import installScore from './b7800/score';
 import installText, {TEXT_X_TYPES_7800} from './b7800/text';
 import installSound from './b7800/sound';
@@ -36,7 +38,7 @@ import installTitle from './b7800/titlescreen';
 import installBands from './b7800/bands';
 import installPictures from './b7800/pictures';
 
-const B7800 = new Blockly.Generator('B7800');
+const B7800 = new Blockly.CodeGenerator('B7800');
 B7800.addReservedWords(RESERVED_NAMES_7800.join(','));
 
 // The order of operations. 7800basic works out * / // first, then + -, then & | ^ (one level, left to right), so the three bitwise
@@ -81,6 +83,17 @@ const hex4 = (n) => '$' + n.toString(16).toUpperCase().padStart(4, '0');
 export const EVENT_NAMES_7800 = ['system_start', 'title_start', 'title_update', 'gameplay_start', 'gameplay_update', 'gameover_start',
   'gameover_update'];
 
+// The block an error is about goes with the error, for its warning icon on the Blocks tab (see hooks/block-warnings.js): the innermost,
+// a block inside another tags it first.
+B7800.blockToCode = function(block, opt) {
+  try {
+    return Object.getPrototypeOf(this).blockToCode.call(this, block, opt);
+  } catch (error) {
+    if (block && block.id && error && typeof error === 'object' && !error.blockId) error.blockId = block.id;
+    throw error;
+  }
+};
+
 B7800.init = function(workspace) {
   Object.getPrototypeOf(this).init.call(this, workspace);
   // A disabled block, and the blocks inside one, make no code, and the scans below do not see them.
@@ -102,7 +115,12 @@ B7800.init = function(workspace) {
   this.nameDB_.populateVariables(workspace);
   this.nameDB_.populateProcedures(workspace);
   this.config = (useConfigurationStorage() && useConfigurationStorage().value) || {};
-  this.options = options7800Of(this.config);
+  // (codeBanks, from the build when bank 1 ran out of room: see utils/code-banks-7800.js and finish.)
+  this.options = {...options7800Of(this.config), ...(this.extraOptions || {})};
+  // Program code in the other banks (asked 2026-12-28): a bankswitched size without banksets. Where bank 1 is not always there (all but
+  // 144k, 272k and 528k), the tables read while any bank is in go with the chip tables, copied to the same place in every code bank.
+  this.codeBanks = !!(this.options.codeBanks && lastBank7800(this.options.romSize) && !this.options.bankset);
+  this.codeBanksShared = this.codeBanks && !romAt4k7800(this.options.romSize);
   // The Options tab's Even out left and right speed (a 160 mode only): the sprites' moves across by 141/256, kept in 256ths of a pixel in
   // _fx (b7800/sprites.js, b7800/motion.js); halfXUsed once a block keeps them.
   this.evenX = this.config.evenSpeed7800 === true && String(this.config.displayMode7800 || '160A').startsWith('160');
@@ -191,6 +209,9 @@ B7800.init = function(workspace) {
   // The blocks that test the solid tiles: Undo last move's sprites, the Platform block's (see b7800/solid.js).
   this.solidUsed = false;
   this.solidDirectionTable = false;
+  // The path blocks' objects, each its index in the paths' tables (see b7800/pathfind.js).
+  this.pathUsed = false;
+  this.pathObjects = new Map();
   this.undo = new Map();
   this.platform = new Map();
   this.overlapPairs = new Map();
@@ -300,7 +321,15 @@ B7800.byteRowBytes = (lines) => lines.reduce((total, line) => {
 // and _chipend, and the build copies them to the same place in the graphics half (hooks/7800-compiler.js); returns no lines then.
 // Without banksets they stay where they are (the lines given back).
 B7800.chipTables = function(lines) {
-  if (!this.options.bankset) return lines;
+  if (!this.options.bankset) return this.everyBankTables(lines);
+  this.chipTableLines.push(...lines);
+  return [];
+};
+// Tables read while any bank may be in (the chip tables, and the AtariVox's phrases, which 7800basic sends between frames): with code
+// in the other banks (codeBanksShared) they are gathered with the chip tables, which each code bank has a copy of at the same place
+// (utils/code-banks-7800.js); else the lines given back.
+B7800.everyBankTables = function(lines) {
+  if (!this.codeBanksShared) return lines;
   this.chipTableLines.push(...lines);
   return [];
 };
@@ -396,6 +425,8 @@ B7800.frameLines = function(game = false) {
   return [...this.titleRestoreLine(), ...drawn, ...(this.pfTransition ? ['gosub _bgtrframe'] : []), ...(this.colorFxUsed || this.spriteFades.size || this.spriteRainbows.size ? ['gosub _sprcolors'] : []),
     ...(this.pfDrawUsed ? ['gosub _pfdframe'] : []), this.bg.used ? 'gosub _bgframe' : 'clearscreen', ...(game && this.scoreData().shown ? ['gosub _scoreplot'] : []),
     ...(this.textUsed ? ['gosub _txtplot'] : []), ...(this.picturesUsed.size ? ['gosub _picplot'] : []), 'gosub commongamelogic',
+    // (Path finding's steps while the frame waits for the screen: see b7800/pathfind.js.)
+    ...(game && this.pathUsed ? ['asm', 'jsr _pfidle', 'end'] : []),
     // (Double buffered, the score's digits are written after the flip: see b7800/score.js.)
     ...(this.options.doubleBuffer ? ['gosub _dbframe', ...(game && this.scoreData().shown ? ['gosub _scorewrite'] : [])] : ['drawscreen'])];
 };
@@ -698,8 +729,12 @@ B7800.finish = function(code) {
     ...(chars ? chars.laterLines : [])]).length;
   const title = this.titleProgram();
   const bands = this.bandsProgram();
-  // (The bands' interrupts in the last bank when the title's pages are in separate banks: bank 1 is not there while one shows.)
-  const lastBankCode = [...(title ? title.lastBankCode : []), ...(bands && title && title.interruptsInLastBank ? [bands.subroutines] : [])];
+  // (The bands' interrupts in the last bank when the title's pages are in separate banks, or code is in the other banks: bank 1 is not
+  // there while one shows, or while that code runs.)
+  const bandsInLastBank = !!bands && ((title && title.interruptsInLastBank) || this.codeBanksShared);
+  // (With code in the other banks, the place of the routines that call into them, see utils/code-banks-7800.js.)
+  const lastBankCode = [...(title ? title.lastBankCode : []), ...(bandsInLastBank ? [bands.subroutines] : []),
+    ...(this.codeBanks ? ['asm', '@_cbstubs', 'end'] : [])];
   // (The character sets and pictures packed: written out first, each by a separate program, see hooks/7800-compiler.js.)
   this.graphicPacks = [...(chars && chars.packed ? chars.packed.packs : []), ...(pictures ? pictures.packs : [])];
   this.graphicFiles = {...(chars ? chars.files : {}), ...(sprites ? sprites.files : {}), ...(pictures ? pictures.files : {}), ...(title ? title.files : {})};
@@ -711,8 +746,11 @@ B7800.finish = function(code) {
   if (text) subroutines.push(text.subroutines);
   if (sound) subroutines.push(sound.subroutines);
   if (speech) subroutines.push(speech.subroutines);
-  if (title) subroutines.push(title.subroutines);
-  if (bands && !(title && title.interruptsInLastBank)) subroutines.push(bands.subroutines);
+  // (With code in the other banks, the title's routines and the bands' interrupts stay in bank 1, before the routines that can move:
+  // _ttshow switches the title's banks, and 7800basic calls the interrupts.)
+  const pinnedSubroutines = [];
+  if (title) (this.codeBanks ? pinnedSubroutines : subroutines).push(title.subroutines);
+  if (bands && !bandsInLastBank) (this.codeBanks ? pinnedSubroutines : subroutines).push(bands.subroutines);
   const triggers = this.triggerProgram();
   if (triggers) subroutines.push(triggers);
   if (sprites) subroutines.push(sprites.subroutines.join('\n'));
@@ -771,6 +809,7 @@ B7800.finish = function(code) {
       'follow (the first bank stays in), so a part that switches banks, such as a title screen\'s pages, will not run right in the ' +
       'preview. Use Standard to try the game here.');
   }
+  const chipBlock = this.chipTableLines.length ? ['goto _chipend', 'asm', '@_chipstart', ...this.chipTableLines, '@_chipend_', 'end', '@_chipend', ''] : [];
   const program = [
     'rem Generated by VCS Game Maker for the Atari 7800 (7800basic).',
     `set romsize ${options.romSize}`,
@@ -792,6 +831,8 @@ B7800.finish = function(code) {
     // (Save game and Load game: 7800basic's saving to a SaveKey, AtariVox or High Score Cart, under the Options tab's game ID.)
     ...(this.saveGameUsed ? [`set hssupport $${saveGameIdOf(this.config)}`] : []),
     ...controllers.options,
+    // (With code in the other banks, the chip tables first, where each code bank has its copy: see utils/code-banks-7800.js.)
+    ...(this.codeBanks ? chipBlock : []),
     `displaymode ${options.displayMode}`,
     '',
     ...dims,
@@ -800,7 +841,7 @@ B7800.finish = function(code) {
     ...(lastBank ? [] : lastBankGraphics),
     '',
     // (Banksets: the tables the graphics chip reads, see chipTables.)
-    ...(this.chipTableLines.length ? ['goto _chipend', 'asm', '@_chipstart', ...this.chipTableLines, '@_chipend_', 'end', '@_chipend', ''] : []),
+    ...(this.codeBanks ? [] : chipBlock),
     ...keypadSetup,
     ...controllers.setup,
     `BACKGRND = ${this.startScreenColor}`,
@@ -849,6 +890,9 @@ B7800.finish = function(code) {
     this.eventCode('gameover_update'),
     'goto fullgameloop',
     '',
+    ...pinnedSubroutines,
+    // (With code in the other banks, the marks of the routines that can move and of the tables, see utils/code-banks-7800.js.)
+    ...(this.codeBanks ? ['@_cbmove_s'] : []),
     'rem The work of every frame, before it is drawn.',
     '@commongamelogic',
     common,
@@ -858,7 +902,9 @@ B7800.finish = function(code) {
     '',
     ...functions,
     '',
+    ...(this.codeBanks ? ['@_cbmove_e', '@_cbtab_s'] : []),
     ...tables,
+    ...(this.codeBanks ? ['@_cbtab_e'] : []),
     '',
     // (The title's pages in separate banks after bank 1; the code that must be in the last bank: 7800basic puts the last bank's blocks
     // of graphics at its top, so with fewer than it holds the code goes in the main area below them, and with all of them, which leave
@@ -898,6 +944,7 @@ installSprites(Blockly, B7800);
 installMotion(Blockly, B7800);
 installBackground(Blockly, B7800);
 installSolid(Blockly, B7800);
+installPathfind(Blockly, B7800);
 installScore(Blockly, B7800);
 installText(Blockly, B7800);
 installSound(Blockly, B7800);

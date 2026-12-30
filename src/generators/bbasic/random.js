@@ -3,12 +3,12 @@
 import {useConfigurationStorage} from '../../hooks/project';
 
 export default (Blockly) => {
-  Blockly.BBasic[`random_get`] = function(block) {
+  Blockly.BBasic.forBlock[`random_get`] = function(block) {
     const code = `rand`;
     return [code, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic[`random_range_get`] = function(block) {
+  Blockly.BBasic.forBlock[`random_range_get`] = function(block) {
     const randCode = block.getFieldValue('RAND_CODE');
 
     return [`${randCode}`, Blockly.BBasic.ORDER_ATOMIC];
@@ -17,7 +17,7 @@ export default (Blockly) => {
   // A random number from MIN to MAX, both included and each as likely as the others: the span (MAX less MIN) is masked up to all ones (the next 2^n - 1) and
   // rand is masked with it, tried again when it is more than the span (about 1.5 tries on average and never more than 2 on average even for the worst span).
   // The steps before the last line go in front of the statement that uses the value (see scrub_ in generators/bbasic.js); the value is left in temp1.
-  Blockly.BBasic[`random_between_get`] = function(block) {
+  Blockly.BBasic.forBlock[`random_between_get`] = function(block) {
     const min = Blockly.BBasic.valueToCode(block, 'MIN', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     const max = Blockly.BBasic.valueToCode(block, 'MAX', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     const retry = `_randombetween_${Blockly.BBasic.blockNumbers.next('randombetween')}_retry`;
@@ -65,7 +65,7 @@ export default (Blockly) => {
   // XORing with 255 (a plain bitwise complement) is a free, deterministic
   // way to make the two starting bytes different from the one seed value
   // actually available, without asking the user for a second one.
-  Blockly.BBasic[`random_seed_set`] = function(block) {
+  Blockly.BBasic.forBlock[`random_seed_set`] = function(block) {
     const seed = Blockly.BBasic.valueToCode(block, 'SEED', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     const configurationStorage = useConfigurationStorage();
     const config = (configurationStorage && configurationStorage.value) || {};

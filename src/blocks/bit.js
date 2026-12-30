@@ -1,6 +1,7 @@
 import * as Blockly from 'blockly/core';
 
 import {BIT_ICON} from './icon';
+import {ignoreUiEvents} from './extension';
 import {blockVariableOptions} from '../utils/block-variables';
 import {projectIs7800} from '../utils/console';
 
@@ -222,9 +223,10 @@ Blockly.Blocks['nibble_set'] = {
   },
   // The number typed in the block, as it is kept: four 0s and 1s (0101) are the bits, turned into their number (5); above 15 is put back to
   // 15, below 0 to 0.
-  onchange: function() {
+  onchange: ignoreUiEvents(function() {
+    // eslint-disable-next-line no-invalid-this
     keepTypedBitField(this, 4);
-  },
+  }),
   // See bit_get.
   getVarModels: function() {
     const variable = selectedVariable(this);
@@ -270,9 +272,10 @@ Blockly.Blocks['bitpair_set'] = {
     if (this.workspace) ensureBitVariableRenameListener(this.workspace);
   },
   // The number typed in the block, as it is kept: two 0s and 1s (10) are the bits, turned into their number (2); above 3 is put back to 3.
-  onchange: function() {
+  onchange: ignoreUiEvents(function() {
+    // eslint-disable-next-line no-invalid-this
     keepTypedBitField(this, 2);
-  },
+  }),
   // See bit_get.
   getVarModels: function() {
     const variable = selectedVariable(this);
@@ -299,9 +302,10 @@ const carryBlock = (word, joiner, wraps, tooltip, bits = 8) => ({
     this.setStyle('variable_blocks');
     this.setTooltip(tooltip);
   },
-  onchange: function() {
+  onchange: ignoreUiEvents(function() {
+    // eslint-disable-next-line no-invalid-this
     keepTypedBitField(this, bits);
-  },
+  }),
 });
 
 Blockly.Blocks['carry_add'] = carryBlock('add', 'to', 'if it wraps past 255',

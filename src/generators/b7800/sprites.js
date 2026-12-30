@@ -448,10 +448,18 @@ export default (Blockly, B) => {
     this.objectSlots = new Map(OBJECT_NAMES.filter((name) => this.objectsUsed.has(name)).map((name, i) => [name, players + i]));
     const count = players + this.objectSlots.size;
     this.slotCounts = {count, players};
+    // (The slots the program uses, lowest first: the sprites the blocks name, then the missiles and the ball. With numbers between them left
+    // out, the frame's loop and the draw order go over these alone, from the table _sprlist (asked 2026-12-29: a loop over every number up
+    // to the highest made a high sprite number cost the frame time, and frames).)
+    const usedSlots = [...[...this.spritesUsed].sort((a, b) => a - b), ...this.objectSlots.values()];
+    const listed = usedSlots.length;
+    const gaps = listed < count;
     // (The behaviors: b7800/motion.js.)
     const motion = this.motionProgram(count);
     // (The blocks that test the solid tiles: b7800/solid.js.)
     const solid = this.solidProgram();
+    // (The path finding: b7800/pathfind.js.)
+    const path = this.pathProgram();
     // (The blocks asked for these as they were made, before the number of sprites was known.)
     // (And those of the sprite effects, when used: b7800/sprite-effects.js.)
     ['_sprx', '_spry', '_spra', '_sprf', '_sprt', '_sprp', '_sprs', ...(this.spriteSize ? ['_sprz'] : []),
@@ -461,7 +469,7 @@ export default (Blockly, B) => {
     // (The draw order: see the top. The bottom edges come from the frames' boxes.)
     const ordered = this.drawLayersUsed || this.drawOrderUsed || this.drawByY;
     const sorted = this.drawLayersUsed || this.drawByY;
-    if (ordered) this.devVar('_sprord', count);
+    if (ordered) this.devVar('_sprord', listed);
     if (this.drawByY) this.boxTablesUsed = true;
     const graphics = this.spriteGraphics();
     const list = graphics.animations;
@@ -473,21 +481,21 @@ export default (Blockly, B) => {
     // order already) by the layer, then (by height) the bottom edge _sordbot gives, of the sprite in A: its y and its frame's height (255 at
     // most). temp1 to temp6 are used, X and Y.
     const orderLines = ordered ? ['asm',
-      ...(this.drawLayersUsed ? ['@_sordlayer', 'stx temp1', 'lda temp2', 'and #3', 'lsr', 'ror', 'ror', 'sta temp2', `ldx #${count - 1}`,
+      ...(this.drawLayersUsed ? ['@_sordlayer', 'stx temp1', 'lda temp2', 'and #3', 'lsr', 'ror', 'ror', 'sta temp2', `ldx #${listed - 1}`,
         '@_sordl1', `lda ${ord},x`, 'and #$3F', 'cmp temp1', 'beq _sordl2', 'dex', 'bpl _sordl1', 'rts',
         '@_sordl2', 'ora temp2', `sta ${ord},x`, 'rts'] : []),
       ...(this.drawOrderUsed ? ['@_sordfront', 'stx temp1', 'ldx #0',
-        '@_sordf1', `lda ${ord},x`, 'and #$3F', 'cmp temp1', 'beq _sordf2', 'inx', `cpx #${count}`, 'bne _sordf1', 'rts',
+        '@_sordf1', `lda ${ord},x`, 'and #$3F', 'cmp temp1', 'beq _sordf2', 'inx', `cpx #${listed}`, 'bne _sordf1', 'rts',
         '@_sordf2', `lda ${ord},x`, 'sta temp2',
-        '@_sordf3', `cpx #${count - 1}`, 'beq _sordf4', `lda ${ord}+1,x`, `sta ${ord},x`, 'inx', 'jmp _sordf3',
+        '@_sordf3', `cpx #${listed - 1}`, 'beq _sordf4', `lda ${ord}+1,x`, `sta ${ord},x`, 'inx', 'jmp _sordf3',
         '@_sordf4', 'lda temp2', `sta ${ord},x`, 'rts',
-        '@_sordback', 'stx temp1', `ldx #${count - 1}`,
+        '@_sordback', 'stx temp1', `ldx #${listed - 1}`,
         '@_sordb1', `lda ${ord},x`, 'and #$3F', 'cmp temp1', 'beq _sordb2', 'dex', 'bpl _sordb1', 'rts',
         '@_sordb2', `lda ${ord},x`, 'sta temp2',
         '@_sordb3', 'cpx #0', 'beq _sordb4', `lda ${ord}-1,x`, `sta ${ord},x`, 'dex', 'jmp _sordb3',
         '@_sordb4', 'lda temp2', `sta ${ord}`, 'rts'] : []),
       ...(sorted ? ['@_sordsort', 'lda #1', 'sta temp4',
-        '@_sords1', 'lda temp4', `cmp #${count}`, 'bcs _sords9', 'tay', `lda ${ord},y`, 'sta temp1',
+        '@_sords1', 'lda temp4', `cmp #${listed}`, 'bcs _sords9', 'tay', `lda ${ord},y`, 'sta temp1',
         ...(this.drawByY ? ['and #$3F', 'jsr _sordbot', 'sta temp2'] : []),
         '@_sords2', 'cpy #0', 'beq _sords5', `lda ${ord}-1,y`, 'sta temp5', 'and #$C0', 'sta temp3', 'lda temp1', 'and #$C0', 'cmp temp3',
         'bcc _sords4',
@@ -612,6 +620,7 @@ export default (Blockly, B) => {
       // (A missile has its player's copies, as on the 2600.)
       ...(this.spriteSize ? ['missile0', 'missile1'].filter((name) => this.objectSlots.has(name) && this.spritesUsed.has(Number(name.slice(-1))))
           .map((name) => `${arr('_sprz', this.objectSlots.get(name))} = ${arr('_sprz', name.slice(-1))}`) : []),
+      ...(path ? path.common : []),
       ...(motion ? motion.common : []),
       ...(solid ? solid.common : []),
       // (The pairs of the overlap blocks, as they are at the end of the frame: started or stopped overlapping since the last one.)
@@ -624,7 +633,8 @@ export default (Blockly, B) => {
       ...(this.titleLoopBit() && !this.titlePlayers ? [`if ${this.titleLoopBit()} then goto _sprloopend`] : []),
       // (In the draw order: the list sorted first.)
       ...(ordered ? [...(sorted ? ['asm', 'jsr _sordsort', 'end'] : []), `${order} = 0`, '@_sprloop', `${index} = ${arr('_sprord', order)} & 63`] :
-        [`${index} = ${count}`, '@_sprloop', `${index} = ${index} - 1`]),
+        gaps ? [`${v('_sprk')} = ${listed}`, '@_sprloop', `${v('_sprk')} = ${v('_sprk')} - 1`, `${index} = _sprlist[${v('_sprk')}]`] :
+          [`${index} = ${count}`, '@_sprloop', `${index} = ${index} - 1`]),
       `${flags} = ${arr('_sprs', index)} & %11110111`,
       `${once} = ${arr('_spra', index)}`,
       `if ${flags}{2} then goto _sprdraw`,
@@ -660,13 +670,16 @@ export default (Blockly, B) => {
         `${px} = ${px} + ${arr('_sprx', index)}`, plot, `${copies} = _sprcopy3[${copies}]`, `if !${copies} then goto _sprnext`,
         `${px} = ${copies} + ${arr('_sprx', index)}`, plot] : []),
       '@_sprnext',
-      ...(ordered ? [`${order} = ${order} + 1`, `if ${order} < ${count} then goto _sprloop`] : [`if ${index} then goto _sprloop`]),
+      ...(ordered ? [`${order} = ${order} + 1`, `if ${order} < ${listed} then goto _sprloop`] :
+        [`if ${gaps ? v('_sprk') : index} then goto _sprloop`]),
       ...(this.titleLoopBit() && !this.titlePlayers ? ['@_sprloopend'] : []),
     ];
     // The sprites the blocks name start shown, on animation 0's first frame, at 0, 0; the missiles and the ball start hidden (height 0),
     // 1 color clock wide, stopped (their frame is their height), the ball in palette 7.
     // (The draw order starts as by number: the highest first, layer 0.)
-    const setup = [...(ordered ? ['asm', `ldx #${count - 1}`, 'ldy #0', '@_sordinit', 'txa', `sta ${ord},y`, 'iny', 'dex', 'bpl _sordinit', 'end'] : []),
+    const orderInit = ['asm', `ldx #${listed - 1}`, 'ldy #0', '@_sordinit', gaps ? 'lda _sprlist,x' : 'txa', `sta ${ord},y`, 'iny', 'dex',
+      'bpl _sordinit', 'end'];
+    const setup = [...(ordered ? orderInit : []),
       ...[...this.spritesUsed].sort((a, b) => a - b).flatMap((sprite) => [
         `${arr('_sprs', sprite)} = 1`, ...setAnimationLines(sprite, '0', 0, false)]),
       ...[...this.objectSlots].flatMap(([name, slot]) => [`${arr('_sprs', slot)} = %100`, `${arr('_spra', slot)} = ${this.objectBase}`,
@@ -688,6 +701,8 @@ export default (Blockly, B) => {
       ...(framePalettes ? [['_framepal', list.flatMap((a) => a.framePalettes)]] : []),
       ...(motion ? motion.tables : []),
       ...(solid ? solid.tables : []),
+      ...(path ? path.tables : []),
+      ...(gaps ? [['_sprlist', usedSlots]] : []),
       ...(this.spriteSize ? [['_sprcopy2', [0, 16, 32, 16, 64, 0, 32, 0]], ['_sprcopy3', [0, 0, 0, 32, 0, 0, 64, 0]]] : []),
       ...(this.hitUsed || this.boxTablesUsed ? [['_framewid', list.flatMap((a) => a.boxWidths)], ['_framehgt', list.flatMap((a) => a.boxHeights)]] : []),
     ];
@@ -706,6 +721,7 @@ export default (Blockly, B) => {
       subroutines.push('', ...solid.subroutines);
       setup.push(...solid.setup);
     }
+    if (path) subroutines.push('', ...path.subroutines);
     return {graphics: graphics.lines, blockUsed: graphics.blockUsed, setup, common, subroutines, tables, files: graphics.files};
   };
 };

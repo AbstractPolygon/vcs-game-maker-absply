@@ -240,6 +240,8 @@ export default (Blockly, B) => {
           '@_avoxf9', 'rts');
       subroutines.push(...asm(lines));
     }
-    return {options: used ? ['set avoxvoice on'] : [], subroutines: subroutines.join('\n'), asmTables: tables.length ? asm(tables).join('\n') : ''};
+    // (7800basic sends the phrases between frames, while any bank may be in: see everyBankTables.)
+    const kept = this.everyBankTables(tables);
+    return {options: used ? ['set avoxvoice on'] : [], subroutines: subroutines.join('\n'), asmTables: kept.length ? asm(kept).join('\n') : ''};
   };
 };

@@ -129,6 +129,8 @@ import {TITLE_PIXEL_PALETTE_BASE, resizePixelMatrixHeight} from '../utils/pixels
 // A pixel drawn in a palette color (see the ownColors prop).
 const OWN_PIXEL_COLOR = /^#[0-9a-f]{6}ff$/i;
 const copyMatrix = (matrix) => (matrix || []).map((row) => (row || []).slice());
+// The tool of an editor that was replaced (see initEditor): the mouse does nothing through it.
+const RETIRED_TOOL = {handlePointerDown() {}, handlePointerMove() {}, handlePointerUp() {}};
 
 export default {
   props: {
@@ -1863,6 +1865,10 @@ export default {
       // stayed Pencil even while Eraser showed selected on the shared
       // toolbar, until setTool() was called again to actually apply it.
       const initialTool = (this.stamp || this.noDrawing) ? this.noTool : this.toolFor(this.toggledTool);
+      // The editor being replaced keeps its mouse listeners on the same canvas (the library binds them and has no way to take them off),
+      // and only the newest editor follows the tool picked: an old one left with the Pencil drew on the canvas wherever the mouse was
+      // dragged, under the Marquee too (asked 2026-12-28). It is given a tool that does nothing.
+      if (this.editor) this.editor.tool = RETIRED_TOOL;
       this.editor = new PixelEditor(canvas, this.width, rowCount, initialTool, history);
       limitPixelHistory(this.editor.history);
       this.hookTabHistory(this.editor.history);

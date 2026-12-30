@@ -41,12 +41,12 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `Collided %1 and %2 %3 use box %4`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'VAR0',
         'options': () => [anySpriteOption, playerSpritesOption(), ...collisionOptions()],
       },
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'VAR1',
         'options': collisionOptions,
       },
@@ -58,7 +58,7 @@ Blockly.defineBlocksWithJsonArray([
       {'type': 'field_dropdown', 'name': 'BOXMODE', 'options': BOX_MODE_OPTIONS},
     ],
     'output': 'Boolean',
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': 'True when the two objects touch. "Use box" tests the sprite\'s whole box.',
   },
 ]);
@@ -83,7 +83,7 @@ Blockly.defineBlocksWithJsonArray([
     'args1': [{'type': 'input_statement', 'name': 'DO'}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': 'Runs the blocks inside once when two objects start to touch.',
   },
 ]);
@@ -108,13 +108,13 @@ const buildCollisionCheckBlock = () => ({
   'type': 'collision_check_position',
   'message0': `${PLAYER_ICON} Undo last move for %1 if it collided with Playfield, going back %2 using the %3`,
   'args0': [
-    {'type': 'field_dropdown', 'name': 'PLAYER', 'options': playerOptions},
+    {'type': 'field_pool_dropdown', 'name': 'PLAYER', 'options': playerOptions},
     {'type': 'field_dropdown', 'name': 'FRAMES', 'options': [['1 frame', '1'], ['2 frames', '2']]},
     {'type': 'field_dropdown', 'name': 'BOXMODE', 'options': BOX_MODE_OPTIONS},
   ],
   'previousStatement': null,
   'nextStatement': null,
-  'colour': 'purple',
+  'style': 'general_blocks',
   'tooltip': 'Keeps the player out of the playfield, sliding along walls. Put it before the moves.',
 });
 
@@ -126,7 +126,7 @@ const buildPlatformerBlock = () => ({
   'type': 'sprite_platformer',
   'message0': `${PLAYER_ICON} Platform %1 jump speed %2 gravity %3 max fall speed %4 allow %5 multi-jump up to %6 jumps %7 stop at walls left and right`,
   'args0': [
-    {'type': 'field_dropdown', 'name': 'PLAYER', 'options': jumpSpriteOptions},
+    {'type': 'field_pool_dropdown', 'name': 'PLAYER', 'options': jumpSpriteOptions},
     {'type': 'input_value', 'name': 'SPEED', 'check': 'Number'},
     {'type': 'input_value', 'name': 'GRAVITY', 'check': 'Number'},
     {'type': 'input_value', 'name': 'MAXFALL', 'check': 'Number'},
@@ -137,7 +137,7 @@ const buildPlatformerBlock = () => ({
   'inputsInline': true,
   'previousStatement': null,
   'nextStatement': null,
-  'colour': 'purple',
+  'style': 'general_blocks',
   'tooltip': 'Jumps the player when standing, platformer style. Put it in an "if" with a button.',
 });
 
@@ -147,13 +147,13 @@ const buildPlatformerStateBlock = () => ({
   'type': 'sprite_platformer_state',
   'message0': `${PLAYER_ICON} %1 is %2`,
   'args0': [
-    {'type': 'field_dropdown', 'name': 'PLAYER', 'options': jumpSpriteOptions},
+    {'type': 'field_pool_dropdown', 'name': 'PLAYER', 'options': jumpSpriteOptions},
     {'type': 'field_dropdown', 'name': 'STATE', 'options': [
       ['jumping', 'jumping'], ['falling', 'falling'], ['on the ground', 'ground'], ['landed', 'landed'], ['moving', 'moving'],
     ]},
   ],
   'output': 'Boolean',
-  'colour': 'purple',
+  'style': 'general_blocks',
   'tooltip': 'True while the platform player is jumping, falling, standing, landed or moving.',
 });
 
@@ -162,10 +162,10 @@ const buildPlatformerJumpsBlock = () => ({
   'type': 'sprite_platformer_jumps',
   'message0': `${PLAYER_ICON} %1 jumps made`,
   'args0': [
-    {'type': 'field_dropdown', 'name': 'PLAYER', 'options': jumpSpriteOptions},
+    {'type': 'field_pool_dropdown', 'name': 'PLAYER', 'options': jumpSpriteOptions},
   ],
   'output': 'Number',
-  'colour': 'purple',
+  'style': 'general_blocks',
   'tooltip': 'Jumps made since the player last stood on the ground.',
 });
 
@@ -199,12 +199,12 @@ Blockly.defineBlocksWithJsonArray([
     'type': 'sprite_overlap_event',
     'message0': 'Sprite %1 and %2 overlap %3',
     'args0': [
-      {'type': 'field_dropdown', 'name': 'VAR0', 'options': overlapOptions},
-      {'type': 'field_dropdown', 'name': 'VAR1', 'options': () => overlapOptions().slice(1).concat(overlapOptions().slice(0, 1))},
+      {'type': 'field_pool_dropdown', 'name': 'VAR0', 'options': overlapOptions},
+      {'type': 'field_pool_dropdown', 'name': 'VAR1', 'options': () => overlapOptions().slice(1).concat(overlapOptions().slice(0, 1))},
       {'type': 'field_dropdown', 'name': 'MODE', 'options': [['starts', 'starts'], ['stops', 'stops']]},
     ],
     'output': 'Boolean',
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': 'True for one frame when two sprites start or stop overlapping.',
   },
 ]);

@@ -452,7 +452,7 @@ export default (Blockly) => {
     return [value, wrap ? Blockly.BBasic.ORDER_ATOMIC : Blockly.BBasic.ORDER_MEMBER];
   };
 
-  Blockly.BBasic['data_table_size'] = function(block) {
+  Blockly.BBasic.forBlock['data_table_size'] = function(block) {
     if (isIdMode(block)) return tableSizeById(block);
     const table = findDataTableById(block.getFieldValue('TABLE'));
     const size = table && Array.isArray(table.values) ? table.values.length : 0;
@@ -479,7 +479,7 @@ gosub ${wrapperName}${suffix}
 ${result.read}`, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['data_get_element'] = function(block) {
+  Blockly.BBasic.forBlock['data_get_element'] = function(block) {
     if (isIdMode(block)) return elementById(block);
     const element = elementCode(block, block.getFieldValue('TABLE'));
     return element ? elementValue(element) : ['0', Blockly.BBasic.ORDER_ATOMIC];
@@ -555,7 +555,7 @@ ${result.read}`, Blockly.BBasic.ORDER_ATOMIC];
   // shape.
   const humanBitIndex = (block) => 7 - Number(block.getFieldValue('BIT'));
 
-  Blockly.BBasic['data_get_bit'] = function(block) {
+  Blockly.BBasic.forBlock['data_get_bit'] = function(block) {
     if (isIdMode(block)) return bitById(block);
     const element = elementCode(block, block.getFieldValue('TABLE'));
     if (!element) return ['0', Blockly.BBasic.ORDER_ATOMIC];

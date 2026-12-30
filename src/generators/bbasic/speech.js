@@ -531,18 +531,18 @@ export default (Blockly) => {
     if (index === undefined) return '';
     return sayLines(index + 1, block.getFieldValue('MODE') || 'now').join('\n') + '\n';
   };
-  Blockly.BBasic['speech_say'] = say;
-  Blockly.BBasic['speech_effect'] = say;
+  Blockly.BBasic.forBlock['speech_say'] = say;
+  Blockly.BBasic.forBlock['speech_effect'] = say;
   // A "Play sound effect" block of a card of the AtariVox kind: its effect at once (see soundfx_play in soundfx.js).
   Blockly.BBasic.avoxPlayLines = (id) => {
     const index = (Blockly.BBasic.speechNumbers || {})[`avox:${id}`];
     return index === undefined ? '' : `${sayLines(index + 1, 'now').join('\n')}\n`;
   };
-  Blockly.BBasic['speech_say_text'] = function(block) {
+  Blockly.BBasic.forBlock['speech_say_text'] = function(block) {
     return isIdMode(block) ? sayCard(block) : say(block);
   };
   // A change of voice goes in the queue like a phrase, so it comes in its place between the phrases.
-  Blockly.BBasic['speech_voice'] = function(block) {
+  Blockly.BBasic.forBlock['speech_voice'] = function(block) {
     const index = (Blockly.BBasic.speechNumbers || {})[speechKey(block)];
     if (index === undefined) return '';
     return sayLines(index + 1, 'after').join('\n') + '\n';
@@ -550,7 +550,7 @@ export default (Blockly) => {
 
   // Puts the chip in a voice: by the list the phrase is known when building, by the ID the voice is picked by the program (the phrase of the voice is at
   // the first voice phrase + ID, the number + 1 that the queue holds). In the queue like a change of one control.
-  Blockly.BBasic['speech_use_voice'] = function(block) {
+  Blockly.BBasic.forBlock['speech_use_voice'] = function(block) {
     if (isIdMode(block)) return useVoiceById(block);
     const index = (Blockly.BBasic.speechNumbers || {})[speechKey(block)];
     if (index === undefined) return '';
@@ -589,7 +589,7 @@ export default (Blockly) => {
 
   // Says a number from 0 to 255 as words: the hundreds (a phrase for 100 and one for 200) and the rest (0 to 99, left out after a hundred
   // when it is 0).
-  Blockly.BBasic['speech_say_number'] = function(block) {
+  Blockly.BBasic.forBlock['speech_say_number'] = function(block) {
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     const mode = block.getFieldValue('MODE') || 'now';
     const base = Blockly.BBasic.speechNumberBase;
@@ -625,13 +625,13 @@ export default (Blockly) => {
     return lines.join('\n') + '\n';
   };
 
-  Blockly.BBasic['speech_stop'] = function() {
+  Blockly.BBasic.forBlock['speech_stop'] = function() {
     if (!Blockly.BBasic.speechUsed) return '';
     const {low, high, q1, q2} = vars();
     return [` ${low} = 0`, ` ${high} = 0`, ` ${q1} = 0`, ` ${q2} = 0`].join('\n') + '\n';
   };
 
-  Blockly.BBasic['speech_busy'] = function() {
+  Blockly.BBasic.forBlock['speech_busy'] = function() {
     if (!Blockly.BBasic.speechUsed) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const {high, q1} = vars();
     return [`((${high} <> 0) || (${q1} <> 0))`, Blockly.BBasic.ORDER_ATOMIC];

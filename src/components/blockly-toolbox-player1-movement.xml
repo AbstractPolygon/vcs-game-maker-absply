@@ -1,6 +1,6 @@
-<category name="Player 1 movement" colour="blue">
+<category name="Player 1 movement" categorystyle="player1_category">
 
-    <category name="Player 1 movement with hardware box collision" colour="blue">
+    <category name="Player 1 movement with hardware box collision" categorystyle="player1_category">
         <block type="collision_check_position">
             <field name="PLAYER">1</field>
             <next>
@@ -90,7 +90,7 @@
         </block>
     </category>
 
-    <category name="Player 1 left / right with background collision" colour="blue">
+    <category name="Player 1 left / right with background collision" categorystyle="player1_category">
         <block type="controls_if">
         <value name="IF0">
             <block type="logic_operation">
@@ -204,7 +204,7 @@
         </block>
     </category>
 
-    <category name="Player 1 up / down with background collision" colour="blue">
+    <category name="Player 1 up / down with background collision" categorystyle="player1_category">
         <block type="controls_if">
         <value name="IF0">
             <block type="logic_operation">
@@ -318,7 +318,7 @@
         </block>
     </category>
 
-    <category name="Player 1 shoots missile 1" colour="blue">
+    <category name="Player 1 shoots missile 1" categorystyle="player1_category">
         <block type="controls_if">
         <value name="IF0">
             <block type="input_joystick_get">

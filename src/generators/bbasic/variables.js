@@ -23,7 +23,7 @@ import {isPxe} from '../../utils/pxe';
 import {displayRamSlotAddress} from './spill';
 
 export default (Blockly) => {
-  Blockly.BBasic['variables_get'] = function(block) {
+  Blockly.BBasic.forBlock['variables_get'] = function(block) {
   // Variable getter.
     const code = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'),
         Blockly.VARIABLE_CATEGORY_NAME);
@@ -36,7 +36,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['variables_set'] = function(block) {
+  Blockly.BBasic.forBlock['variables_set'] = function(block) {
   // Variable setter.
     if ((Blockly.BBasic.writeOnlyVariableIds || new Set()).has(block.getFieldValue('VAR'))) {
       return ' rem a variable that is only set and never read: left out\n';
@@ -67,16 +67,16 @@ export default (Blockly) => {
     return ` ${command} ${varName}\n`;
   };
   // Keeps a variable safe on the stack around the blocks inside: push, the blocks, pull.
-  Blockly.BBasic['variables_keep_safe'] = function(block) {
+  Blockly.BBasic.forBlock['variables_keep_safe'] = function(block) {
     const varName = Blockly.BBasic.nameDB_.getName(block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);
     const config = (useConfigurationStorage() && useConfigurationStorage().value) || {};
     const inside = Blockly.BBasic.statementToCode(block, 'DO');
     if (config.kernel !== 'dpcplus') return ` rem keep ${varName} safe: the variable stack needs the DPC+ kernel\n${inside}`;
     return ` push ${varName}\n${inside} pull ${varName}\n`;
   };
-  Blockly.BBasic['variables_push'] = stackStatement('push');
-  Blockly.BBasic['variables_pull'] = stackStatement('pull');
-  Blockly.BBasic['variables_stack_position'] = function(block) {
+  Blockly.BBasic.forBlock['variables_push'] = stackStatement('push');
+  Blockly.BBasic.forBlock['variables_pull'] = stackStatement('pull');
+  Blockly.BBasic.forBlock['variables_stack_position'] = function(block) {
     const config = (useConfigurationStorage() && useConfigurationStorage().value) || {};
     const position = Math.min(255, Math.max(0, Math.round(Number(block.getFieldValue('POSITION')) || 0)));
     if (config.kernel !== 'dpcplus') {
@@ -120,7 +120,7 @@ export default (Blockly) => {
     `lda #(>(${address})) & $0F`,
     'sta DF6HI',
   ];
-  Blockly.BBasic['display_ram_set'] = function(block) {
+  Blockly.BBasic.forBlock['display_ram_set'] = function(block) {
     const problem = displayRamProblem();
     if (problem) return ` rem Display RAM set: ${problem}\n`;
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -128,7 +128,7 @@ export default (Blockly) => {
     return ` temp1 = ${value}\n` + ['asm', ...setDisplayRamPointer(displayRamAddress(block)),
       'lda temp1', 'sta DF6WRITE', '@end'].join('\n') + '\n';
   };
-  Blockly.BBasic['display_ram_change'] = function(block) {
+  Blockly.BBasic.forBlock['display_ram_change'] = function(block) {
     const problem = displayRamProblem();
     if (problem) return ` rem Display RAM change: ${problem}\n`;
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -150,7 +150,7 @@ export default (Blockly) => {
   };
   // (The List get block reads into one too: generators/bbasic/list.js.)
   Blockly.BBasic.freeReadScratch = freeReadScratch;
-  Blockly.BBasic['display_ram_get'] = function(block) {
+  Blockly.BBasic.forBlock['display_ram_get'] = function(block) {
     if (displayRamProblem()) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const result = freeReadScratch();
     const read = pxeOn() ? ['asm', `lda ${pxeAddress(block)}`, `sta ${result}`, '@end'].join('\n') :
@@ -159,7 +159,7 @@ export default (Blockly) => {
   };
 
   // The palette of the PXE kernel (see blocks/palette.js and generators/bbasic/palette.js): read into a scratch byte like Display RAM.
-  Blockly.BBasic['palette_get'] = function(block) {
+  Blockly.BBasic.forBlock['palette_get'] = function(block) {
     if (!pxeOn()) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const index = Blockly.BBasic.valueToCode(block, 'INDEX', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     const result = freeReadScratch();
@@ -167,7 +167,7 @@ export default (Blockly) => {
     return [` temp1 = ${index}\n${read}\n${result}`, Blockly.BBasic.ORDER_ATOMIC];
   };
   // The row at the top for one column group (PF_VER_SCROLL_LO_n, see palette.js).
-  Blockly.BBasic['pxe_pf_column_row_get'] = function(block) {
+  Blockly.BBasic.forBlock['pxe_pf_column_row_get'] = function(block) {
     if (!pxeOn()) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const group = Blockly.BBasic.valueToCode(block, 'GROUP', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     const result = freeReadScratch();
@@ -175,7 +175,7 @@ export default (Blockly) => {
     return [` temp1 = ${group}\n${read}\n${result}`, Blockly.BBasic.ORDER_ATOMIC];
   };
   // The column at the left edge of the screen of a PXE playfield that scrolls sideways (PF_HOR_SCROLL_LO and HI are pixels, 4 to a column).
-  Blockly.BBasic['pxe_pf_scroll_get'] = function(block) {
+  Blockly.BBasic.forBlock['pxe_pf_scroll_get'] = function(block) {
     if (!pxeOn()) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const result = freeReadScratch();
     const read = ['asm', 'lda PF_HOR_SCROLL_LO', 'lsr', 'lsr', `sta ${result}`, 'lda PF_HOR_SCROLL_HI', 'asl', 'asl', 'asl', 'asl', 'asl', 'asl', `ora ${result}`,
@@ -183,7 +183,7 @@ export default (Blockly) => {
     return [`${read}\n${result}`, Blockly.BBasic.ORDER_ATOMIC];
   };
   // The NTSC table has 16 at color 16 and the PAL table 32 (the PAL table is a different one: PXEheader.asm).
-  Blockly.BBasic['palette_is_pal'] = function(block) {
+  Blockly.BBasic.forBlock['palette_is_pal'] = function(block) {
     if (!pxeOn()) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const result = freeReadScratch();
     const read = ['asm', 'lda PALETTE+16', `sta ${result}`, '@end'].join('\n');
@@ -225,7 +225,7 @@ export default (Blockly) => {
     return name;
   };
   const pxeStreamCall = (name) => ` gosub ${name}${Blockly.BBasic.bankJumpSuffix(Blockly.BBasic.getCurrentBank(), Blockly.BBasic.getSubroutineBank(name))}\n`;
-  Blockly.BBasic['data_stream_point'] = function(block) {
+  Blockly.BBasic.forBlock['data_stream_point'] = function(block) {
     if (pxeOn()) {
       const stream = Math.min(3, Math.max(1, Math.round(Number(block.getFieldValue('STREAM')) || 1)));
       const area = Number(block.getFieldValue('AREA')) || 0;
@@ -239,7 +239,7 @@ export default (Blockly) => {
     return ` temp1 = ${index} & 127\n` + ['asm',
       ...pointerFromTemp(dataStreamFetcher(block), areaTable(block, 'AREA'), 'temp1'), '@end'].join('\n') + '\n';
   };
-  Blockly.BBasic['data_stream_write'] = function(block) {
+  Blockly.BBasic.forBlock['data_stream_write'] = function(block) {
     if (pxeOn()) {
       const stream = Math.min(3, Math.max(1, Math.round(Number(block.getFieldValue('STREAM')) || 1)));
       const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -250,7 +250,7 @@ export default (Blockly) => {
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     return ` temp1 = ${value}\n` + ['asm', 'lda temp1', `sta DF${dataStreamFetcher(block)}WRITE`, '@end'].join('\n') + '\n';
   };
-  Blockly.BBasic['data_stream_read'] = function(block) {
+  Blockly.BBasic.forBlock['data_stream_read'] = function(block) {
     if (pxeOn()) {
       // (The byte comes back in temp1, which a value block can not hand on, so it goes to the scratch byte of the read.)
       const stream = Math.min(3, Math.max(1, Math.round(Number(block.getFieldValue('STREAM')) || 1)));
@@ -265,7 +265,7 @@ export default (Blockly) => {
 
   // Fill and copy (see blocks/display-ram.js). Fetcher 6 writes, fetcher 5 reads; the loops are bB rather than raw asm
   // so their labels are the compiler's.
-  Blockly.BBasic['display_ram_fill'] = function(block) {
+  Blockly.BBasic.forBlock['display_ram_fill'] = function(block) {
     const problem = (pxeOn() ? null : dataStreamProblem()) || displayRamProblem();
     if (problem) return ` rem Display RAM fill: ${problem}\n`;
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -297,7 +297,7 @@ export default (Blockly) => {
       `@ _display_ram_fill_${number}_done`,
     ].join('\n') + '\n';
   };
-  Blockly.BBasic['display_ram_copy'] = function(block) {
+  Blockly.BBasic.forBlock['display_ram_copy'] = function(block) {
     const problem = (pxeOn() ? null : dataStreamProblem()) || displayRamProblem();
     if (problem) return ` rem Display RAM copy: ${problem}\n`;
     const count = Blockly.BBasic.valueToCode(block, 'COUNT', Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -332,7 +332,7 @@ export default (Blockly) => {
     ].join('\n') + '\n';
   };
 
-  Blockly.BBasic['math_change'] = function(block) {
+  Blockly.BBasic.forBlock['math_change'] = function(block) {
     // Variable increment.
     const argument0 = Blockly.BBasic.valueToCode(block, 'DELTA',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '0';

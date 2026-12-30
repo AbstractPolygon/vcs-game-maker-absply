@@ -2194,11 +2194,16 @@ export const generateSeekChecks = (Blockly) => {
       ];
     };
 
+    // (An object walking a path round the walls: generators/bbasic/pathfind.js.)
+    const walk = Blockly.BBasic.pathWalkLines ? Blockly.BBasic.pathWalkLines(name, {tx: targetXVar, ty: targetYVar, done: doneLabel,
+      stop: [`${flagsVar}{${activeBit}} = 0`], id: blockNumber}) : null;
+    const asLines = (list) => list.map((line) => (/^_/.test(line) ? line : ` ${line}`));
     lines.push(
         ` if !${flagsVar}{${activeBit}} then goto ${doneLabel}`,
         ` ${throttlePair.write} = ${throttlePair.read} - 1`,
         ` if ${throttlePair.read} then goto ${doneLabel}`,
         ` ${throttlePair.write} = ${throttleResetPair.read}`,
+        ...(walk ? asLines(walk.before) : []),
         ...buildAxisSteps('x', targetXVar),
         // "One axis at a time": the y moves only once x is on the target column, so the two never move in the same frame.
         ...(axisBit ? [` if ${axisBit} && ${name}x <> ${targetXVar} then goto _seek_${name}_${blockNumber}_ystay`] : []),
@@ -2207,6 +2212,7 @@ export const generateSeekChecks = (Blockly) => {
         ` if ${name}x = ${targetXVar} && ${name}y = ${targetYVar} then goto ${arrivedLabel}`,
         ` goto ${doneLabel}`,
         `${arrivedLabel}`,
+        ...(walk ? asLines(walk.arrived) : []),
         ` ${flagsVar}{${activeBit}} = 0`,
         ...(isArrivedWatched ? [` ${arrivedFlagBit} = 1`] : []),
         `${doneLabel}`,
@@ -2953,7 +2959,7 @@ export default (Blockly) => {
     Blockly.BBasic.nameDB_.getName(field, Blockly.VARIABLE_CATEGORY_NAME);
 
   const createGeneratorForSprite = (name) => {
-    Blockly.BBasic[`sprite_${name}_get`] = function(block) {
+    Blockly.BBasic.forBlock[`sprite_${name}_get`] = function(block) {
       // Variable getter.
       // The width/quantity option reads the low 3 bits of the size variable.
       const widthOf = /^__(player\d+)size_w_$/.exec(block.getFieldValue('VAR') || '');
@@ -2986,7 +2992,7 @@ export default (Blockly) => {
 
     const dpcPlusThinHeight = /^(missile[01]|ball)height$/;
 
-    Blockly.BBasic[`sprite_${name}_set`] = function(block) {
+    Blockly.BBasic.forBlock[`sprite_${name}_set`] = function(block) {
       // Variable setter.
       const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE',
           Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -3146,7 +3152,7 @@ ${originLines}`;
       return varName + ' = ' + argument0 + '\n' + (varName.endsWith('frame') ? animNextClear(varName.replace('frame', '')) : '');
     };
 
-    Blockly.BBasic[`sprite_${name}_change`] = function(block) {
+    Blockly.BBasic.forBlock[`sprite_${name}_change`] = function(block) {
     // Add value do a variable.
       const argument0 = Blockly.BBasic.valueToCode(block, 'DELTA',
           Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -3183,7 +3189,7 @@ ${originLines}`;
     // what the generated animation dispatch compares against - player-
     // independent (the shared animation pool), so no resolvePlayerName call
     // needed here at all.
-    Blockly.BBasic['sprite_player_animation_select'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_animation_select'] = function(block) {
       const index = block.getFieldValue('VAR') || '0';
       return [index, Blockly.BBasic.ORDER_ATOMIC];
     };
@@ -3194,7 +3200,7 @@ ${originLines}`;
     // one block instead of a separate "Player set Animation to" block plugged
     // with the sprite_player_animation_select value block above - including
     // the same LOOP checkbox/animationLoopBitsCode handling that branch has.
-    Blockly.BBasic['sprite_player_set_animation'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_set_animation'] = function(block) {
       if (isIdMode(block)) return setAnimationById(block);
       const varName = animationVarOf(resolvePlayerName(block));
       const index = block.getFieldValue('VAR') || '0';
@@ -3216,11 +3222,11 @@ ${originLines}`;
     // same raw read sprite_player_get's generic getter emits for VAR =
     // "Animation" (nameDB_.getName resolves straight to the real
     // player0animation/player1animation variable, same as there).
-    Blockly.BBasic['sprite_player_animation_id_get'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_animation_id_get'] = function(block) {
       return [animationVarOf(resolvePlayerName(block)), Blockly.BBasic.ORDER_ATOMIC];
     };
 
-    Blockly.BBasic['sprite_player_size'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_size'] = function(block) {
       const name = resolvePlayerName(block);
       const size = block.getFieldValue('SIZE') || '0';
       const varName = name + 'size';
@@ -3233,14 +3239,14 @@ ${originLines}`;
     };
 
     // PXE: a bit for the player asks for the kernel's edge masking, which is bit 6 of NUSIZ (see the NUSIZ lines in bbasic.js).
-    Blockly.BBasic['sprite_player_mask'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_mask'] = function(block) {
       return `${maskRef(Blockly, block.getFieldValue('PLAYER'))} = ${block.getFieldValue('STATE') === 'on' ? 1 : 0}\n`;
     };
 
     // Bit 6 of the size variable pauses the animation: the frame counter is
     // frozen while it is set. It is unused by NUSIZ, so it rides along
     // harmlessly when the size variable is loaded into the register.
-    Blockly.BBasic['sprite_player_animation_playback'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_animation_playback'] = function(block) {
       const name = resolvePlayerName(block);
       const paused = block.getFieldValue('STATE') === 'pause';
       return `${name}size{6} = ${paused ? 1 : 0}\n`;
@@ -3269,7 +3275,7 @@ ${originLines}`;
     // romNoiseUsedFor itself is populated by a pre-scan in bbasic.js's
     // init() (see reserveRomNoiseDevVars'  comment for why it has to be
     // known before this generator ever runs), not mutated here.
-    Blockly.BBasic['sprite_player_rom_noise'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_rom_noise'] = function(block) {
       const name = resolvePlayerName(block);
       const resolveVar = (canonicalName) =>
         Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3301,7 +3307,7 @@ ${originLines}`;
     // block the same as the trigger above (either one on a player is
     // enough to reserve that player's dev vars), so the flag var is always
     // guaranteed to exist here.
-    Blockly.BBasic['sprite_player_rom_noise_stop'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_rom_noise_stop'] = function(block) {
       const name = resolvePlayerName(block);
       const resolveVar = (canonicalName) =>
         Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3318,7 +3324,7 @@ ${originLines}`;
     // only primes (same trigger+check split as sprite_player_rom_noise's
     // trigger, and for the same reason: this line alone would only ever
     // take effect for a single instant, not stick).
-    Blockly.BBasic['sprite_player_rainbow_colors'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_rainbow_colors'] = function(block) {
       const name = resolvePlayerName(block);
       const resolveVar = (canonicalName) =>
         Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3339,7 +3345,7 @@ ${originLines}`;
     // The player's color table pointer is set again every frame (by its
     // animation frame, or by the stand-in table), so clearing the flag is all it
     // takes for the next frame to show the player's real colors.
-    Blockly.BBasic['sprite_player_rainbow_colors_stop'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_player_rainbow_colors_stop'] = function(block) {
       const name = resolvePlayerName(block);
       const resolveVar = (canonicalName) =>
         Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3362,7 +3368,7 @@ ${originLines}`;
   // there's no third name to worry about here the way createGeneratorFor
   // FireBall below has to.
   const createGeneratorForMissileSize = () => {
-    Blockly.BBasic['sprite_missile_size'] = function(block) {
+    Blockly.BBasic.forBlock['sprite_missile_size'] = function(block) {
       const name = `missile${block.getFieldValue('MISSILE') === '1' ? '1' : '0'}`;
       const size = block.getFieldValue('SIZE') || 0;
       const widthsVar = Blockly.BBasic.nameDB_.getName(missileWidthsVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3414,7 +3420,7 @@ ${originLines}`;
     // missileFireUsedFor's  pre-scan in bbasic.js's init() treats this
     // block type as "in use" (same reasoning as romNoiseUsedFor), so every
     // dev var referenced here is always guaranteed to already exist.
-    Blockly.BBasic[`sprite_${registrationName}_fire`] = function(block) {
+    Blockly.BBasic.forBlock[`sprite_${registrationName}_fire`] = function(block) {
       const name = resolveName(block);
       const resolveVar = (canonicalName) =>
         Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3523,7 +3529,7 @@ ${originLines}`;
   // pre-scan in bbasic.js's init() reads this same OBJECT field to know
   // which names are "in use" (same reasoning as missileFireUsedFor), so
   // every dev var referenced here is always guaranteed to already exist.
-  Blockly.BBasic['object_seek_to'] = function(block) {
+  Blockly.BBasic.forBlock['object_seek_to'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3557,6 +3563,10 @@ ${originLines}`;
 ` : '';
     const clearArrived = arrivedWatches.has(name) ?
       `${resolveVar(seekArrivedFlagsVarName())}{${seekArrivedBit(name)}} = 0\n` : '';
+    // (Around walls: a search for a path there, which the object walks; another Move to of an object that walks ends its walk. See
+    // generators/bbasic/pathfind.js.)
+    const pathLines = (Blockly.BBasic.pathMoveLines ? Blockly.BBasic.pathMoveLines(name, block.getFieldValue('AROUND') === 'TRUE', targetXVar,
+        targetYVar) : []).map((line) => `${line}\n`).join('');
     return `${targetXVar} = ${x}\n` +
       `${targetYVar} = ${y}\n` +
       `${speedVar} = ${speed}\n` +
@@ -3567,7 +3577,8 @@ ${originLines}`;
       `${throttlePair.write} = ${interval}\n` +
       `${flagsVar}{${activeBit}} = 1\n` +
       axisLine +
-      clearArrived;
+      clearArrived +
+      pathLines;
   };
 
   // object_seek_arrived's  generator - a plain, always-current boolean
@@ -3580,7 +3591,7 @@ ${originLines}`;
   // reaches its target; object_seek_to's  generator above clears it again
   // the next time that object is given a new target.
   // True once the object's Fire went off the screen and stopped there; false for an object no Fire block launches.
-  Blockly.BBasic['object_fire_offscreen'] = function(block) {
+  Blockly.BBasic.forBlock['object_fire_offscreen'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const used = Blockly.BBasic.fireOffscreenUsedFor;
     if (!used || !used.has(name)) return ['0', Blockly.BBasic.ORDER_ATOMIC];
@@ -3588,7 +3599,7 @@ ${originLines}`;
     return [`${flagsVar}{${fireOffscreenBit(name)}}`, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['object_seek_arrived'] = function(block) {
+  Blockly.BBasic.forBlock['object_seek_arrived'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3607,7 +3618,7 @@ ${originLines}`;
   // bit in the shared flags byte; background_scroll's generator
   // (generators/bbasic/background.js) is what actually reads it to decide
   // whether to nudge this object's Y alongside the playfield each scroll.
-  Blockly.BBasic['sprite_scroll_with_playfield_set'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_scroll_with_playfield_set'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3622,7 +3633,7 @@ ${originLines}`;
 
   // sprite_scroll_with_playfield_get's generator - a plain, always-current
   // boolean read of the same bit the setter above writes.
-  Blockly.BBasic['sprite_scroll_with_playfield_get'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_scroll_with_playfield_get'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3647,7 +3658,7 @@ ${originLines}`;
   // DIRECTION/RATE/MAXSPEED are only meaningful (and only read) on Start,
   // same "don't disturb state Stop has no reason to touch" reasoning
   // sprite_inertia_decelerate's generator already uses.
-  Blockly.BBasic['sprite_inertia_accelerate'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_inertia_accelerate'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3677,7 +3688,7 @@ ${originLines}`;
   // the next Start (same "don't disturb state Stop has no reason to
   // touch" reasoning collision_check_position/scroll_control already use
   // elsewhere in this codebase).
-  Blockly.BBasic['sprite_inertia_decelerate'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_inertia_decelerate'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -3699,7 +3710,7 @@ ${originLines}`;
     const flagsVar = Blockly.BBasic.nameDB_.getName(objectGravityFlagsVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     return `${gravityRanRef(Blockly, OBJECT_GRAVITY_RAN_FAMILY, name)} = 1\nif ${gravityRanRef(Blockly, OBJECT_GRAVITY_RAN_LAST_FAMILY, name)} then goto ${label}\n${flagsVar}{${objectGravityBit(name)}} = 1\n@ ${label}\n`;
   };
-  Blockly.BBasic['object_gravity'] = function(block) {
+  Blockly.BBasic.forBlock['object_gravity'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const flagsVar = Blockly.BBasic.nameDB_.getName(objectGravityFlagsVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     const bit = objectGravityBit(name);
@@ -3727,7 +3738,7 @@ ${fine.write} = 0
   };
 
   // Gravity start and stop without the numbers: Start turns the object's gravity on (the fall speed 0), Stop turns it off; nothing for an object no Gravity block uses.
-  Blockly.BBasic['object_gravity_control'] = function(block) {
+  Blockly.BBasic.forBlock['object_gravity_control'] = function(block) {
     // "Colliding sprite": the sprite whose collision started, in the blocks of a When ... collide block (made for each sprite when it says Any sprite).
     const name = block.getFieldValue('OBJECT') === 'colliding' ? Blockly.BBasic.collidingSprite : block.getFieldValue('OBJECT');
     if (!name) return '';
@@ -3817,7 +3828,7 @@ ${fine.write} = 0
   // The stored direction of the object a Fire block launched (see
   // sprite_fire_angle_get in blocks/sprites.js). The variable is reserved
   // whenever this block is used, via the same pre-scan Fire uses.
-  Blockly.BBasic['sprite_fire_angle_get'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_fire_angle_get'] = function(block) {
     const field = block.getFieldValue('MISSILE');
     const name = fireObjectName(field);
     const dirVar = Blockly.BBasic.nameDB_.getName(
@@ -3828,7 +3839,7 @@ ${fine.write} = 0
   // Writes the speed variable Fire's movement reads every frame. An object whose Fire blocks all
   // use one plain number has no speed variable (see missileFireConstSpeed in bbasic.js), but a
   // block of this type makes it keep one.
-  Blockly.BBasic['sprite_fire_speed_set'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_fire_speed_set'] = function(block) {
     const field = block.getFieldValue('MISSILE');
     const name = fireObjectName(field);
     const used = Blockly.BBasic.missileFireUsedFor;
@@ -3846,7 +3857,7 @@ ${fine.write} = 0
 `;
   };
 
-  Blockly.BBasic['object_fire_stop'] = function(block) {
+  Blockly.BBasic.forBlock['object_fire_stop'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const used = Blockly.BBasic.missileFireUsedFor;
     if (!used || !used.has(name)) return '';
@@ -4458,7 +4469,7 @@ ${fine.write} = 0
     ].join('\n');
   };
 
-  Blockly.BBasic['object_bounce'] = function(block) {
+  Blockly.BBasic.forBlock['object_bounce'] = function(block) {
     const name = block.getFieldValue('OBJECT');
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -4833,7 +4844,7 @@ ${fine.write} = 0
   // be safely read back), not a full assignment, so it doesn't clobber the
   // other bits sprite_ball_set already packs into the shadow (reflection,
   // ball width) - then flushed to the real CTRLPF right after.
-  Blockly.BBasic['sprite_priority_set'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_priority_set'] = function(block) {
     const value = block.getFieldValue('VALUE');
     const shadowVar = Blockly.BBasic.nameDB_.getName(ctrlpfShadowVarName(),
         Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -4848,7 +4859,7 @@ ${fine.write} = 0
   // set up by background.js's  init(), which always runs before this file's
   // (see the registration order in generators/bbasic.js), so
   // Blockly.BBasic.emitColorFadeTrigger already exists by the time this runs.
-  Blockly.BBasic['sprite_player_fade_to'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_player_fade_to'] = function(block) {
     const rawVar = block.getFieldValue('VAR');
     const color = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_NONE) || '0';
     const frames = Blockly.BBasic.valueToCode(block, 'FRAMES', Blockly.BBasic.ORDER_NONE) || '1';
@@ -4867,7 +4878,7 @@ ${fine.write} = 0
   // Player 0/1's  fade-finished watch - same shared mechanism as
   // Background's "When ... color has finished fading" (see
   // emitFadeFinishedWatch in generators/bbasic/background.js).
-  Blockly.BBasic['sprite_player_fade_finished'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_player_fade_finished'] = function(block) {
     return Blockly.BBasic.emitFadeFinishedWatch(block, block.getFieldValue('VAR'));
   };
 
@@ -4880,7 +4891,7 @@ ${fine.write} = 0
   // fadeFlagsVarName's dev var. No watches.has(...) guard needed here
   // (unlike emitFadeFinishedWatch) - this IS the one and only watch block
   // for this bit, so if it exists in the workspace at all, it's watching.
-  Blockly.BBasic['sprite_player_animation_finished'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_player_animation_finished'] = function(block) {
     const name = playerNameOfValue(block.getFieldValue('PLAYER'));
     const code = Blockly.BBasic.statementToCode(block, 'DO').trim();
     const flagBit = `${name}size{5}`;
@@ -4898,7 +4909,7 @@ ${fine.write} = 0
 
   // Plain boolean read of the active bit - same shape as background_fade_
   // active's  generator (see generators/bbasic/background.js).
-  Blockly.BBasic['sprite_player_fade_active'] = function(block) {
+  Blockly.BBasic.forBlock['sprite_player_fade_active'] = function(block) {
     const rawVar = block.getFieldValue('VAR');
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);

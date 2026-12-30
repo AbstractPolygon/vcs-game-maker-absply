@@ -18,13 +18,13 @@ goog.require('Blockly.BBasic');
 
 
 export default (Blockly) => {
-  Blockly.BBasic['colour_picker'] = function(block) {
+  Blockly.BBasic.forBlock['colour_picker'] = function(block) {
   // Colour picker.
     const code = Blockly.BBasic.quote_(block.getFieldValue('COLOUR'));
     return [code, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['colour_random'] = function(block) {
+  Blockly.BBasic.forBlock['colour_random'] = function(block) {
   // Generate a random colour.
     const functionName = Blockly.BBasic.provideFunction_(
         'colourRandom',
@@ -36,7 +36,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['colour_rgb'] = function(block) {
+  Blockly.BBasic.forBlock['colour_rgb'] = function(block) {
   // Compose a colour from RGB components expressed as percentages.
     const red = Blockly.BBasic.valueToCode(block, 'RED',
         Blockly.BBasic.ORDER_NONE) || 0;
@@ -60,7 +60,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['colour_blend'] = function(block) {
+  Blockly.BBasic.forBlock['colour_blend'] = function(block) {
   // Blend two colours together.
     const c1 = Blockly.BBasic.valueToCode(block, 'COLOUR1',
         Blockly.BBasic.ORDER_NONE) || '\'#000000\'';

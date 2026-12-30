@@ -120,12 +120,19 @@ export default (Blockly, B) => {
     const slot = slotOf(block, name);
     const entry = motion().seek.get(name) || {slot, throttle: 1};
     entry.throttle = Math.max(entry.throttle, throttleOf(block));
+    // (Around walls: it walks a path b7800/pathfind.js finds; an object one of whose Move to blocks has it walks only with those.)
+    const around = block.getField('AROUND') && block.getFieldValue('AROUND') === 'TRUE';
+    entry.around = entry.around || B.workspace.getAllBlocks(false).some((other) => other.type === 'object_seek_to' && other.isEnabled() &&
+      other.getField('AROUND') && other.getFieldValue('AROUND') === 'TRUE' && nameOfValue(other.getFieldValue('OBJECT')) === name);
     motion().seek.set(name, entry);
     const lines = [`${v(`_skx${name}`)} = ${value(block, 'X', B.ORDER_ASSIGNMENT) || '0'}`,
       `${v(`_sky${name}`)} = ${value(block, 'Y', B.ORDER_ASSIGNMENT) || '0'}`,
       `${v(`_sks${name}`)} = ${value(block, 'SPEED', B.ORDER_ASSIGNMENT) || '1'}`,
       `${bit(`seek_${name}`)} = 1`, `${bit(`arrived_${name}`)} = 0`, `${bit(`seekmoved_${name}`)} = 0`,
       `${bit(`axis_${name}`)} = ${block.getFieldValue('AXIS') === 'TRUE' ? 1 : 0}`];
+    // (A Move to around walls that runs every frame keeps the path it has to the same place: see pathMoveLines.)
+    if (around) lines.push(...B.pathMoveLines(name, slot, v(`_skx${name}`), v(`_sky${name}`)));
+    else if (entry.around) lines.push(`${bit(`walk_${name}`)} = 0`, `${bit(`walkgo_${name}`)} = 0`);
     return lines.join('\n') + '\n';
   };
   forBlock['object_seek_arrived'] = function(block) {
@@ -567,13 +574,16 @@ export default (Blockly, B) => {
       // axis at a time y does too.)
       const oddX = this.evenX ? [`goto ${xdone}`, `@${xodd}`, `${t.A} = ${at('_sprx', slot)}`, `if ${t.A} = ${tx} then goto ${xdone}`,
         `if ${bit(`axis_${name}`)} then goto ${skip}`] : [];
-      common.push(`if !${bit(`seek_${name}`)} then goto ${skip}`, ...frameMasked(throttle, skip),
+      // (Walking a path round the walls: b7800/pathfind.js.)
+      const walk = this.motion.seek.get(name).around ? this.pathWalkLines(name, slot, skip) : {before: [], arrived: []};
+      common.push(`if !${bit(`seek_${name}`)} then goto ${skip}`, ...frameMasked(throttle, skip), ...walk.before,
           ...(this.evenX ? ['asm', `ldx #${slot}`, `lda ${v('_fx')},x`, 'clc', `adc #${EVEN_X_256THS}`, `sta ${v('_fx')},x`, 'lda #0', 'rol',
             `sta ${t.A}`, 'end', `if !${t.A} then goto ${xodd}`] : []),
           ...axis('_sprx', tx, xdone, xless, xset), `if ${bit(`axis_${name}`)} then goto ${skip}`, ...oddX, `@${xdone}`,
           ...axis('_spry', ty, ydone, yless, yset), `@${ydone}`,
           `${t.A} = ${at('_sprx', slot)}`, `if ${t.A} <> ${tx} then goto ${skip}`, `${t.A} = ${at('_spry', slot)}`,
-          `if ${t.A} <> ${ty} then goto ${skip}`, `${bit(`seek_${name}`)} = 0`, `if ${bit(`seekmoved_${name}`)} then ${bit(`arrived_${name}`)} = 1`, `@${skip}`);
+          `if ${t.A} <> ${ty} then goto ${skip}`, ...walk.arrived, `${bit(`seek_${name}`)} = 0`,
+          `if ${bit(`seekmoved_${name}`)} then ${bit(`arrived_${name}`)} = 1`, `@${skip}`);
     });
     // Lock: at the sprite it is locked to, the offsets away (last, once everything else has moved).
     m.lock.forEach((slot, name) => {

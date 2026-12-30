@@ -194,11 +194,11 @@ export default (Blockly, B) => {
       '@_bandzones1', `ldx ${v('_bandk')}`, 'ldy _bandbz,x', '@_bandzones2', `cpy ${v('_bandvb')}`, 'beq _bandzones3', `sty ${v('_bandvb')}`,
       'sty temp2', 'lda #0', 'sta temp1', 'jsr adjustvisible', '@_bandzones3', 'rts', '@USED_ADJUSTVISIBLE = 1', 'end'];
     const maxId = Math.max(0, ...byId.keys());
-    const tables = [
-      ['data _bandbz', timings.map((t) => (t.bottom ? t.bottom.zone : end)).join(', '), 'end'].join('\n'),
-      ...(configs.length > 1 && byId.size ? [['data _bgband', Array.from({length: maxId + 1}, (_, id) => byId.get(id) || 0).join(', '), 'end']
-          .join('\n')] : []),
-    ];
+    const tableRows = [['_bandbz', timings.map((t) => (t.bottom ? t.bottom.zone : end))],
+      ...(configs.length > 1 && byId.size ? [['_bgband', Array.from({length: maxId + 1}, (_, id) => byId.get(id) || 0)]] : [])];
+    // (With code in the other banks, _bandzones is in the last bank and reads them while any bank is in: see everyBankTables.)
+    const shared = this.everyBankTables(tableRows.flatMap(([name, values]) => [`@${name}`, `.byte ${values.join(',')}`]));
+    const tables = shared.length ? tableRows.map(([name, values]) => [`data ${name}`, values.join(', '), 'end'].join('\n')) : [];
     return {
       // (7800basic's interrupts start at the whole screen's edges: on zone 0 and on the entry after the last zone.)
       setup: [`${v('_bandk')} = 0`, `${v('_bandvb')} = ${end}`, 'gosub _bandzones'],

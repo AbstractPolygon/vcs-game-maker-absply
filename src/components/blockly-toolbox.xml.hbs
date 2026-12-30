@@ -1,6 +1,6 @@
 <xml>
-    <category kind="search" name="Search" colour="%{BKY_LOGIC_HUE}"></category>
-    <category name="Logic" colour="%{BKY_LOGIC_HUE}">
+    <category kind="search" name="Search" categorystyle="logic_category"></category>
+    <category name="Logic" categorystyle="logic_category">
         <block type="controls_if"></block>
         <block type="controls_if">
             <mutation else="1"></mutation>
@@ -36,7 +36,7 @@
             <field name="BOOL">FALSE</field>
         </block>
     </category>
-    <category name="Loops" colour="%{BKY_LOOPS_HUE}">
+    <category name="Loops" categorystyle="loop_category">
         <block type="controls_repeat_ext">
             <value name="TIMES">
                 <block type="math_number">
@@ -47,7 +47,7 @@
         <block type="controls_whileUntil"></block>
 
     </category>
-    <category name="Math" colour="%{BKY_MATH_HUE}">
+    <category name="Math" categorystyle="math_category">
         <block type="math_number">
             <field name="NUM">123</field>
         </block>
@@ -69,9 +69,9 @@
         <block type="variables_keep_safe"></block>
         <block type="variables_stack_position"></block>
     </category>
-    <category name="Variables" custom="VARIABLE" colour="%{BKY_VARIABLES_HUE}">
+    <category name="Variables" custom="VARIABLE" categorystyle="variable_category">
     </category>
-    <category name="Input" colour="green">
+    <category name="Input" categorystyle="input_category">
         <block type="input_console_switch_get"></block>
         {{#if tiles7800On}}
         <block type="palette_is_pal"></block>
@@ -126,13 +126,13 @@
                 </block>
             </value>
         </block>
-        <category name="Collision" colour="green">
+        <category name="Collision" categorystyle="input_category">
             <block type="collision_get"><field name="VAR0">player0</field></block>
             <block type="collision_when"><field name="VAR0">player0</field></block>
             <block type="sprite_overlap_event"></block>
             <block type="collision_check_position"></block>
         </category>
-        <category name="Joystick" colour="green">
+        <category name="Joystick" categorystyle="input_category">
             <block type="input_joystick_get">
                 <field name="JOYSTICK">0</field>
             </block>
@@ -152,7 +152,7 @@
                 <field name="JOYSTICK">1</field>
             </block>
         </category>
-        <category name="Keypad" colour="green">
+        <category name="Keypad" categorystyle="input_category">
             <block type="input_keypad_get">
                 <field name="KEYPAD">0</field>
             </block>
@@ -173,7 +173,7 @@
             </block>
         </category>
         {{#if tiles7800On}}
-        <category name="Controllers" colour="green">
+        <category name="Controllers" categorystyle="input_category">
             <block type="input_controller_get">
                 <field name="PORT">0</field>
                 <field name="READ">paddleA</field>
@@ -208,7 +208,7 @@
             </block>
         </category>
         {{/if}}
-        <category name="Utility" colour="green">
+        <category name="Utility" categorystyle="input_category">
             <block type="distance_x_get"></block>
             <block type="distance_y_get"></block>
             <block type="distance_x_to_point_get">
@@ -227,7 +227,7 @@
             </block>
         </category>
     </category>
-    <category name="Title" colour="rgb(103, 58, 183)">
+    <category name="Title" categorystyle="title_category">
         <block type="titlescreen_draw"></block>
         <block type="titlescreen_start"></block>
         <block type="titlescreen_end"></block>
@@ -262,12 +262,12 @@
             </value>
         </block>
         <block type="titlescreen_bg_reset"></block>
-        <category name="Animation" colour="rgb(103, 58, 183)">
+        <category name="Animation" categorystyle="title_category">
             <block type="titlescreen_card_animate"></block>
             <block type="titlescreen_animation_finished"></block>
         </category>
-        <category name="Behaviors" colour="rgb(103, 58, 183)">
-            <category name="Fade" colour="rgb(103, 58, 183)">
+        <category name="Behaviors" categorystyle="title_category">
+            <category name="Fade" categorystyle="title_category">
                 <block type="titlescreen_card_color_fade">
                     <value name="VALUE">
                         <shadow type="color_get">
@@ -281,7 +281,7 @@
                     </value>
                 </block>
             </category>
-            <category name="Scroll" colour="rgb(103, 58, 183)">
+            <category name="Scroll" categorystyle="title_category">
                 <block type="titlescreen_window_set">
                     <value name="VALUE">
                         <shadow type="math_number">
@@ -306,7 +306,7 @@
                 <block type="titlescreen_scroll_edge_reached"></block>
             </category>
         </category>
-        <category name="Game select" colour="rgb(103, 58, 183)">
+        <category name="Game select" categorystyle="title_category">
             <block type="gamenumber_set">
                 <value name="VALUE">
                     <shadow type="math_number">
@@ -323,7 +323,7 @@
             </block>
             <block type="gamenumber_get"></block>
         </category>
-        <category name="Sprites" colour="rgb(103, 58, 183)">
+        <category name="Sprites" categorystyle="title_category">
             <block type="titlescreen_player_frame_set">
                 <value name="VALUE">
                     <shadow type="math_number">
@@ -333,7 +333,7 @@
             </block>
         </category>
     </category>
-    <category name="Sprites" colour="rgb(33, 150, 243)">
+    <category name="Sprites" categorystyle="sprites_category">
 
         <block type="sprite_player_get"></block>
         <block type="sprite_player_set">
@@ -463,15 +463,15 @@
 
 
 
-        <category name="Animation" colour="rgb(33, 150, 243)">
+        <category name="Animation" categorystyle="sprites_category">
             <block type="sprite_player_set_animation"></block>
             <block type="sprite_player_animation_id_get"></block>
             <block type="sprite_player_animation_select"></block>
             <block type="sprite_player_animation_playback"></block>
             <block type="sprite_player_animation_finished"></block>
         </category>
-        <category name="Behaviors" colour="rgb(33, 150, 243)">
-            <category name="Bounce" colour="rgb(33, 150, 243)">
+        <category name="Behaviors" categorystyle="sprites_category">
+            <category name="Bounce" categorystyle="sprites_category">
                     <block type="object_bounce">
                         <value name="SPREAD_STEPS">
                             <shadow type="math_number">
@@ -485,7 +485,7 @@
                         </value>
                     </block>
             </category>
-            <category name="Fade" colour="rgb(33, 150, 243)">
+            <category name="Fade" categorystyle="sprites_category">
                     <block type="sprite_player_fade_to">
                         <field name="VAR">player0realcolor</field>
                         <value name="VALUE">
@@ -525,7 +525,7 @@
                         <field name="VAR">player1realcolor</field>
                     </block>
             </category>
-            <category name="Fire" colour="rgb(33, 150, 243)">
+            <category name="Fire" categorystyle="sprites_category">
                     <block type="sprite_missile_fire">
                         <value name="X">
                             <shadow type="math_number">
@@ -605,7 +605,7 @@
                     </block>
                     <block type="sprite_fire_angle_get"></block>
             </category>
-            <category name="Gravity" colour="rgb(33, 150, 243)">
+            <category name="Gravity" categorystyle="sprites_category">
                 <block type="sprite_inertia_accelerate">
                     <value name="DIRECTION">
                         <shadow type="math_number">
@@ -649,7 +649,7 @@
                 </block>
                 <block type="object_gravity_control"><field name="OBJECT">player0</field></block>
             </category>
-            <category name="Lock" colour="rgb(33, 150, 243)">
+            <category name="Lock" categorystyle="sprites_category">
                 <block type="sprite_lock">
                     <field name="CHILD">player1</field>
                     <field name="PARENT">player0</field>
@@ -668,7 +668,7 @@
                     <field name="CHILD">player1</field>
                 </block>
             </category>
-            <category name="Move" colour="rgb(33, 150, 243)">
+            <category name="Move" categorystyle="sprites_category">
                     <block type="object_seek_to">
                         <value name="X">
                             <shadow type="math_number">
@@ -687,8 +687,33 @@
                         </value>
                     </block>
                     <block type="object_seek_arrived"></block>
+                    <block type="path_find">
+                        <value name="X">
+                            <shadow type="math_number">
+                                <field name="NUM">80</field>
+                            </shadow>
+                        </value>
+                        <value name="Y">
+                            <shadow type="math_number">
+                                <field name="NUM">40</field>
+                            </shadow>
+                        </value>
+                    </block>
+                    <block type="path_status"></block>
+                    <block type="path_direction"></block>
+                    <block type="path_length"></block>
+                    <block type="path_corners"></block>
+                    <block type="path_corner">
+                        <value name="N">
+                            <shadow type="math_number">
+                                <field name="NUM">1</field>
+                            </shadow>
+                        </value>
+                    </block>
+                    <block type="path_diagonal_cost"></block>
+                    <block type="path_bend_cost"></block>
             </category>
-            <category name="Platform" colour="rgb(33, 150, 243)">
+            <category name="Platform" categorystyle="sprites_category">
                     <block type="sprite_platformer">
                         <field name="WALLS">TRUE</field>
                         <value name="SPEED">
@@ -715,7 +740,7 @@
                     <block type="sprite_platformer_state"></block>
                     <block type="sprite_platformer_jumps"></block>
             </category>
-            <category name="Scroll" colour="rgb(33, 150, 243)">
+            <category name="Scroll" categorystyle="sprites_category">
                 <block type="sprite_scroll_with_playfield_set">
                     <value name="VALUE">
                         <shadow type="logic_boolean">
@@ -728,7 +753,7 @@
         </category>
 
         {{#if spritePoolOn}}
-        <category name="Pooling" colour="rgb(33, 150, 243)">
+        <category name="Pooling" categorystyle="sprites_category">
             <block type="sprite_pool_define">
                 <field name="ID">1</field>
                 <field name="FROM">1</field>
@@ -780,7 +805,7 @@
             </block>
         </category>
         {{/if}}
-        <category name="VFX" colour="rgb(33, 150, 243)">
+        <category name="VFX" categorystyle="sprites_category">
             <block type="sprite_player_rom_noise">
                 <value name="OFFSET">
                     <shadow type="math_number">
@@ -862,18 +887,18 @@
         </category>
     </category>
     {{#if tiles7800On}}
-    <category name="Pictures" colour="#e53935">
+    <category name="Pictures" categorystyle="pictures_category">
         <block type="picture_show"><value name="X"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="Y"><shadow type="math_number"><field name="NUM">0</field></shadow></value></block>
         <block type="picture_hide"></block>
         <block type="picture_set_frame"><value name="FRAME"><shadow type="math_number"><field name="NUM">1</field></shadow></value></block>
         <block type="picture_animation"></block>
     </category>
-    <category name="Palettes" colour="rgb(122, 76, 158)">
+    <category name="Palettes" categorystyle="palettes_category">
         <block type="palette_7800_set"><value name="PALETTE"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="INDEX"><shadow type="math_number"><field name="NUM">1</field></shadow></value><value name="COLOR"><shadow type="color_get"><field name="COLOR">68</field></shadow></value></block>
         <block type="palette_7800_get"><value name="PALETTE"><shadow type="math_number"><field name="NUM">0</field></shadow></value><value name="INDEX"><shadow type="math_number"><field name="NUM">1</field></shadow></value></block>
     </category>
     {{/if}}
-    <category name="Playfield" colour="rgb(255, 152, 0)">
+    <category name="Playfield" categorystyle="playfield_category">
         <block type="background_select"></block>
         <block type="background_set">
             <value name="VALUE">
@@ -911,8 +936,8 @@
         {{/if}}
         <block type="background_clear"></block>
         <block type="draw_screen"></block>
-        <category name="Behaviors" colour="rgb(255, 152, 0)">
-            <category name="Fade" colour="rgb(255, 152, 0)">
+        <category name="Behaviors" categorystyle="playfield_category">
+            <category name="Fade" categorystyle="playfield_category">
                 <block type="background_fade_rows_from">
                     <value name="VALUE">
                         <shadow type="color_get">
@@ -941,7 +966,7 @@
                 <block type="background_fade_finished"></block>
                 <block type="background_fade_active"></block>
             </category>
-            <category name="Offset" colour="rgb(255, 152, 0)">
+            <category name="Offset" categorystyle="playfield_category">
                 <block type="background_offset">
                     <field name="DIRECTION">alternate</field>
                 </block>
@@ -951,7 +976,7 @@
                 <block type="background_gravity_done"></block>
                 <block type="background_when_gravity_done"></block>
             </category>
-            <category name="Scroll" colour="rgb(255, 152, 0)">
+            <category name="Scroll" categorystyle="playfield_category">
                 <block type="background_transition">
                     <field name="DIRECTION">up</field>
                 </block>
@@ -975,7 +1000,7 @@
                 </block>
             </category>
         </category>
-        <category name="Collision" colour="rgb(255, 152, 0)">
+        <category name="Collision" categorystyle="playfield_category">
             <block type="background_collision_pixel_direction">
                 <field name="SPRITE">missile0</field>
                 <value name="DIRECTION">
@@ -987,7 +1012,7 @@
             <block type="background_collision_pixel_column"></block>
             <block type="background_collision_pixel_row"></block>
         </category>
-        <category name="Draw" colour="rgb(255, 152, 0)">
+        <category name="Draw" categorystyle="playfield_category">
             <block type="background_fill_circle">{{#if tiles7800On}}<value name="DRAWTILE"><shadow type="math_number"><field name="NUM">1</field></shadow></value>{{/if}}
                 <value name="X"><shadow type="math_number"><field name="NUM">16</field></shadow></value>
                 <value name="Y"><shadow type="math_number"><field name="NUM">5</field></shadow></value>
@@ -1090,7 +1115,7 @@
             <block type="background_flood_fill_stop"></block>
             <block type="background_flood_fill_done"></block>
         </category>
-        <category name="Utility" colour="rgb(255, 152, 0)">
+        <category name="Utility" categorystyle="playfield_category">
             <block type="background_area_clear">
                 <value name="X1">
                     <shadow type="math_number">
@@ -1142,7 +1167,7 @@
             <block type="sprite_priority_set"></block>
         </category>
         {{#if tileCategoryOn}}
-        <category name="Tile" colour="rgb(255, 152, 0)">
+        <category name="Tile" categorystyle="playfield_category">
             <block type="background_tile_set">
                 <value name="COLUMN">
                     <shadow type="math_number">
@@ -1176,7 +1201,7 @@
             {{/if}}
         </category>
         {{/if}}
-        <category name="VFX" colour="rgb(255, 152, 0)">
+        <category name="VFX" categorystyle="playfield_category">
             <block type="screen_shake">
                 <value name="FRAMES">
                     <shadow type="math_number">
@@ -1211,14 +1236,14 @@
             </block>
         </category>
     </category>
-    <category name="Scene" colour="rgb(0, 137, 123)">
+    <category name="Scene" categorystyle="scene_category">
         <block type="scene_set"></block>
         <block type="trigger_on"></block>
         <block type="trigger_fired"></block>
         <block type="scene_point_move"></block>
         <block type="scene_point_get"></block>
     </category>
-    <category name="Sound" colour="rgb(156, 39, 176)">
+    <category name="Sound" categorystyle="sound_category">
         <block type="simple_sound_set"></block>
         <block type="soundfx_play"></block>
         <block type="soundfx_stop"></block>
@@ -1230,7 +1255,7 @@
             </value>
         </block>
     </category>
-    <category name="Music" colour="rgb(0, 188, 212)">
+    <category name="Music" categorystyle="music_category">
         <block type="music_play_song"></block>
         <block type="music_stop_song"></block>
         <block type="music_pause_song"></block>
@@ -1238,10 +1263,10 @@
         <block type="music_song_stopped"></block>
         <block type="music_song_stopped_by_id"></block>
         <block type="music_song_playing"></block>
-        <category name="Note" colour="rgb(0, 188, 212)">
+        <category name="Note" categorystyle="music_category">
             <block type="music_note_played"></block>
         </category>
-        <category name="Sequence" colour="rgb(0, 188, 212)">
+        <category name="Sequence" categorystyle="music_category">
             <block type="music_sequence_chip_finished"></block>
             <block type="music_sequence_chip_finished_by_id"></block>
             <block type="music_sequence_chip_finished_current_song"></block>
@@ -1249,7 +1274,7 @@
             <block type="music_sequence_chip_playing_current_song"></block>
         </category>
     </category>
-    <category name="Score" colour="#f2691e">
+    <category name="Score" categorystyle="score_category">
         <block type="score_get"></block>
         <block type="score_set">
             <value name="VALUE">
@@ -1348,7 +1373,7 @@
         </block>
         <block type="score_digits_decimal_set"></block>
 
-        <category name="Behaviors" colour="#f2691e">
+        <category name="Behaviors" categorystyle="score_category">
             <block type="score_fade_to">
                 <value name="VALUE">
                     <shadow type="color_get">
@@ -1380,7 +1405,7 @@
             </block>
             <block type="score_fade_finished"></block>
         </category>
-        <category name="Utility" colour="#f2691e">
+        <category name="Utility" categorystyle="score_category">
             <block type="score_bar_get"></block>
             <block type="score_bar_units"></block>
             <block type="score_bar_change">
@@ -1435,7 +1460,7 @@
         </category>
     </category>
     {{#if atariVoxOn}}
-    <category name="Vox" colour="rgb(158, 157, 36)">
+    <category name="Vox" categorystyle="vox_category">
         <block type="speech_say_text"></block>
         <block type="speech_say"></block>
         <block type="speech_say_number">
@@ -1449,7 +1474,7 @@
     </category>
     {{/if}}
     {{#if paletteOn}}
-    <category name="PXE" colour="rgb(122, 76, 158)">
+    <category name="PXE" categorystyle="pxe_category">
         <block type="pxe_screen_mode"></block>
         <block type="palette_set">
             <value name="INDEX"><shadow type="math_number"><field name="NUM">14</field></shadow></value>
@@ -1480,7 +1505,7 @@
     </category>
     {{/if}}
     {{#if saveLoadOn}}
-    <category name="Save/Load" colour="rgb(158, 157, 36)">
+    <category name="Save/Load" categorystyle="vox_category">
         <block type="game_save"></block>
         <block type="game_load"></block>
         {{#if avoxMemoryOn}}
@@ -1502,7 +1527,7 @@
         {{/if}}
     </category>
     {{/if}}
-    <category name="Text" colour="rgb(233, 30, 99)">
+    <category name="Text" categorystyle="text_tab_category">
         {{#if tiles7800On}}
         <block type="text_7800_show">
             <value name="ROW">
@@ -1620,7 +1645,7 @@
         </block>
         <block type="text_minikernel_blink_done"></block>
     </category>
-    <category name="Data" colour="rgb(121, 85, 72)">
+    <category name="Data" categorystyle="data_category">
         <block type="data_table_size"></block>
         <block type="data_get_element">
             <value name="INDEX">
@@ -1637,7 +1662,7 @@
             </value>
         </block>
     </category>
-    <category name="Event" colour="rgb(39, 176, 176)">
+    <category name="Event" categorystyle="event_category">
 
         <block type="event_frame_even_odd"></block>
         <block type="event_frame_every_n"></block>
@@ -1659,7 +1684,7 @@
 
 
 
-        <category name="Function" colour="rgb(39, 176, 176)">
+        <category name="Function" categorystyle="event_category">
             <block type="function_define"></block>
             <block type="function_param_get"></block>
             <block type="function_return">
@@ -1684,28 +1709,28 @@
                 </value>
             </block>
         </category>
-        <category name="Label" colour="rgb(39, 176, 176)">
+        <category name="Label" categorystyle="event_category">
             <block type="label_define"></block>
             <block type="label_goto"></block>
         </category>
-        <category name="State" colour="rgb(39, 176, 176)">
+        <category name="State" categorystyle="event_category">
             <block type="event_block"></block>
             <block type="event_change_state">
                 <field name="STATE">gameover</field>
             </block>
             <block type="event_restart"></block>
         </category>
-        <category name="Subroutine" colour="rgb(39, 176, 176)">
+        <category name="Subroutine" categorystyle="event_category">
             <block type="subroutine_define"></block>
             <block type="subroutine_call"></block>
             <block type="subroutine_return"></block>
         </category>
     </category>
-    <category name="Comment" colour="#BDBDBD">
+    <category name="Comment" categorystyle="comment_category">
         <block type="event_comment"></block>
         <block type="event_comment_wrapper"></block>
     </category>
-    <category name="Prefabs" colour="#5ba6a6">
+    <category name="Prefabs" categorystyle="prefabs_category">
 
         {{{blocklyToolboxPlayer0Movement}}}
 

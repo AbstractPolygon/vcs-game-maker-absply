@@ -50,6 +50,7 @@ import {textLinesMaxVarName, textLinesBaseVarName, textRow2ColorVarName, textBkC
 import {showError} from '../utils/build-error';
 import {removeUnusedDefinitions} from '../utils/unused-definitions';
 import {expandSpritePools} from '../utils/sprite-pool';
+import {clearBuildWarnings, recordBuildError} from './block-warnings';
 import {expandSceneBlocks, sceneBlocksXml, sceneTablesHaveOffsets, triggerEventXml} from '../utils/scene';
 import {emulatorTvSpec} from '../utils/tv-standard';
 import {computeRomCapacity} from '../utils/rom-capacity';
@@ -144,12 +145,36 @@ const regenerateCode = (xmlOverride) => {
   // (A 7800 project's blocks are a 7800basic program: see generators/b7800.js.)
   if (xmlOverride === undefined && is7800(useConfigurationStorage().value)) return generate7800Code();
   const generate = () => withHeadlessWorkspace((workspace) => BlocklyBB.workspaceToCode(workspace), xmlOverride);
-  const code = generate();
-  return BlocklyBB.planFarDataTables && BlocklyBB.planFarDataTables(!!BlocklyBB.dataTablesFirstBankOut) ? generate() : code;
+  const generateAll = () => {
+    const code = generate();
+    return BlocklyBB.planFarDataTables && BlocklyBB.planFarDataTables(!!BlocklyBB.dataTablesFirstBankOut) ? generate() : code;
+  };
+  return xmlOverride === undefined ? keepingBuildWarnings(generateAll) : generateAll();
+};
+
+// Makes the code of the stored project: the blocks an error stops at get a warning icon on the Blocks tab (hooks/block-warnings.js), and
+// the icons of the last time go when the code is made.
+const keepingBuildWarnings = (generate) => {
+  try {
+    const code = generate();
+    clearBuildWarnings();
+    return code;
+  } catch (error) {
+    recordBuildError(error);
+    throw error;
+  }
 };
 
 // The 7800basic program of the stored project (a 7800 project).
-const generate7800Code = () => withHeadlessWorkspace((workspace) => B7800.workspaceToCode(workspace));
+// (extraOptions: options the build adds, codeBanks when bank 1 ran out of room, see hooks/rom-7800.js build7800Rom.)
+const generate7800Code = (extraOptions = null) => keepingBuildWarnings(() => withHeadlessWorkspace((workspace) => {
+  B7800.extraOptions = extraOptions;
+  try {
+    return B7800.workspaceToCode(workspace);
+  } finally {
+    B7800.extraOptions = null;
+  }
+}));
 
 // The Generated tab builds the code of the stored project when it opens, if the project changed (see hooks/generated.js).
 setGeneratedCodeBuilder(() => regenerateCode());
@@ -3099,10 +3124,17 @@ const preview7800Xml = (steps) => {
 };
 const PREVIEW_7800_CONFIG = {showScore: false};
 // A 7800 program's making, its generator's warnings (what it left out or changed, see generators/b7800.js) put in the compile log.
-const withGeneratorWarnings7800 = (generate) => () => {
-  const source = generate();
-  (B7800.warnings || []).forEach((text) => appendCompileLog(text, 'warning'));
-  return source;
+// (A warning a program made again gives once more is not put in again.)
+const withGeneratorWarnings7800 = (generate) => {
+  const logged = new Set();
+  return (...args) => {
+    const source = generate(...args);
+    (B7800.warnings || []).filter((text) => !logged.has(text)).forEach((text) => {
+      logged.add(text);
+      appendCompileLog(text, 'warning');
+    });
+    return source;
+  };
 };
 // The name line of a 7800 preview: the same block as the 2600's, on the screen's last row (a zone), over the map (the preview has no
 // score). None when the Options tab turns the names off.

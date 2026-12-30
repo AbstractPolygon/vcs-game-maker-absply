@@ -80,7 +80,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'output': 'Number',
     'icon': COLOR_ICON,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': 'Select a color to use.',
   },
 ]);

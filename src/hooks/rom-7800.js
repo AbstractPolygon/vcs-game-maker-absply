@@ -13,6 +13,7 @@ import {withGopher2600} from './emulator';
 import {showError} from '../utils/build-error';
 import {getDefaultTextFont} from '../utils/text-font';
 import {describeCrash7800} from '../utils/crash-7800';
+import {checkCodeBanks7800, placeCodeInBanks7800} from '../utils/code-banks-7800';
 
 import {CONSOLE_7800, DEFAULT_SPRITE_COUNT_7800, is7800} from '../utils/console';
 export {CONSOLE_7800, CONSOLE_CHOICE_ENABLED, is7800} from '../utils/console';
@@ -152,6 +153,69 @@ export const tooBigMessage7800 = (text, romSize) => {
   return `The project does not fit the ${romSize} ROM size: ${where}. ${advice}`;
 };
 
+// The bytes bank 1's program is over by in a build's output (7800basic's "-N bytes of ROM space left in the main area of bank 1"), or 0.
+const bank1Over7800 = (text) => {
+  const match = /(-\d+) bytes of ROM space left in the main area of bank 1\b/.exec(String(text || ''));
+  return match ? -Number(match[1]) : 0;
+};
+
+// A bankswitched build whose program is too big for bank 1 (asked 2026-12-28): the program made again with the codeBanks option and
+// built (its symbols tell the routines' bytes), then its routines moved to the free banks (utils/code-banks-7800.js) and built again,
+// with more moved or more room kept in the code banks while one is still over. {result, source, lines} when it built, {error} when it
+// could not, null when the failure was not bank 1's room.
+const buildWithCodeBanks7800 = async (failure, generate, graphicFiles, graphicPacks, options) => {
+  const over = bank1Over7800(failure && (failure.buildText || failure.message));
+  if (!over || !lastBank7800(options.romSize) || options.bankset) return null;
+  appendCompileLog(`Bank 1's program is ${over} bytes over its 16K: moving routines to the other banks.`, 'stage');
+  const quietBuild = async (text) => {
+    const lines = [];
+    const result = await compile7800basic(text, graphicFiles(), (line, level) => lines.push([String(line), level || 'info']), graphicPacks(),
+        options.headerName);
+    return {result, lines};
+  };
+  let base;
+  try {
+    base = generate({codeBanks: true});
+  } catch (e) {
+    return {error: e.message};
+  }
+  const finish = (built, text) => {
+    built.lines.forEach(([line, level]) => appendCompileLog(line, level));
+    return {result: built.result, source: text, lines: built.lines.flatMap(([line]) => line.split('\n'))};
+  };
+  let symbols;
+  let need;
+  try {
+    const baseBuilt = await quietBuild(base);
+    return finish(baseBuilt, base);
+  } catch (e) {
+    need = bank1Over7800(e.buildText);
+    if (!need || !e.symbols) return {error: String(e.message).split('\n').slice(-2).join(' ')};
+    symbols = e.symbols;
+  }
+  need += 128;
+  let cut = 0;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const placed = placeCodeInBanks7800(base, symbols, {romSize: options.romSize, need, cut});
+    if (placed.error) return {error: placed.error};
+    try {
+      const built = await quietBuild(placed.source);
+      const problem = checkCodeBanks7800(placed, built.result.symbols);
+      if (problem) return {error: problem};
+      placed.banks.forEach(({bank, routines}) => appendCompileLog(`Bank ${bank}: ${routines.join(', ') || 'routines'}.`, 'info'));
+      return finish(built, placed.source);
+    } catch (e) {
+      const text = String(e.buildText || e.message);
+      const still = bank1Over7800(text);
+      const banksOver = [...text.matchAll(/(-\d+) bytes of ROM space left in the main area of bank (\d+)/g)].filter((m) => m[2] !== '1');
+      if (still) need += still + 256;
+      else if (banksOver.length) cut += Math.max(...banksOver.map((m) => -Number(m[1]))) + 256;
+      else return {error: text.split('\n').slice(-2).join(' ')};
+    }
+  }
+  return {error: 'the routines did not fit after four tries'};
+};
+
 // Runs a built ROM in the emulator (the AtariVox option plugs one in, as on the 2600, and the controllers the program reads are plugged
 // into their ports, {port: kind}, driven by the mouse over the picture: see tools/js7800/worker-entry.js and tools/test7800-wasm/controllers.go).
 const loadInEmulator = (config, output, atariVox, controllers = {}) => {
@@ -240,18 +304,26 @@ export const build7800Rom = async (generate, graphicFiles = () => ({}), measure 
   markGeneratedFresh();
   appendCompileLog(`Atari 7800 (alpha): building the program (${options.romSize}, display mode ${options.displayMode}).`, 'stage');
   let result;
-  const buildLines = [];
+  let buildLines = [];
   try {
     result = await compile7800basic(source, graphicFiles(), (text, level) => {
       buildLines.push(...String(text).split('\n'));
       appendCompileLog(text, level || 'info');
     }, graphicPacks(), options.headerName);
   } catch (e) {
-    appendCompileLog('The 7800basic build failed.', 'error');
-    const tooBig = tooBigMessage7800(String(e && e.message), options.romSize);
-    if (tooBig) appendCompileLog(tooBig, 'error');
-    showError(errorStorage, 'Error while building the 7800 ROM', source, e);
-    return false;
+    const moved = await buildWithCodeBanks7800(e, generate, graphicFiles, graphicPacks, options);
+    if (moved && moved.result) {
+      ({result, source} = moved);
+      buildLines = moved.lines;
+      useGeneratedBasic().value = source;
+    } else {
+      appendCompileLog('The 7800basic build failed.', 'error');
+      const tooBig = tooBigMessage7800(String(e && (e.buildText || e.message)), options.romSize);
+      if (tooBig) appendCompileLog(tooBig, 'error');
+      if (moved && moved.error) appendCompileLog(`The program's routines could not go in the other banks: ${moved.error}.`, 'error');
+      showError(errorStorage, 'Error while building the 7800 ROM', source, e);
+      return false;
+    }
   }
   // (A game that saves gets a memory in the Player 2 port, as a SaveKey would be: the emulator's AtariVox has one.)
   lastBuild7800 = {list: result.list, symbols: result.symbols};

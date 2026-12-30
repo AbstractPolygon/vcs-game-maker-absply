@@ -1,7 +1,7 @@
 import * as Blockly from 'blockly/core';
 
 import {DICE_ICON} from './icon';
-import {registerExtension} from './extension';
+import {registerExtension, ignoreUiEvents} from './extension';
 import {useConfigurationStorage} from '../hooks/project';
 
 const RAND_OPTIONS = [
@@ -29,7 +29,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [],
     'output': 'Number',
     'icon': DICE_ICON,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': `A random number from 1 to 255.`,
   },
 ]);
@@ -48,7 +48,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'output': 'Number',
     'icon': DICE_ICON,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': `A random number between the given numbers.`,
   },
 ]);
@@ -81,7 +81,7 @@ registerExtension('random_seed_second_sync', function() {
     if (typeof block.queueRender === 'function') block.queueRender();
     else if (typeof block.render === 'function') block.render();
   };
-  block.setOnChange(apply);
+  block.setOnChange(ignoreUiEvents(apply));
   setTimeout(apply, 0);
 });
 
@@ -105,7 +105,7 @@ Blockly.defineBlocksWithJsonArray([
     'previousStatement': null,
     'nextStatement': null,
     'icon': DICE_ICON,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['random_seed_second_sync'],
     'tooltip': 'Reseeds the random numbers. Use a value that differs between plays.',
   },
@@ -123,7 +123,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'output': 'Number',
     'icon': DICE_ICON,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': 'A random number between two numbers. Slower than "Random".',
   },
 ]);

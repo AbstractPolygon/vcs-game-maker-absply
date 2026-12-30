@@ -600,7 +600,7 @@ export const generateJoystickDoubleTapChecks = (Blockly) => {
 const joystickNameFromBlock = (block) => joystickNameOf(block && block.getFieldValue('JOYSTICK'));
 
 export default (Blockly) => {
-  Blockly.BBasic['input_joystick_get'] = function(block) {
+  Blockly.BBasic.forBlock['input_joystick_get'] = function(block) {
     const varName = block.getFieldValue('VAR');
     const getName = (name) => Blockly.BBasic.nameDB_.getName(name, Blockly.VARIABLE_CATEGORY_NAME);
     // A diagonal is the two straight directions it is made of, both pushed.
@@ -618,7 +618,7 @@ export default (Blockly) => {
   // generateJoystickDirection8Checks already precomputed into this
   // joystick's result dev var this frame (see that function's
   // comment for why the actual table lookup can't happen inline here).
-  Blockly.BBasic['input_joystick_direction8'] = function(block) {
+  Blockly.BBasic.forBlock['input_joystick_direction8'] = function(block) {
     const resultVar = Blockly.BBasic.nameDB_.getName(
         joyDir8ResultVarName(joystickNameFromBlock(block)), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     return [resultVar, Blockly.BBasic.ORDER_ATOMIC];
@@ -646,7 +646,7 @@ export default (Blockly) => {
   // per block) - looked up by this block's  id in bbasic.js's
   // joyDoubleTapChecks pre-scan, same lookup-by-block.id shape
   // getDistancePointVarName below already uses for "Distance to point".
-  Blockly.BBasic['input_joystick_fire_pattern'] = function(block) {
+  Blockly.BBasic.forBlock['input_joystick_fire_pattern'] = function(block) {
     const name = joystickNameFromBlock(block);
     const mode = block.getFieldValue('MODE');
     const frames = Math.max(1, Math.min(255, Math.round(Number(block.getFieldValue('FRAMES')) || 20)));
@@ -691,36 +691,36 @@ export default (Blockly) => {
   // is.
   // The second console's paddle, driving, trak-ball and mouse block (blocks/input.js): not in the 2600 toolbox; a project moved to the 2600
   // with one reads 0 there.
-  Blockly.BBasic['input_controller_get'] = function() {
+  Blockly.BBasic.forBlock['input_controller_get'] = function() {
     return ['0', Blockly.BBasic.ORDER_ATOMIC];
   };
   // The second console's draw order blocks (blocks/sprites.js): not in the 2600 toolbox; the 2600 draws its two players in a fixed order.
-  Blockly.BBasic['sprite_player_draw_layer'] = function() {
+  Blockly.BBasic.forBlock['sprite_player_draw_layer'] = function() {
     return ' rem Draw layer: only on the second console\n';
   };
-  Blockly.BBasic['sprite_player_draw_order'] = function() {
+  Blockly.BBasic.forBlock['sprite_player_draw_order'] = function() {
     return ' rem Draw order: only on the second console\n';
   };
   // The second console's Picture blocks (blocks/picture.js): not in the 2600 toolbox either; they do nothing there.
-  Blockly.BBasic['picture_show'] = function() {
+  Blockly.BBasic.forBlock['picture_show'] = function() {
     return ' rem Show picture: only on the second console\n';
   };
-  Blockly.BBasic['picture_hide'] = function() {
+  Blockly.BBasic.forBlock['picture_hide'] = function() {
     return ' rem Hide picture: only on the second console\n';
   };
-  Blockly.BBasic['picture_set_frame'] = function() {
+  Blockly.BBasic.forBlock['picture_set_frame'] = function() {
     return ' rem Set picture frame: only on the second console\n';
   };
-  Blockly.BBasic['picture_animation'] = function() {
+  Blockly.BBasic.forBlock['picture_animation'] = function() {
     return ' rem Picture animation: only on the second console\n';
   };
   // The second console's text box blocks (blocks/text-minikernel.js): not in the 2600 toolbox; they do nothing there.
   ['show', 'text', 'move', 'resize', 'hide'].forEach((kind) => {
-    Blockly.BBasic[`text_7800_box_${kind}`] = function() {
+    Blockly.BBasic.forBlock[`text_7800_box_${kind}`] = function() {
       return ' rem Text box: only on the second console\n';
     };
   });
-  Blockly.BBasic['input_keypad_get'] = function(block) {
+  Blockly.BBasic.forBlock['input_keypad_get'] = function(block) {
     // (No keypad on PXE: see keypad0Used in generators/bbasic.js.)
     if (isPxe((useConfigurationStorage() || {}).value)) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const varName = Blockly.BBasic.nameDB_.getName(
@@ -732,7 +732,7 @@ export default (Blockly) => {
   // "Any key is pressed" - same poll byte, compared against 0 (no key
   // currently held - see KEYPAD_KEY_OPTIONS' comment in blocks/input.js)
   // instead of one specific key.
-  Blockly.BBasic['input_keypad_any_pressed'] = function(block) {
+  Blockly.BBasic.forBlock['input_keypad_any_pressed'] = function(block) {
     // (No keypad on PXE: see keypad0Used in generators/bbasic.js.)
     if (isPxe((useConfigurationStorage() || {}).value)) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const varName = Blockly.BBasic.nameDB_.getName(
@@ -742,7 +742,7 @@ export default (Blockly) => {
 
   // "Key ID pressed" - the poll byte itself, exposed as a plain Number
   // rather than compared against anything.
-  Blockly.BBasic['input_keypad_id_get'] = function(block) {
+  Blockly.BBasic.forBlock['input_keypad_id_get'] = function(block) {
     // (No keypad on PXE: see keypad0Used in generators/bbasic.js.)
     if (isPxe((useConfigurationStorage() || {}).value)) return ['0', Blockly.BBasic.ORDER_ATOMIC];
     const varName = Blockly.BBasic.nameDB_.getName(
@@ -750,7 +750,7 @@ export default (Blockly) => {
     return [varName, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['input_console_switch_get'] = function(block) {
+  Blockly.BBasic.forBlock['input_console_switch_get'] = function(block) {
     if (block.getFieldValue('MODE') === 'ONCE' && switchEdgeIndex(block.getFieldValue('SWITCH')) >= 0) {
       // True for the one frame after the switch went from off to on (see generateSwitchEdgeChecks).
       const flagsVar = Blockly.BBasic.nameDB_.getName(switchEdgeFlagsVarName(), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
@@ -774,11 +774,11 @@ export default (Blockly) => {
       canonicalDistanceVarName(axis, block.getFieldValue('VAR0'), block.getFieldValue('VAR1')),
       Blockly.Names.DEVELOPER_VARIABLE_TYPE);
 
-  Blockly.BBasic['distance_x_get'] = function(block) {
+  Blockly.BBasic.forBlock['distance_x_get'] = function(block) {
     return [getDistanceVarName('x', block), Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['distance_y_get'] = function(block) {
+  Blockly.BBasic.forBlock['distance_y_get'] = function(block) {
     return [getDistanceVarName('y', block), Blockly.BBasic.ORDER_ATOMIC];
   };
 
@@ -849,11 +849,11 @@ export default (Blockly) => {
         distancePointVarName(axis, entry.index), Blockly.Names.DEVELOPER_VARIABLE_TYPE);
   };
 
-  Blockly.BBasic['distance_x_to_point_get'] = function(block) {
+  Blockly.BBasic.forBlock['distance_x_to_point_get'] = function(block) {
     return [getDistancePointVarName('x', block), Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['distance_y_to_point_get'] = function(block) {
+  Blockly.BBasic.forBlock['distance_y_to_point_get'] = function(block) {
     return [getDistancePointVarName('y', block), Blockly.BBasic.ORDER_ATOMIC];
   };
 

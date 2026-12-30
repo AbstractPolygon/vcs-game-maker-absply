@@ -2,8 +2,8 @@
 
 import * as Blockly from 'blockly/core';
 import {nameWorkspaceOf, pickFirstName} from './name-dropdown';
+import {ignoreUiEvents} from './extension';
 
-const LABEL_COLOR = 'rgb(39, 176, 176)';
 
 // The batari Basic jump blocks: a named Label, "Go to" that label (goto), and "Return" out of a subroutine early (return).
 //
@@ -72,6 +72,8 @@ const ensureGotoListener = (workspace) => {
   if (!workspace || workspace.isFlyout || workspace.labelGotoListener_) return;
   workspace.labelGotoListener_ = true;
   workspace.addChangeListener((event) => {
+    // (Not for scrolling, zooming, clicking or selecting: no name changes then.)
+    if (event.isUiEvent) return;
     cascadeLabelRename(workspace, event);
     fixGotoNames(workspace);
   });
@@ -87,15 +89,15 @@ Blockly.Blocks['label_define'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(LABEL_COLOR);
+    this.setStyle('event_blocks');
     this.setTooltip('A place a "Go to label" block can jump to.');
-    this.setOnChange(() => {
+    this.setOnChange(ignoreUiEvents(() => {
       if (!block.workspace || block.workspace.isFlyout) return;
       const name = block.getFieldValue('NAME');
       const sameName = block.workspace.getBlocksByType('label_define', false)
           .filter((candidate) => candidate.getFieldValue('NAME') === name);
-      block.setWarningText(sameName.length > 1 ? `Another label is called "${name}".` : null);
-    });
+      block.setWarningText(sameName.length > 1 ? `Another label is called "${name}".` : null, 'label');
+    }));
   },
 };
 
@@ -110,20 +112,20 @@ Blockly.Blocks['label_goto'] = {
     this.setPreviousStatement(true, null);
     // The code after a jump is never reached, so nothing follows it in the stack.
     this.setNextStatement(false);
-    this.setColour(LABEL_COLOR);
+    this.setStyle('event_blocks');
     this.setTooltip('Jumps to a "Label" block in the same event.');
     if (this.workspace) ensureGotoListener(this.workspace);
     // (The first label of the canvas for a block made with none named, in the toolbox too: see blocks/name-dropdown.js.)
     pickFirstName(this, 'NAME', definedLabelNames);
-    this.setOnChange(() => {
+    this.setOnChange(ignoreUiEvents(() => {
       if (!block.workspace || block.workspace.isFlyout) return;
       const name = block.getFieldValue('NAME');
       const root = block.getRootBlock();
       const there = block.workspace.getBlocksByType('label_define', false)
           .some((candidate) => candidate.getFieldValue('NAME') === name && candidate.getRootBlock() === root);
       block.setWarningText(!name ? 'No label is defined yet.' : there ? null :
-        `No label called "${name}" in this event, subroutine or function.`);
-    });
+        `No label called "${name}" in this event, subroutine or function.`, 'label');
+    }));
   },
 };
 
@@ -134,12 +136,12 @@ Blockly.Blocks['subroutine_return'] = {
     this.setPreviousStatement(true, null);
     // The code after a return is never reached, so nothing follows it in the stack.
     this.setNextStatement(false);
-    this.setColour(LABEL_COLOR);
+    this.setStyle('event_blocks');
     this.setTooltip('Ends the subroutine.');
-    this.setOnChange(() => {
+    this.setOnChange(ignoreUiEvents(() => {
       if (!block.workspace || block.workspace.isFlyout) return;
       const root = block.getRootBlock();
-      block.setWarningText(root && root.type === 'subroutine_define' ? null : 'Only works inside a Subroutine.');
-    });
+      block.setWarningText(root && root.type === 'subroutine_define' ? null : 'Only works inside a Subroutine.', 'label');
+    }));
   },
 };

@@ -85,7 +85,7 @@ export default (Blockly) => {
   // through getFunctionBank(name) instead, which reflects wherever THIS
   // function's  relocation family (see computeFunctionFamilies in
   // hooks/rom.js) actually ends up - not always bank 1.
-  Blockly.BBasic['function_define'] = function(block) {
+  Blockly.BBasic.forBlock['function_define'] = function(block) {
     const name = Blockly.BBasic.nameDB_.getName(
         block.getFieldValue('NAME'), Blockly.PROCEDURE_CATEGORY_NAME);
     const previousEventName = Blockly.BBasic.currentEventName;
@@ -143,7 +143,7 @@ export default (Blockly) => {
   // delivers it in, which any OTHER function call made later in this same
   // function's body is free to clobber (see functionParamVarName's
   // comment in blocks/function.js).
-  Blockly.BBasic['function_param_get'] = function(block) {
+  Blockly.BBasic.forBlock['function_param_get'] = function(block) {
     const index = block.getFieldValue('INDEX');
     return [resolveRW(functionParamVarName(index)).read, Blockly.BBasic.ORDER_ATOMIC];
   };
@@ -161,7 +161,7 @@ export default (Blockly) => {
   // temp6 as its  6th argument, since "return" ends the function's
   // execution immediately: nothing after this line ever runs, so nothing
   // ever needs temp6's PRE-return-statement value again either way.
-  Blockly.BBasic['function_return'] = function(block) {
+  Blockly.BBasic.forBlock['function_return'] = function(block) {
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_NONE) || '0';
     // The snapshot bytes the function put on the stack when it started go back before it returns (see function_define; the value is in temp6 by then).
     let owner = block.getParent();
@@ -220,7 +220,7 @@ export default (Blockly) => {
   // there's no way to relocate the surrounding code out from under a call
   // used this way regardless - only function_call_statement's standalone
   // call needs (or can use) the wrapper.
-  Blockly.BBasic['function_call'] = function(block) {
+  Blockly.BBasic.forBlock['function_call'] = function(block) {
     const {name, args} = resolveFunctionCallTarget(block);
     if (asSubroutines()) {
       // The lines go in front of the statement the call is in (see Blockly.BBasic.scrub_). When that statement calls more than one Function, each value is kept in a
@@ -246,7 +246,7 @@ export default (Blockly) => {
   // bank 1 alongside the function itself (confirmed as a real reported
   // ROM-capacity overflow once enough unrelated code shared a statement stack
   // with a single inline function call).
-  Blockly.BBasic['function_call_statement'] = function(block) {
+  Blockly.BBasic.forBlock['function_call_statement'] = function(block) {
     const {name, args} = resolveFunctionCallTarget(block);
     if (asSubroutines()) return subroutineCallLines(name, args, block).join('\n') + '\n';
     const wrapperName = registerFunctionCallWrapper(name);

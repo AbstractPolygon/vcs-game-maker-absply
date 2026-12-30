@@ -1035,9 +1035,11 @@ export default (Blockly, B) => {
       return {page, writes, cut, color: Number(page.backgroundColor) || 0};
     });
     // Where the pictures go. As they come, in blocks after the sprites' (a picture the same as one before is that one): the last bank
-    // has room for perBank blocks, and bank 1 for what is left of 8K after the program. When they do not fit there with the other
-    // graphics (otherGraphicBlocks, see generators/b7800.js), a bankswitched size puts the pages in separate banks from bank 2 (see
-    // placeInBanks), and _ttshow switches the page's bank in while the page is shown.
+    // has room for perBank blocks. When they do not fit there with the other graphics (otherGraphicBlocks, see generators/b7800.js), a
+    // bankswitched size puts the pages in separate banks from bank 2 (see placeInBanks), and _ttshow switches the page's bank in while
+    // the page is shown. Only when the size has too few banks for them do they go in bank 1 after the program, in what is left of 8K
+    // (asked 2026-12-28: a 512kBANKRAM build of 11K of program failed, the title's block at $A000 leaving bank 1's program 8K: the
+    // program has all of bank 1's 16K, the only room for it in a bankswitched size).
     const perBank = lastBankBlocks7800(zone);
     const spill = Math.floor(8192 / (zone * 512));
     const others = this.otherGraphicBlocks || 0;
@@ -1056,7 +1058,14 @@ export default (Blockly, B) => {
       }
       used += bytes;
     }))));
-    const banked = blocksInOrder > 0 && others + blocksInOrder > perBank + spill;
+    const fitsWithSpill = others + blocksInOrder <= perBank + spill;
+    let placed = null;
+    let banked = blocksInOrder > 0 && !fitsWithSpill;
+    if (lastBank && blocksInOrder > 0 && others + blocksInOrder > perBank) {
+      placed = this.titlePlaceInBanks(pages.map(({cut}) => cut(true)), perBank);
+      // (With code in the other banks, never in bank 1: it is not in while that code runs.)
+      banked = placed.banks.length <= lastBank - 2 || !fitsWithSpill || this.codeBanksShared;
+    }
     if (!banked || !lastBank) {
       if (banked && (others + blocksInOrder) * zone * 512 > parseInt(romSize, 10) * 1024) {
         throw new Error(`The title screen's graphics take ${blocksInOrder} graphics blocks of ${zone / 2}K and the game's ${others}: ` +
@@ -1084,7 +1093,7 @@ export default (Blockly, B) => {
       return this.titleGraphicsMade;
     }
     const cutPages = pages.map(({cut}) => cut(true));
-    const {banks, pageBanks} = this.titlePlaceInBanks(cutPages, perBank);
+    const {banks, pageBanks} = placed || this.titlePlaceInBanks(cutPages, perBank);
     if (banks.length > lastBank - 2) {
       throw new Error(`The title screen's pages take ${banks.length} banks of 16K, and the ${romSize} ROM size has ${lastBank - 2} for ` +
         `them. ${this.titleBankAdvice(banks.length)}`);
@@ -1479,6 +1488,7 @@ export default (Blockly, B) => {
     const bankValue = (bank) => bank - (romAt4k ? 2 : 1);
     // (Tables the screen reads while a page in a separate bank shows: in the last bank, with _ttshow.)
     const fixedTables = [];
+    const everyBank = [];
     graphics.pages.forEach(({page, writes, cards, color, bank, split, bankByPicture}, p) => {
       const lines = [];
       writes.forEach(([register, source]) => lines.push(`lda ${source}`, `sta ${register}`));
@@ -1501,7 +1511,8 @@ export default (Blockly, B) => {
       const screenHeight = this.options.screenHeight;
       const anchored = cards.some((card) => card.anchor !== null);
       const next = () => v('_ttnx');
-      const playerParts = {end: [], basic: [], tables: graphics.banked && !romAt4k ? fixedTables : tables};
+      // (The tables the screen reads: in the last bank while the pages are in separate banks; with code in the other banks, copied to each.)
+      const playerParts = {end: [], basic: [], tables: graphics.banked && !romAt4k ? fixedTables : this.codeBanksShared ? everyBank : tables};
       cards.forEach((card, c) => {
         const label = `_tt${p}c${c}`;
         lines.push(`@_ttq${p}c${c}`);
@@ -1599,6 +1610,7 @@ export default (Blockly, B) => {
     }
     if (t.playerPages.length) routines.push(...this.titlePlayerRoutine());
     if (tables.length) asmLines.push('asm', '@_tttab_s', ...tables, '@_tttab_e', 'end');
+    this.everyBankTables(everyBank);
     // (A card's tables, by the label they start with: _tt<page>c<card>.)
     let owner = null;
     tables.forEach((line) => {

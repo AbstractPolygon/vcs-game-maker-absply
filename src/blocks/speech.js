@@ -31,7 +31,6 @@ const PLAY_ICON = 'data:image/svg+xml;utf8,' + encodeURIComponent(
 const playButton = (words, voiceId = () => null) => new Blockly.FieldImage(PLAY_ICON, 16, 16, 'Hear it', () => speakBytes(voicedBytes(voiceId(), words())));
 
 // (The color of the Vox tab and of the Vox category of the toolbox: the AtariVox blocks sit in it.)
-const SPEECH_COLOR = 'rgb(158, 157, 36)';
 
 // The tooltip of a block that says a phrase: the text, and how long the phrase takes (once that is worked out: the first hover starts it).
 const timedTooltip = (text, words) => () => {
@@ -77,7 +76,7 @@ Blockly.Blocks['speech_say_text'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'Speaks the Text tab message with this ID through an AtariVox.' :
         'Speaks a Text tab message through an AtariVox.'));
   },
@@ -94,7 +93,7 @@ Blockly.Blocks['speech_say'] = {
         .appendField(playButton(() => this.getFieldValue('TEXT'), () => this.getFieldValue('VOICE')));
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Speaks a phrase of SpeakJet sounds through an AtariVox.');
   },
 };
@@ -109,7 +108,7 @@ Blockly.Blocks['speech_effect'] = {
         .appendField(playButton(() => this.getFieldValue('EFFECT')));
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Plays a SpeakJet sound effect through an AtariVox.');
   },
 };
@@ -129,7 +128,7 @@ Blockly.Blocks['speech_use_voice'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'Sets the AtariVox voice with this ID.' :
         'Sets the AtariVox voice from the next phrase on.'));
   },
@@ -144,7 +143,7 @@ Blockly.Blocks['speech_say_number'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Speaks a number from 0 to 255 as words.');
   },
 };
@@ -159,7 +158,7 @@ Blockly.Blocks['speech_voice'] = {
         .appendField(new Blockly.FieldNumber(90, 0, 255, 1), 'VALUE');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Changes the AtariVox voice from the next phrase on.');
   },
 };
@@ -179,7 +178,7 @@ Blockly.Blocks['avox_memory_save'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Saves a byte in a slot of the AtariVox memory. Do it between games.');
   },
 };
@@ -198,7 +197,7 @@ Blockly.Blocks['avox_memory_load'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Loads a byte from a slot of the AtariVox memory. Do it once, not every frame.');
   },
 };
@@ -211,7 +210,7 @@ Blockly.Blocks['avox_memory_check'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Sets the variable to 1 when an AtariVox or SaveKey answers, else 0.');
   },
 };
@@ -225,7 +224,7 @@ Blockly.Blocks['avox_highscore_add'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Adds the score to the best scores table and sets the variable to its place (0: not in it).');
   },
 };
@@ -239,7 +238,7 @@ Blockly.Blocks['avox_highscore_get'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Puts a score from the best scores table (1 is best) into the score.');
   },
 };
@@ -249,7 +248,7 @@ Blockly.Blocks['avox_highscore_clear'] = {
     this.appendDummyInput().appendField(`${SPEECH_ICON} AtariVox high scores: clear the table`);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Sets all 10 places of the best scores table in the AtariVox memory to 0.');
   },
 };
@@ -264,7 +263,7 @@ Blockly.Blocks['game_save'] = {
     this.appendDummyInput().appendField('save game');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip(() => `Saves the Options tab's saved variables to ${savedWhere()}. Do it between games.`);
   },
 };
@@ -274,7 +273,7 @@ Blockly.Blocks['game_load'] = {
     this.appendDummyInput().appendField('load game');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip(() => `Loads the Options tab's saved variables from ${savedWhere()}.`);
   },
 };
@@ -284,7 +283,7 @@ Blockly.Blocks['speech_stop'] = {
     this.appendDummyInput().appendField(`${SPEECH_ICON} AtariVox stop sending speech`);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('Stops the phrase being sent and empties the queue.');
   },
 };
@@ -293,7 +292,7 @@ Blockly.Blocks['speech_busy'] = {
   init: function() {
     this.appendDummyInput().appendField(`${SPEECH_ICON} AtariVox is still being sent a phrase`);
     this.setOutput(true, 'Boolean');
-    this.setColour(SPEECH_COLOR);
+    this.setStyle('speech_blocks');
     this.setTooltip('True while a phrase is being sent or waiting.');
   },
 };

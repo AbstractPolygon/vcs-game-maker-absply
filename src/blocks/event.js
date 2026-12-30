@@ -11,7 +11,6 @@ import {COMMENT_ICON, GAMEOVER_ICON, GAME_ICON, START_ICON, SYSTEM_ICON, TITLE_I
 // reads as neutral/inert, fitting for a block that has no effect on the
 // compiled program at all, unlike every other block, which actually does
 // something.
-const COMMENT_COLOR = '#BDBDBD';
 
 const EVENT_OPTIONS = [
   [`${SYSTEM_ICON} ${START_ICON} System start`, `system_start`],
@@ -61,7 +60,7 @@ Blockly.defineBlocksWithJsonArray([
     }],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(39, 176, 176)',
+    'style': 'event_blocks',
     'tooltip': 'Runs when the event happens.',
   },
 
@@ -78,7 +77,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(39, 176, 176)',
+    'style': 'event_blocks',
     'tooltip': 'Changes the game state.',
   },
 
@@ -87,7 +86,7 @@ Blockly.defineBlocksWithJsonArray([
     'type': 'event_restart',
     'message0': 'Restart console',
     'previousStatement': null,
-    'colour': 'rgb(39, 176, 176)',
+    'style': 'event_blocks',
     'tooltip': 'Starts the game again as if the console was just switched on.',
   },
 
@@ -108,7 +107,7 @@ Blockly.defineBlocksWithJsonArray([
     }],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(39, 176, 176)',
+    'style': 'event_blocks',
     'tooltip': 'Runs one set of blocks on even frames and the other on odd frames.',
   },
 
@@ -135,7 +134,7 @@ Blockly.defineBlocksWithJsonArray([
     }],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(39, 176, 176)',
+    'style': 'event_blocks',
     'tooltip': 'Runs code every few frames.',
   },
 
@@ -150,7 +149,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(39, 176, 176)',
+    'style': 'event_blocks',
     'extensions': ['event_every_x_defaults'],
     'tooltip': 'Runs the blocks inside every x times it is reached.',
   },
@@ -170,7 +169,7 @@ Blockly.defineBlocksWithJsonArray([
     }],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(39, 176, 176)',
+    'style': 'event_blocks',
     'tooltip': 'Runs the connected blocks only the first time this is reached.',
   },
 
@@ -189,7 +188,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': COMMENT_COLOR,
+    'style': 'comment_blocks',
     'tooltip': 'A comment in the generated code (the Generated tab). Does not affect the game.',
   },
 
@@ -214,7 +213,7 @@ Blockly.defineBlocksWithJsonArray([
     }],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': COMMENT_COLOR,
+    'style': 'comment_blocks',
     'tooltip': 'Groups the blocks under a comment in the generated code.',
   },
 

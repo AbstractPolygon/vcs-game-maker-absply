@@ -108,7 +108,7 @@ export const repeatBoundVarNeeded = (block, Blockly) => {
 };
 
 export default (Blockly) => {
-  Blockly.BBasic['controls_repeat_ext'] = function(block) {
+  Blockly.BBasic.forBlock['controls_repeat_ext'] = function(block) {
   // Repeat n times.
     let repeats;
     if (block.getField('TIMES')) {
@@ -164,10 +164,10 @@ export default (Blockly) => {
     return code;
   };
 
-  Blockly.BBasic['controls_repeat'] =
-    Blockly.BBasic['controls_repeat_ext'];
+  Blockly.BBasic.forBlock['controls_repeat'] =
+    Blockly.BBasic.forBlock['controls_repeat_ext'];
 
-  Blockly.BBasic['wait_frames'] = function(block) {
+  Blockly.BBasic.forBlock['wait_frames'] = function(block) {
   // Wait a number of video frames. Each frame runs the same per-frame work as
   // the main loop (gosub commongamelogic : drawscreen) so sprite colors, sizes,
   // animations and sound keep updating and the screen keeps drawing normally
@@ -212,7 +212,7 @@ export default (Blockly) => {
     const collideCode = (inDefinition ? [] : (Blockly.BBasic.collisionWhenBlocks || []))
         .filter((collide) => !(collide.getInputTargetBlock('DO') ? collide.getInputTargetBlock('DO').getDescendants(false) : [])
             .some((inside) => inside.type === 'wait_frames'))
-        .map((collide) => Blockly.BBasic['collision_when'](collide))
+        .map((collide) => Blockly.BBasic.forBlock['collision_when'](collide))
         .join('\n');
     const keepGravity = generateGravityWaitKeep(Blockly);
     const keepRunOnce = Blockly.BBasic.generateRunOnceWaitKeep();
@@ -226,7 +226,7 @@ export default (Blockly) => {
       `if ${counter} <> 0 then goto ${labelBase}\n`;
   };
 
-  Blockly.BBasic['controls_whileUntil'] = function(block) {
+  Blockly.BBasic.forBlock['controls_whileUntil'] = function(block) {
   // Do while/until loop.
     const blockNumber = Blockly.BBasic.blockNumbers.next();
     const isUntil = block.getFieldValue('MODE') == 'UNTIL';
@@ -264,7 +264,7 @@ export default (Blockly) => {
     ].join('\n') + '\n';
   };
 
-  Blockly.BBasic['controls_for'] = function(block) {
+  Blockly.BBasic.forBlock['controls_for'] = function(block) {
   // For loop.
     const variable0 = Blockly.BBasic.nameDB_.getName(
         block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);
@@ -329,7 +329,7 @@ export default (Blockly) => {
     return code;
   };
 
-  Blockly.BBasic['controls_forEach'] = function(block) {
+  Blockly.BBasic.forBlock['controls_forEach'] = function(block) {
   // For each loop.
     const variable0 = Blockly.BBasic.nameDB_.getName(
         block.getFieldValue('VAR'), Blockly.VARIABLE_CATEGORY_NAME);
@@ -353,7 +353,7 @@ export default (Blockly) => {
     return code;
   };
 
-  Blockly.BBasic['controls_flow_statements'] = function(block) {
+  Blockly.BBasic.forBlock['controls_flow_statements'] = function(block) {
   // Flow statements: continue, break.
     let xfix = '';
     if (Blockly.BBasic.STATEMENT_PREFIX) {

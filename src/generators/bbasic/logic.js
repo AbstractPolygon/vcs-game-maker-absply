@@ -103,7 +103,7 @@ export const invertCondition = (condition) => {
 };
 
 export default (Blockly) => {
-  Blockly.BBasic['controls_if'] = function(block) {
+  Blockly.BBasic.forBlock['controls_if'] = function(block) {
   // If/elseif/else condition. Loops over every "IFn"/"DOn" pair the
   // block's  mutator added (n = 0, 1, 2, ... - same "keep reading until
   // the next IFn input doesn't exist" loop Blockly's  real JavaScript
@@ -211,9 +211,9 @@ export default (Blockly) => {
     return '\n' + lines.join('\n') + '\n';
   };
 
-  Blockly.BBasic['controls_ifelse'] = Blockly.BBasic['controls_if'];
+  Blockly.BBasic.forBlock['controls_ifelse'] = Blockly.BBasic.forBlock['controls_if'];
 
-  Blockly.BBasic['logic_compare'] = function(block) {
+  Blockly.BBasic.forBlock['logic_compare'] = function(block) {
   // Comparison operator.
     const OPERATORS = {
       'EQ': '=',
@@ -232,7 +232,7 @@ export default (Blockly) => {
     return [code, order];
   };
 
-  Blockly.BBasic['logic_operation'] = function(block) {
+  Blockly.BBasic.forBlock['logic_operation'] = function(block) {
   // Operations 'and', 'or'.
     const operator = (block.getFieldValue('OP') == 'AND') ? '&&' : '||';
     const order = (operator == '&&') ? Blockly.BBasic.ORDER_LOGICAL_AND :
@@ -257,7 +257,7 @@ export default (Blockly) => {
     return [code, order];
   };
 
-  Blockly.BBasic['logic_negate'] = function(block) {
+  Blockly.BBasic.forBlock['logic_negate'] = function(block) {
   // Negation.
     const order = Blockly.BBasic.ORDER_LOGICAL_NOT;
     const argument0 = Blockly.BBasic.valueToCode(block, 'BOOL', order) ||
@@ -266,18 +266,18 @@ export default (Blockly) => {
     return [code, order];
   };
 
-  Blockly.BBasic['logic_boolean'] = function(block) {
+  Blockly.BBasic.forBlock['logic_boolean'] = function(block) {
   // Boolean values true and false.
     const code = (block.getFieldValue('BOOL') == 'TRUE') ? 'true' : 'false';
     return [code, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['logic_null'] = function(block) {
+  Blockly.BBasic.forBlock['logic_null'] = function(block) {
   // Null data type.
     return ['null', Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['logic_ternary'] = function(block) {
+  Blockly.BBasic.forBlock['logic_ternary'] = function(block) {
   // Ternary operator.
     const valueIf = Blockly.BBasic.valueToCode(block, 'IF',
         Blockly.BBasic.ORDER_CONDITIONAL) || 'false';

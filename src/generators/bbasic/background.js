@@ -282,7 +282,7 @@ export default (Blockly) => {
   // on, else the standard kernel's fixed 11-row default), so this can just
   // splice in the literal number directly rather than needing a hidden
   // per-frame variable the way the Distance blocks do.
-  Blockly.BBasic[`background_get_resolution`] = function(block) {
+  Blockly.BBasic.forBlock[`background_get_resolution`] = function(block) {
     const configurationStorage = useConfigurationStorage();
     const config = (configurationStorage && configurationStorage.value) || {};
     // The backgrounds do not all have the same number of rows under DPC+ when they set a pfres.
@@ -348,7 +348,7 @@ export default (Blockly) => {
       `if ${other} = 1 then ${into} = ${vars[1]}`, `if ${other} = 2 then ${into} = ${vars[2]}`, `if ${other} > 2 then ${into} = ${vars[3]}`] : [])];
   };
 
-  Blockly.BBasic[`background_pixel_to_sprite`] = function(block) {
+  Blockly.BBasic.forBlock[`background_pixel_to_sprite`] = function(block) {
     const axis = block.getFieldValue('AXIS');
     if (axis === 'Y') {
       const y = Blockly.BBasic.valueToCode(block, 'COORD', Blockly.BBasic.ORDER_MULTIPLICATION) || '0';
@@ -370,7 +370,7 @@ export default (Blockly) => {
     return [`4 * ${x} + ${xOffset - pfColumnBias(pfConfigOf())}`, Blockly.BBasic.ORDER_ADDITION];
   };
 
-  Blockly.BBasic[`background_sprite_to_pixel`] = function(block) {
+  Blockly.BBasic.forBlock[`background_sprite_to_pixel`] = function(block) {
     const axis = block.getFieldValue('AXIS');
     if (axis === 'Y') {
       const y = Blockly.BBasic.valueToCode(block, 'COORD', Blockly.BBasic.ORDER_SUBTRACTION) || '0';
@@ -464,7 +464,7 @@ export default (Blockly) => {
   // "moving down" pick which way each axis nudges - see blocks/background.js's
   // comment on why direction is a plain user-supplied input here, not
   // auto-tracked previous-frame position.
-  Blockly.BBasic['background_collision_pixel'] = function(block) {
+  Blockly.BBasic.forBlock['background_collision_pixel'] = function(block) {
     const sprite = block.getFieldValue('SPRITE');
     const coords = spriteCollisionCoords(sprite);
     const movingRight = Blockly.BBasic.valueToCode(block, 'MOVING_RIGHT', Blockly.BBasic.ORDER_LOGICAL_AND) || '0';
@@ -810,7 +810,7 @@ export default (Blockly) => {
       post: sameHit.length ? [`@ ${label('found')}`] : []};
   };
 
-  Blockly.BBasic['background_collision_pixel_direction'] = function(block) {
+  Blockly.BBasic.forBlock['background_collision_pixel_direction'] = function(block) {
     // (Done by the call of the Bounce block before it: see bounceFindOf.)
     if (Blockly.BBasic.bounceFindMerged.has(block.id)) return '';
     const {name, pre, post} = Blockly.BBasic.findPixelCallParts(block);
@@ -818,7 +818,7 @@ export default (Blockly) => {
     return [...pre, `gosub ${name}${suffix}`, ...post].join('\n') + '\n';
   };
 
-  Blockly.BBasic['background_rainbow_colors'] = function(block) {
+  Blockly.BBasic.forBlock['background_rainbow_colors'] = function(block) {
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     const offsetPair = Blockly.BBasic.superchipRwPairs[backgroundRainbowOffsetVarName()];
@@ -829,7 +829,7 @@ export default (Blockly) => {
     return (simple ? '' : `${offsetPair.write} = ${offset}\n`) + `${flagsVar}{${backgroundRainbowActiveBit()}} = 1\n`;
   };
 
-  Blockly.BBasic['background_rainbow_colors_stop'] = function(block) {
+  Blockly.BBasic.forBlock['background_rainbow_colors_stop'] = function(block) {
     const resolve = (name) => Blockly.BBasic.nameDB_.getName(name, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     const pairs = Blockly.BBasic.superchipRwPairs;
     const flagsVar = resolve(romNoiseFlagsVarName());
@@ -851,17 +851,17 @@ export default (Blockly) => {
         `aux2 = ${pairs[backgroundColorTableHiVarName()].read}\n` : '');
   };
 
-  Blockly.BBasic['background_collision_pixel_column'] = function(block) {
+  Blockly.BBasic.forBlock['background_collision_pixel_column'] = function(block) {
     const pair = Blockly.BBasic.superchipRwPairs[collisionPixelColumnVarName()];
     return [pair ? pair.read : '0', Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic['background_collision_pixel_row'] = function(block) {
+  Blockly.BBasic.forBlock['background_collision_pixel_row'] = function(block) {
     const pair = Blockly.BBasic.superchipRwPairs[collisionPixelRowVarName()];
     return [pair ? pair.read : '0', Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic[`background_select`] = function(block) {
+  Blockly.BBasic.forBlock[`background_select`] = function(block) {
     const code = block.getFieldValue('VAR') || 0;
     return [code, Blockly.BBasic.ORDER_ATOMIC];
   };
@@ -873,7 +873,7 @@ export default (Blockly) => {
   // memory since the load by the tall scroll's offset or the plain scroll's count (pfscroll moves row x to x less what it is given), which is
   // taken off. The tiles of background 0's description are used: every background has the same tiles.
   let tileSetCount = 0;
-  Blockly.BBasic['background_tile_set'] = function(block) {
+  Blockly.BBasic.forBlock['background_tile_set'] = function(block) {
     const plan = Blockly.BBasic.pfTilemap;
     if (!plan || plan.runs) return 'rem Set playfield tile: the backgrounds are not kept as tiles (Options tab)\n';
     const tall = Blockly.BBasic.dpcPlusScroll;
@@ -935,20 +935,20 @@ export default (Blockly) => {
     ].join('\n') + '\n';
   };
 
-  Blockly.BBasic[`background_set`] = function(block) {
+  Blockly.BBasic.forBlock[`background_set`] = function(block) {
     // Score setter.
     const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
     return 'newbackground = ' + argument0 + '\n';
   };
 
-  Blockly.BBasic[`background_set_select`] = function(block) {
+  Blockly.BBasic.forBlock[`background_set_select`] = function(block) {
     // Score setter.
     const argument0 = block.getFieldValue('VAR') || 0;
     return 'newbackground = ' + argument0 + '\n';
   };
 
-  Blockly.BBasic[`background_set_color`] = function(block) {
+  Blockly.BBasic.forBlock[`background_set_color`] = function(block) {
     // Background/playfield color setter.
     const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -1014,7 +1014,7 @@ export default (Blockly) => {
     return parts.length ? `${parts.join('\n')}\n` : '';
   };
 
-  Blockly.BBasic[`background_get_color`] = function(block) {
+  Blockly.BBasic.forBlock[`background_get_color`] = function(block) {
     // Same COLUPF/COLUBK -> playfieldrealcolor/backgroundrealcolor mapping
     // as background_set_color's  setter above - reads the live shadow
     // variable both blocks share, not the hardware register directly
@@ -1159,7 +1159,7 @@ export default (Blockly) => {
     ].join('\n') + '\n';
   };
 
-  Blockly.BBasic[`background_fade_to`] = function(block) {
+  Blockly.BBasic.forBlock[`background_fade_to`] = function(block) {
     const rawVar = block.getFieldValue('VAR');
     // With per-row colors on for this register, every row fades to the color through tables built ahead of time (see
     // generateRowFadeChecks): the color has to be a constant, from the color picker block.
@@ -1197,7 +1197,7 @@ export default (Blockly) => {
   // generators/bbasic.js). Does nothing without per-row colors for those rows.
   // Palette cycling of the row colors (DPC+): the rows in the display memory get the number added, by a routine generateBackgrounds makes (it knows
   // how many rows the backgrounds have). The standard kernel and PXE read the row colors from the ROM in their kernels: nothing to change there.
-  Blockly.BBasic[`background_change_row_colors`] = function(block) {
+  Blockly.BBasic.forBlock[`background_change_row_colors`] = function(block) {
     const kind = block.getFieldValue('VAR') === 'COLUBK' ? 'bk' : 'pf';
     const config = (useConfigurationStorage() && useConfigurationStorage().value) || {};
     if (config.kernel !== 'dpcplus' || config.pxe || !(kind === 'pf' ? Blockly.BBasic.dpcPlusPfColorsOn(config) : config.enableDpcPlusBkColors)) {
@@ -1212,7 +1212,7 @@ gosub ${name}${suffix}
 `;
   };
 
-  Blockly.BBasic[`background_fade_rows_from`] = function(block) {
+  Blockly.BBasic.forBlock[`background_fade_rows_from`] = function(block) {
     const kind = block.getFieldValue('VAR') === 'COLUBK' ? 'bk' : 'pf';
     const startColors = ((Blockly.BBasic.multicolorFade || {})[kind] || {from: []}).from;
     const startIndex = startColors.indexOf(rowFadeStartColor(block));
@@ -1697,7 +1697,7 @@ gosub ${name}${suffix}
     '\n';
   };
 
-  Blockly.BBasic[`background_fade_finished`] = function(block) {
+  Blockly.BBasic.forBlock[`background_fade_finished`] = function(block) {
     return Blockly.BBasic.emitFadeFinishedWatch(block, block.getFieldValue('VAR'));
   };
 
@@ -1707,7 +1707,7 @@ gosub ${name}${suffix}
   // reserved whenever any background_fade_active block exists, regardless
   // of whether that register has a matching background_fade_to block, so
   // the bit is always safe to read here even if it will only ever hold 0.
-  Blockly.BBasic[`background_fade_active`] = function(block) {
+  Blockly.BBasic.forBlock[`background_fade_active`] = function(block) {
     const rawVar = block.getFieldValue('VAR');
     const activeBit = `${resolveVar(fadeFlagsVarName(rawVar))}{${fadeActiveBit(rawVar)}}`;
     return [activeBit, Blockly.BBasic.ORDER_ATOMIC];
@@ -1756,7 +1756,7 @@ gosub ${name}${suffix}
     ].join('\n');
   };
 
-  Blockly.BBasic['background_area_clear'] = function(block) {
+  Blockly.BBasic.forBlock['background_area_clear'] = function(block) {
     const configurationStorage = useConfigurationStorage();
     const config = (configurationStorage && configurationStorage.value) || {};
     const maxRow = Blockly.BBasic.maxRowText(config);
@@ -1787,7 +1787,7 @@ gosub ${name}${suffix}
   const drawPadding = (block) => (block.getFieldValue('PADMODE') === 'EACH' ? ['PAD_LEFT', 'PAD_RIGHT', 'PAD_TOP', 'PAD_BOTTOM'].map((name) => drawArg(block, name)) :
     Array(4).fill(drawArg(block, 'PADDING')));
 
-  Blockly.BBasic['background_fill_area'] = function(block) {
+  Blockly.BBasic.forBlock['background_fill_area'] = function(block) {
     const operation = block.getFieldValue('OPERATION');
     if (block.getFieldValue('MODE') === 'CENTER') {
       return pfDrawCenteredAreaCode(Blockly, operation, drawArg(block, 'X1'), drawArg(block, 'Y1'), drawArg(block, 'WIDTH'), drawArg(block, 'HEIGHT'), ...drawPadding(block));
@@ -1795,23 +1795,23 @@ gosub ${name}${suffix}
     return pfDrawBlockCode(Blockly, 'area', operation, ['X1', 'Y1', 'X2', 'Y2'].map((name) => drawArg(block, name)));
   };
 
-  Blockly.BBasic['background_fill_circle'] = function(block) {
+  Blockly.BBasic.forBlock['background_fill_circle'] = function(block) {
     return pfDrawCircleCode(Blockly, block.getFieldValue('OPERATION'), drawArg(block, 'X'), drawArg(block, 'Y'), drawArg(block, 'RADIUS'), ...drawPadding(block), block.getFieldValue('SPREAD') === 'TRUE', block.getFieldValue('STRETCH') === 'TRUE');
   };
 
-  Blockly.BBasic['background_flood_fill'] = function(block) {
+  Blockly.BBasic.forBlock['background_flood_fill'] = function(block) {
     return pfDrawBlockCode(Blockly, 'fill', block.getFieldValue('OPERATION'), [drawArg(block, 'X'), drawArg(block, 'Y')]);
   };
   // Generate terrain: the side is bits 1-0 of the header (0 bottom, 1 top, 2 left, 3 right).
   const TERRAIN_SIDES = {BOTTOM: 0, TOP: 1, LEFT: 2, RIGHT: 3};
-  Blockly.BBasic['background_generate_terrain'] = function(block) {
+  Blockly.BBasic.forBlock['background_generate_terrain'] = function(block) {
     return pfDrawBlockCode(Blockly, 'terrain', 'on', [drawArg(block, 'MIN', '3'), drawArg(block, 'MAX', '6'), drawArg(block, 'ROUGH', '2'), `((${drawArg(block, 'OVER', '0')}) & 15) + ((${drawArg(block, 'CAVES', '0')}) & 7) * 16${block.getFieldValue('TILE') === 'TRUE' ? ' + 128' : ''}`, 'rand'], TERRAIN_SIDES[block.getFieldValue('SIDE')] || 0);
   };
-  Blockly.BBasic['background_generate_terrain_done'] = function(block) {
+  Blockly.BBasic.forBlock['background_generate_terrain_done'] = function(block) {
     return [pfDrawTerrainDoneCode(Blockly, TERRAIN_DONE_WHICH[block.getFieldValue('WHICH')] ?? 4), Blockly.BBasic.ORDER_ATOMIC];
   };
   // The same as the condition block, with the blocks to run inside: they run in the one frame the condition is true.
-  Blockly.BBasic['background_when_terrain_done'] = function(block) {
+  Blockly.BBasic.forBlock['background_when_terrain_done'] = function(block) {
     const condition = pfDrawTerrainDoneCode(Blockly, TERRAIN_DONE_WHICH[block.getFieldValue('WHICH')] ?? 4);
     const body = Blockly.BBasic.statementToCode(block, 'DO').trim();
     if (condition === '0') return '';
@@ -1825,12 +1825,12 @@ ${body}
 `;
   };
   // Playfield gravity: the whole playfield is the corners 0, 0 and 255, 255 (the engine cuts them to the playfield).
-  Blockly.BBasic['background_gravity'] = function(block) {
+  Blockly.BBasic.forBlock['background_gravity'] = function(block) {
     const whole = block.getFieldValue('WHOLE') !== 'FALSE';
     return pfDrawBlockCode(Blockly, 'gravity', 'flip', [...(whole ? ['0', '0', '255', '255'] : ['X1', 'Y1', 'X2', 'Y2'].map((name) => drawArg(block, name))), drawArg(block, 'DELAY')]);
   };
   // The same as the condition block, with the blocks to run inside: they run in the one frame after the playfield gravity finished.
-  Blockly.BBasic['background_when_gravity_done'] = function(block) {
+  Blockly.BBasic.forBlock['background_when_gravity_done'] = function(block) {
     const condition = pfDrawGravityPulseCode(Blockly);
     const body = Blockly.BBasic.statementToCode(block, 'DO').trim();
     if (condition === '0') return '';
@@ -1843,17 +1843,17 @@ ${body}
 @ _gravitydone_${number}_end
 `;
   };
-  Blockly.BBasic['background_gravity_done'] = function() {
+  Blockly.BBasic.forBlock['background_gravity_done'] = function() {
     return [pfDrawGravityDoneCode(Blockly), Blockly.BBasic.ORDER_ATOMIC];
   };
-  Blockly.BBasic['background_draw_speed'] = function(block) {
+  Blockly.BBasic.forBlock['background_draw_speed'] = function(block) {
     return pfDrawSpeedCode(Blockly, drawArg(block, 'STEPS', '0'));
   };
-  Blockly.BBasic['background_flood_fill_stop'] = function() {
+  Blockly.BBasic.forBlock['background_flood_fill_stop'] = function() {
     return pfDrawStopFillCode(Blockly);
   };
   // (The lines before the last one are hoisted in front of whatever uses the value, as the area check's are.)
-  Blockly.BBasic['background_flood_fill_done'] = function() {
+  Blockly.BBasic.forBlock['background_flood_fill_done'] = function() {
     return [pfDrawFillDoneCode(Blockly), Blockly.BBasic.ORDER_ATOMIC];
   };
 
@@ -2302,7 +2302,7 @@ ${body}
     return lines.join('\n');
   };
 
-  Blockly.BBasic['background_offset'] = function(block) {
+  Blockly.BBasic.forBlock['background_offset'] = function(block) {
     const config = (useConfigurationStorage() && useConfigurationStorage().value) || {};
     // (The PXE kernel has no coprocessor program of the app to move the playfield.)
     if (config.pxe) {
@@ -2394,7 +2394,7 @@ ${body}
       `gosub ${name}${suffixOf(name)}`].join('\n') + '\n';
   };
 
-  Blockly.BBasic[`background_get_pixel`] = function(block) {
+  Blockly.BBasic.forBlock[`background_get_pixel`] = function(block) {
     // Block for getting a playfield pixel
     const argumentX = Blockly.BBasic.valueToCode(block, 'X',
         Blockly.BBasic.ORDER_ASSIGNMENT) || '0';
@@ -2473,21 +2473,21 @@ ${body}
     return [preamble.length ? `${preamble.join('\n')}\n${code}` : code, Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic[`background_change_pixel`] = function(block) {
+  Blockly.BBasic.forBlock[`background_change_pixel`] = function(block) {
     return pfDrawBlockCode(Blockly, 'pixel', block.getFieldValue('OPERATION'), [drawArg(block, 'X'), drawArg(block, 'Y')]);
   };
 
-  Blockly.BBasic[`background_change_hv_line`] = function(block) {
+  Blockly.BBasic.forBlock[`background_change_hv_line`] = function(block) {
     const kind = block.getFieldValue('DIRECTION') === 'pfvline' ? 'vline' : 'hline';
     return pfDrawBlockCode(Blockly, kind, block.getFieldValue('OPERATION'), [drawArg(block, 'X'), drawArg(block, 'Y'), drawArg(block, 'LENGTH', '2')],
         kind === 'vline' ? 4 : 0);
   };
 
-  Blockly.BBasic[`background_draw_line`] = function(block) {
+  Blockly.BBasic.forBlock[`background_draw_line`] = function(block) {
     return pfDrawBlockCode(Blockly, 'line', block.getFieldValue('OPERATION'), ['X1', 'Y1', 'X2', 'Y2'].map((name) => drawArg(block, name)));
   };
 
-  Blockly.BBasic[`background_clear`] = function(block) {
+  Blockly.BBasic.forBlock[`background_clear`] = function(block) {
     // Block for clearing every playfield pixel
     return `pfclear\n`;
   };
@@ -2506,13 +2506,13 @@ ${body}
   const BACKGROUND_SCROLL_ROW_DELTA = {up: -1, down: 1, upup: -2, downdown: 2};
 
   // The block that scrolls only the colors runs the same code as Background scroll with its colors-only mode on.
-  Blockly.BBasic['background_scroll_colors'] = function(block) {
+  Blockly.BBasic.forBlock['background_scroll_colors'] = function(block) {
     const fields = {DIRECTION: block.getFieldValue('DIRECTION'), STOPATEDGE: block.getFieldValue('STOPATEDGE'),
       COLORS: 'FALSE', COLORS_ONLY: 'TRUE', PFCOLORS: block.getFieldValue('PFCOLORS'), BKCOLORS: block.getFieldValue('BKCOLORS')};
-    return Blockly.BBasic['background_scroll']({id: block.id, getFieldValue: (name) => fields[name]});
+    return Blockly.BBasic.forBlock['background_scroll']({id: block.id, getFieldValue: (name) => fields[name]});
   };
 
-  Blockly.BBasic[`background_scroll`] = function(block) {
+  Blockly.BBasic.forBlock[`background_scroll`] = function(block) {
     const direction = block.getFieldValue('DIRECTION');
     const delta = BACKGROUND_SCROLL_ROW_DELTA[direction];
     // DPC+'s pfscroll takes the number of rows to move (255 is one row the other way) rather than a direction, only
@@ -2899,7 +2899,7 @@ ${body}
   // Runs its blocks once when background_scroll lands on the chosen edge (see
   // setEdgeFlag in background_scroll above) - the same flag-then-clear shape
   // as emitFadeFinishedWatch.
-  Blockly.BBasic[`background_scroll_edge_reached`] = function(block) {
+  Blockly.BBasic.forBlock[`background_scroll_edge_reached`] = function(block) {
     const edge = block.getFieldValue('EDGE');
     const code = Blockly.BBasic.statementToCode(block, 'DO').trim();
     const resolveVar = (canonicalName) =>
@@ -2988,9 +2988,9 @@ ${body}
       `@ ${doneLabel}`,
     ].join('\n') + '\n';
   };
-  Blockly.BBasic[`background_scroll_set_row`] = (block) => scrollToRowCode(Blockly.BBasic.valueToCode(block, 'ROW', Blockly.BBasic.ORDER_ADDITION) || '0');
+  Blockly.BBasic.forBlock[`background_scroll_set_row`] = (block) => scrollToRowCode(Blockly.BBasic.valueToCode(block, 'ROW', Blockly.BBasic.ORDER_ADDITION) || '0');
   // "Reset playfield scroll": the scroll goes back to the top row, as when a background is switched to.
-  Blockly.BBasic[`background_scroll_reset`] = () => {
+  Blockly.BBasic.forBlock[`background_scroll_reset`] = () => {
     const config = (useConfigurationStorage() && useConfigurationStorage().value) || {};
     const resolveVar = (canonicalName) => Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     // The standard kernel with no background taller than the screen: the rows pfscroll has turned up (the row at the top, rowVar, see
@@ -3075,7 +3075,7 @@ ${body}
   };
 
   // Starts a Playfield transition: the Playfield scroll blocks then bring the chosen background in a row at a time (see background_scroll).
-  Blockly.BBasic[`background_transition`] = function(block) {
+  Blockly.BBasic.forBlock[`background_transition`] = function(block) {
     const config = (useConfigurationStorage() && useConfigurationStorage().value) || {};
     // DPC+ and PXE: the tall scroll brings the rows in (see dpcPlusTransitionStepLines in generators/bbasic.js).
     if (config.kernel === 'dpcplus') {
@@ -3099,7 +3099,7 @@ ${body}
       ` ${resolveVar(backgroundTransitionCountVarName())} = 0\n`;
   };
 
-  Blockly.BBasic[`background_scroll_position`] = function(block) {
+  Blockly.BBasic.forBlock[`background_scroll_position`] = function(block) {
     const resolveVar = (canonicalName) =>
       Blockly.BBasic.nameDB_.getName(canonicalName, Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     // The tall scrolling of DPC+ and PXE (see background_scroll) keeps the thin row at the top of the view: the background's row is it divided
@@ -3123,7 +3123,7 @@ ${body}
       Blockly.BBasic.ORDER_ATOMIC];
   };
 
-  Blockly.BBasic[`draw_screen`] = function(block) {
+  Blockly.BBasic.forBlock[`draw_screen`] = function(block) {
     // Draw screen. (DPC+ and PXE keep the sprite colors in tables, not in player0color and player1color.)
     if (((useConfigurationStorage() || {}).value || {}).kernel === 'dpcplus') return 'drawscreen\n';
     return 'COLUP1 = player1color\n' +
@@ -3137,7 +3137,7 @@ ${body}
   // multi-frame effect in this codebase. The countdown is the low 7 bits of "shakescreen"
   // (bit 7 stays clear, which the per-frame check turns into the right value before the
   // kernel ever reads it), so it is limited to SHAKE_SCREEN_MAX_FRAMES.
-  Blockly.BBasic[`screen_shake`] = function(block) {
+  Blockly.BBasic.forBlock[`screen_shake`] = function(block) {
     const shakeVar = Blockly.BBasic.nameDB_.getName('shakescreen', Blockly.Names.DEVELOPER_VARIABLE_TYPE);
     const frames = (Blockly.BBasic.valueToCode(block, 'FRAMES', Blockly.BBasic.ORDER_ASSIGNMENT) || '0').trim();
     if (/^\d+$/.test(frames)) {
@@ -3166,7 +3166,7 @@ ${body}
   // scanline off out of 200-ish is not visually meaningful for a coarse,
   // trig-free row-height setting - same tolerance this codebase already
   // accepts for DIRECTION16_STEPS' own coarse approximation.
-  Blockly.BBasic[`background_set_dpc_plus_row_height`] = function(block) {
+  Blockly.BBasic.forBlock[`background_set_dpc_plus_row_height`] = function(block) {
     const target = block.getInputTargetBlock('SCANLINES');
     const literal = target && target.type === 'math_number' ? Number(target.getFieldValue('NUM')) : null;
     let fracInc;

@@ -9,7 +9,6 @@ import {BIT_ICON, DATA_ICON} from './icon';
 import {PICK_BY, appendIdInput, isIdMode, nameOrIdMixin, pickByField} from './name-or-id';
 import {sceneOfTable, sceneValueNotes, sceneTriggerExtraRows} from '../utils/scene';
 
-const DATA_COLOR = 'rgb(121, 85, 72)';
 
 // batari Basic's "data" statement caps a table at 256 elements (it's a
 // read-only lookup table baked into ROM, indexed like an array - not a
@@ -123,7 +122,7 @@ Blockly.Blocks['data_get_element'] = {
         .appendField('at index');
     this.setInputsInline(true);
     this.setOutput(true, 'Number');
-    this.setColour(DATA_COLOR);
+    this.setStyle('data_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'Reads a value from the data table with this ID.' :
         'Reads a value from a data table.'));
   },
@@ -137,7 +136,7 @@ Blockly.Blocks['data_table_size'] = {
     appendTablePick(this, 'Size of data table');
     this.setInputsInline(true);
     this.setOutput(true, 'Number');
-    this.setColour(DATA_COLOR);
+    this.setStyle('data_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'The number of values in the data table with this ID.' :
         'The number of values in a data table.'));
   },
@@ -163,7 +162,7 @@ Blockly.Blocks['data_get_bit'] = {
         .appendField('at index');
     this.setInputsInline(true);
     this.setOutput(true, 'Boolean');
-    this.setColour(DATA_COLOR);
+    this.setStyle('data_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'Checks a bit of a value from the data table with this ID.' :
         'Checks a bit of a value from a data table.'));
   },

@@ -18,7 +18,7 @@ goog.require('Blockly.BBasic');
 
 
 export default (Blockly) => {
-  Blockly.BBasic['math_number'] = function(block) {
+  Blockly.BBasic.forBlock['math_number'] = function(block) {
   // Numeric value. Accepts decimal, hexadecimal written as $1F or 0x1F, and
   // binary written as %1010 or 0b1010.
     const raw = String(block.getFieldValue('NUM')).trim();
@@ -41,7 +41,7 @@ export default (Blockly) => {
     return [code, order];
   };
 
-  Blockly.BBasic['math_arithmetic'] = function(block) {
+  Blockly.BBasic.forBlock['math_arithmetic'] = function(block) {
   // Basic arithmetic operators, and power.
     const OPERATORS = {
       'ADD': [' + ', Blockly.BBasic.ORDER_ADDITION],
@@ -114,7 +114,7 @@ export default (Blockly) => {
     'ATAN': (n) => Math.atan(n) / Math.PI * 180,
   };
 
-  Blockly.BBasic['math_single'] = function(block) {
+  Blockly.BBasic.forBlock['math_single'] = function(block) {
   // Math operators with single operand.
     const operator = block.getFieldValue('OP');
     if (operator == 'NEG') {
@@ -150,7 +150,7 @@ export default (Blockly) => {
       `typed-in number (no floating point or trig on the 2600).${fixSuggestion}`);
   };
 
-  Blockly.BBasic['math_abs_set'] = function(block) {
+  Blockly.BBasic.forBlock['math_abs_set'] = function(block) {
   // Player coordinates and other bBasic values are unsigned bytes, so a
   // negative number only exists as its two's-complement wraparound (128-255
   // represents -128..-1) - making that positive needs a branch, which is
@@ -170,7 +170,7 @@ export default (Blockly) => {
     ].join('\n') + '\n';
   };
 
-  Blockly.BBasic['math_constant'] = function(block) {
+  Blockly.BBasic.forBlock['math_constant'] = function(block) {
   // Constants: PI, E, the Golden Ratio, sqrt(2), 1/sqrt(2), INFINITY.
     const CONSTANTS = {
       'PI': ['Math.PI', Blockly.BBasic.ORDER_MEMBER],
@@ -184,7 +184,7 @@ export default (Blockly) => {
     return CONSTANTS[block.getFieldValue('CONSTANT')];
   };
 
-  Blockly.BBasic['math_number_property'] = function(block) {
+  Blockly.BBasic.forBlock['math_number_property'] = function(block) {
   // Check if a number is even, odd, prime, whole, positive, or negative
   // or if it is divisible by certain number. Returns true or false.
     const numberToCheck = Blockly.BBasic.valueToCode(block, 'NUMBER_TO_CHECK',
@@ -242,7 +242,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_EQUALITY];
   };
 
-  Blockly.BBasic['math_change'] = function(block) {
+  Blockly.BBasic.forBlock['math_change'] = function(block) {
   // Add to a variable in place. Unlike JS, a bB variable is always a plain
   // byte - there's no "undefined"/non-number case to guard against, so this
   // is a plain addition (the stock Blockly JS generator's "typeof x ==
@@ -255,11 +255,11 @@ export default (Blockly) => {
   };
 
   // Rounding functions have a single operand.
-  Blockly.BBasic['math_round'] = Blockly.BBasic['math_single'];
+  Blockly.BBasic.forBlock['math_round'] = Blockly.BBasic.forBlock['math_single'];
   // Trigonometry functions have a single operand.
-  Blockly.BBasic['math_trig'] = Blockly.BBasic['math_single'];
+  Blockly.BBasic.forBlock['math_trig'] = Blockly.BBasic.forBlock['math_single'];
 
-  Blockly.BBasic['math_on_list'] = function(block) {
+  Blockly.BBasic.forBlock['math_on_list'] = function(block) {
   // Math functions for lists.
     const func = block.getFieldValue('OP');
     let list; let code; let functionName;
@@ -389,7 +389,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['math_modulo'] = function(block) {
+  Blockly.BBasic.forBlock['math_modulo'] = function(block) {
   // Remainder computation.
     const argument0 = Blockly.BBasic.valueToCode(block, 'DIVIDEND',
         Blockly.BBasic.ORDER_MODULUS) || '0';
@@ -399,7 +399,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_MODULUS];
   };
 
-  Blockly.BBasic['math_constrain'] = function(block) {
+  Blockly.BBasic.forBlock['math_constrain'] = function(block) {
   // Constrain a number between two limits.
     const argument0 = Blockly.BBasic.valueToCode(block, 'VALUE',
         Blockly.BBasic.ORDER_NONE) || '0';
@@ -412,7 +412,7 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['math_random_int'] = function(block) {
+  Blockly.BBasic.forBlock['math_random_int'] = function(block) {
   // Random integer between [X] and [Y].
     const argument0 = Blockly.BBasic.valueToCode(block, 'FROM',
         Blockly.BBasic.ORDER_NONE) || '0';
@@ -434,12 +434,12 @@ export default (Blockly) => {
     return [code, Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['math_random_float'] = function(block) {
+  Blockly.BBasic.forBlock['math_random_float'] = function(block) {
   // Random fraction between 0 and 1.
     return ['Math.random()', Blockly.BBasic.ORDER_FUNCTION_CALL];
   };
 
-  Blockly.BBasic['math_atan2'] = function(block) {
+  Blockly.BBasic.forBlock['math_atan2'] = function(block) {
   // Arctangent of point (X, Y) in degrees from -180 to 180.
     const argument0 = Blockly.BBasic.valueToCode(block, 'X',
         Blockly.BBasic.ORDER_NONE) || '0';

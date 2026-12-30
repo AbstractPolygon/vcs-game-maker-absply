@@ -1,5 +1,5 @@
-<category name="Event" colour="rgb(39, 176, 176)">
-    <category name="Title screen" colour="rgb(39, 176, 176)">
+<category name="Event" categorystyle="event_category">
+    <category name="Title screen" categorystyle="event_category">
         <block type="event_block">
         <field name="EVENT">title_start</field>
         <statement name="DO">

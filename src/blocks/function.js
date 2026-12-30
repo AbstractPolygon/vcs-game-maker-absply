@@ -7,7 +7,6 @@ import {acceptAnyDropdownValue} from './subroutine';
 // Distinct from subroutine.js's SUBROUTINE_COLOR (teal) so the two families
 // read as related-but-different at a glance - functions return a value and
 // take arguments, subroutines don't.
-const FUNCTION_COLOR = 'rgb(0, 151, 167)';
 
 const MAX_FUNCTION_ARGS = 6;
 
@@ -104,7 +103,7 @@ Blockly.Blocks['function_define'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(FUNCTION_COLOR);
+    this.setStyle('function_blocks');
     this.setTooltip('A function that returns a value. Call it with "Call function".');
   },
 };
@@ -123,7 +122,7 @@ Blockly.Blocks['function_param_get'] = {
             Array.from({length: MAX_FUNCTION_ARGS}, (_, i) => [`${i + 1}`, `${i + 1}`]),
         ), 'INDEX');
     this.setOutput(true, 'Number');
-    this.setColour(FUNCTION_COLOR);
+    this.setStyle('function_blocks');
     this.setTooltip('Reads one of the function\'s arguments.');
   },
 };
@@ -138,7 +137,7 @@ Blockly.Blocks['function_return'] = {
         .appendField('Return');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(FUNCTION_COLOR);
+    this.setStyle('function_blocks');
     this.setTooltip('Ends the function now with this value as its result. Can be used on several branches.');
   },
 };
@@ -235,6 +234,8 @@ function ensureFunctionCallListener(workspace) {
   if (!workspace || workspace.isFlyout || workspace.functionCallListener_) return;
   workspace.functionCallListener_ = true;
   workspace.addChangeListener((event) => {
+    // (Not for scrolling, zooming, clicking or selecting: no name changes then.)
+    if (event.isUiEvent) return;
     cascadeFunctionRename(workspace, event);
     fixFunctionCallNames(workspace);
   });
@@ -316,7 +317,7 @@ const appendFunctionCallFields = (block) => {
     block.appendValueInput(`ARG${i}`).setCheck('Number');
   }
   block.setInputsInline(true);
-  block.setColour(FUNCTION_COLOR);
+  block.setStyle('function_blocks');
   if (block.workspace) ensureFunctionCallListener(block.workspace);
   // (The first function of the canvas for a block made with none named, in the toolbox too: see blocks/name-dropdown.js.)
   pickFirstName(block, 'NAME', definedFunctionNames);

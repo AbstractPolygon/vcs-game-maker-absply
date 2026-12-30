@@ -635,10 +635,10 @@ export default (Blockly, B) => {
     const dbl = this.options.doubleBuffer;
     const subroutines = [...(data.shown && !dbl ? ['@_scoreplot', 'asm', ...fontLines,
       // (Written in the time between frames, so the screen never shows the digits half written.)
-      '@_scorewait', 'lda visibleover', 'bne _scorewait', ...this.scoreColorWork(), ...fillLines, ...digitLines,
+      ...this.visibleWait('_scorewait'), ...this.scoreColorWork(), ...fillLines, ...digitLines,
       ...barLines, ...plotLines, ...scoreTables, 'end'] : []),
     ...(data.shown && dbl ? ['@_scoreplot', 'asm', ...fillLines, ...(bars ? [1, 2].flatMap(barPlotLines) : []), ...plotLines, ...scoreTables, 'end',
-      '@_scorewrite', 'asm', 'lda doublebufferstate', 'bne _scorewrite1', '@_scorewait', 'lda visibleover', 'bne _scorewait', '@_scorewrite1',
+      '@_scorewrite', 'asm', 'lda doublebufferstate', 'bne _scorewrite1', ...this.visibleWait('_scorewait'), '@_scorewrite1',
       ...fontLines, ...this.scoreColorWork(), ...digitLines, ...(bars ? [1, 2].flatMap(barCharLines) : []), 'rts', 'end'] : []),
     ...(this.scoreBcdUsed ? ['asm',
       // temp1 as decimal digits: temp2 the hundreds (by 200 and 100), temp3 the tens (by 80, 40, 20 and 10, each a bit) and the ones.

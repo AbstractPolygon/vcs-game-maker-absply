@@ -9,8 +9,8 @@ import {processDataTablesStorageDefaults} from './data';
 import {availableSceneObjects, decodeScene, isSceneTable, sceneObjectLabel, sceneOfTable} from '../utils/scene';
 import {SCENE_ICON} from './icon';
 import {PICK_BY, appendIdInput, isIdMode, nameOrIdMixin, pickByField} from './name-or-id';
+import {FieldPoolDropdown} from './sprite-pool';
 
-const SCENE_COLOR = 'rgb(0, 137, 123)';
 
 // The scenes are the Data cards that the Scene tab makes; read afresh each time the dropdown opens so new, renamed and deleted ones show.
 export const buildSceneOptions = () => {
@@ -40,7 +40,7 @@ Blockly.Blocks['scene_set'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'Sets up the scene with this ID.' :
         'Sets up a scene from the Scene tab.'));
   },
@@ -53,7 +53,7 @@ Blockly.Blocks['scene_mark'] = {
     this.appendDummyInput().appendField('scene shown').appendField(new Blockly.FieldNumber(0, 0, 255, 1), 'SCENE');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
   },
 };
 
@@ -65,7 +65,7 @@ Blockly.Blocks['scene_bytes'] = {
         .appendField(new Blockly.FieldNumber(0, 0, 65535, 1), 'NUM').appendField(new Blockly.FieldDropdown([['start', 's'], ['end', 'e']]), 'EDGE');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
   },
 };
 
@@ -76,7 +76,7 @@ Blockly.Blocks['scene_active_if'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
   },
 };
 
@@ -85,7 +85,7 @@ Blockly.Blocks['trigger_clear'] = {
     this.appendDummyInput().appendField('triggers: new frame');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
   },
 };
 
@@ -105,7 +105,31 @@ Blockly.Blocks['trigger_check'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
+  },
+};
+
+// The colliding sprite of a trigger that sets up a scene (inside trigger_check, see collidingLoadBlocks in utils/scene.js): puts the sprite that
+// set it off, one of SPRITES, at X, Y ('': that one left as it is); and the blocks that do not run when that sprite is SPRITES, the one in
+// place NUM (from 0) of the trigger's sprites.
+Blockly.Blocks['trigger_colliding_set'] = {
+  init: function() {
+    this.appendDummyInput().appendField('colliding sprite of').appendField(new Blockly.FieldTextInput(''), 'SPRITES')
+        .appendField('to').appendField(new Blockly.FieldTextInput(''), 'X').appendField(new Blockly.FieldTextInput(''), 'Y');
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setStyle('scene_blocks');
+  },
+};
+
+Blockly.Blocks['trigger_colliding_not'] = {
+  init: function() {
+    this.appendDummyInput().appendField('colliding sprite is not').appendField(new Blockly.FieldNumber(0, 0, 255, 1), 'NUM')
+        .appendField(new Blockly.FieldTextInput(''), 'SPRITES');
+    this.appendStatementInput('DO');
+    this.setPreviousStatement(true, null);
+    this.setNextStatement(true, null);
+    this.setStyle('scene_blocks');
   },
 };
 
@@ -143,7 +167,7 @@ Blockly.Blocks['trigger_on'] = {
   ...nameOrIdMixin({
     name: (block) => block.appendDummyInput('TRIGGER_NAME')
         .appendField(new Blockly.FieldDropdown(buildTriggerOptions), 'TRIGGER')
-        .appendField(new Blockly.FieldDropdown(TRIGGER_BY_OPTIONS), 'BY'),
+        .appendField(new FieldPoolDropdown(TRIGGER_BY_OPTIONS), 'BY'),
     id: (block) => {
       appendIdInput(block, 'TRIGGER_NUM', 1);
       appendIdInput(block, 'SCENE', 0, 'of scene ID');
@@ -158,7 +182,7 @@ Blockly.Blocks['trigger_on'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'Runs the blocks inside when a sprite touches the trigger with this number.' :
         'Runs the blocks inside once when a sprite touches a trigger.'));
   },
@@ -197,7 +221,7 @@ Blockly.Blocks['scene_point_get'] = {
         .appendField(new Blockly.FieldDropdown(buildScenePointOptions), 'NAME')
         .appendField(new Blockly.FieldDropdown([['X', 'x'], ['Y', 'y']]), 'AXIS');
     this.setOutput(true, 'Number');
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
     this.setTooltip('The X or Y of a reference point of the showing scene.');
   },
 };
@@ -211,7 +235,7 @@ Blockly.Blocks['scene_point_move'] = {
         .appendField(new Blockly.FieldDropdown(buildScenePointOptions), 'NAME');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
     this.setTooltip('Puts a sprite at a reference point of the showing scene.');
   },
 };
@@ -221,10 +245,10 @@ Blockly.Blocks['trigger_fired'] = {
     this.appendDummyInput()
         .appendField(`${SCENE_ICON} Trigger`)
         .appendField(new Blockly.FieldDropdown(buildTriggerOptions), 'TRIGGER')
-        .appendField(new Blockly.FieldDropdown(TRIGGER_BY_OPTIONS), 'BY')
+        .appendField(new FieldPoolDropdown(TRIGGER_BY_OPTIONS), 'BY')
         .appendField('fired');
     this.setOutput(true, 'Boolean');
-    this.setColour(SCENE_COLOR);
+    this.setStyle('scene_blocks');
     this.setTooltip('True for one frame when a sprite touches a trigger.');
   },
 };

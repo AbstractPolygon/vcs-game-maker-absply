@@ -1093,7 +1093,25 @@ export default defineComponent({
         tiles.push({id, pixels: rows});
         return id;
       };
-      if (pixels.length !== background.pixels.length) {
+      // The whole picture flipped (the toolbar's Flip buttons with nothing selected): the map is turned, each cell's tile turned with it,
+      // and no tile changes. (Taken as drawing, each cell put its new pixels in its tile, and a tile used in two cells took the last one's;
+      // asked 2026-12-28.) Upside down only when the cells fill the picture's rows, or they would move.
+      const sameRows = (a, b) => a.length === b.length && a.every((row, y) => (row || []).length === (b[y] || []).length && row.every((bit, x) => !bit === !b[y][x]));
+      const flipped = pixels.length === shown.length && !sameRows(pixels, shown) && background.tileMap &&
+        (sameRows(pixels, shown.map((row) => [...row].reverse())) ? 'mirror' :
+          pixels.length % height === 0 && sameRows(pixels, [...shown].reverse()) ? 'flip' : null);
+      const turnCell = (cell) => {
+        const parts = cellParts(cell);
+        if (typeof parts.id !== 'number') return cell;
+        return cellOf(parts.id, flipped === 'mirror' ? !parts.mirror : parts.mirror, flipped === 'flip' ? !parts.flip : parts.flip);
+      };
+      if (flipped === 'mirror') {
+        background.tileMap = background.tileMap.map((cells) => cells.map(turnCell).reverse());
+      } else if (flipped === 'flip') {
+        const cellRows = pixels.length / height;
+        const map = background.tileMap.map((cells) => cells.slice());
+        background.tileMap = [...map.slice(0, cellRows).reverse().map((cells) => cells.map(turnCell)), ...map.slice(cellRows)];
+      } else if (pixels.length !== background.pixels.length) {
         background.tileMap = mapOfPixels(pixels, height, tiles, addTile, width);
       } else {
         const stamp = stampFor();
@@ -1124,7 +1142,9 @@ export default defineComponent({
         }
         background.tileMap = map;
       }
-      background.pixels = pixels;
+      // (After a flip the pixels are the turned map's, which the picture shows once it takes them in.)
+      background.pixels = flipped ? pixelsOfMap(background.tileMap, height, tiles, pixels.length, width) : pixels;
+      if (flipped) shownMappedPixels.set(background.id, background.pixels.map((row) => [...row]));
       saveTileSet({...tileSet.value, tiles});
       recordTiles(before, `mapped-${background.id}`);
     };

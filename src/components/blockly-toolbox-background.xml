@@ -1,5 +1,5 @@
-<category name="Playfield" colour="rgb(255, 152, 0)">
-    <category name="Select next background" colour="#ffa500">
+<category name="Playfield" categorystyle="playfield_category">
+    <category name="Select next background" categorystyle="background_category">
         <block type="event_block">
         <field name="EVENT">gameplay_start</field>
         <statement name="DO">
@@ -86,7 +86,7 @@
         </block>
     </category>
 
-    <category name="Sweeep left to right while flipping" colour="#ffa500">    
+    <category name="Sweeep left to right while flipping" categorystyle="background_category">    
         <variables>
             <variable id="@TCo}exxrx-J#3(biI(Y">Block X Coord</variable>
         </variables>
@@ -147,7 +147,7 @@
         </block>
     </category>
 
-    <category name="Change colors according to switches" colour="#ffa500">    
+    <category name="Change colors according to switches" categorystyle="background_category">    
     
         <block type="controls_if">
             <value name="IF0">
@@ -226,7 +226,7 @@
     
     </category>
 
-    <category name="Scroll with joystick" colour="#ffa500">
+    <category name="Scroll with joystick" categorystyle="background_category">
 
         <block type="controls_if">
             <value name="IF0">

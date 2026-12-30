@@ -1,5 +1,7 @@
 'use strict';
 
+import {giveCopyIds} from '../hooks/block-warnings';
+
 // Sprite pool blocks (blocks/sprite-pool.js) are not built as they are: the build puts ordinary blocks in their place in the project's XML (the project on
 // screen is not touched), the same way the "Set scene" blocks are (see utils/scene.js). The blocks inside a pool block that name the "pool sprite"
 // (the player list's "pool" choice, the "playerpool..." names of the other lists) are copied once for each sprite of the pool, each copy naming that sprite.
@@ -164,7 +166,7 @@ export const expandSpritePools = (dom, Blockly, {supported = true, copies = fals
     const first = input && children(input, 'block')[0];
     if (!first) return null;
     const copy = first.cloneNode(true);
-    [copy, ...copy.querySelectorAll('[id]')].forEach((element) => element.removeAttribute('id'));
+    giveCopyIds(copy, true);
     if (!poolTags.has(node)) poolTags.set(node, (poolTagCount += 1));
     [copy, ...copy.querySelectorAll('block[type="sprite_overlap_event"]')].filter((block) => block.getAttribute('type') === 'sprite_overlap_event').forEach((block, index) => {
       const data = block.ownerDocument.createElementNS(block.namespaceURI, 'data');
@@ -376,7 +378,7 @@ export const expandSpritePools = (dom, Blockly, {supported = true, copies = fals
     const rename = (text, from, to) => text.replace(new RegExp(`^player${from}(?!\d)`), `player${to}`);
     const copies = [...poolSprites].filter((n) => n !== sprite).map((n) => {
       const copy = block.cloneNode(true);
-      [copy, ...copy.querySelectorAll('[id]')].forEach((element) => element.removeAttribute('id'));
+      giveCopyIds(copy, true);
       children(copy, 'next').forEach((next) => copy.removeChild(next));
       children(copy, 'statement').forEach((statement) => copy.removeChild(statement));
       copy.querySelectorAll('field').forEach((field) => {
@@ -412,7 +414,7 @@ export const expandSpritePools = (dom, Blockly, {supported = true, copies = fals
     const any = multiFields(node).some((field) => /any$/.test(field.textContent));
     const copies = Array.from({length: high - low + 1}, (_, i) => low + i).map((n) => {
       const copy = node.cloneNode(true);
-      [copy, ...copy.querySelectorAll('[id]')].forEach((element) => element.removeAttribute('id'));
+      giveCopyIds(copy, true);
       children(copy, 'next').forEach((next) => copy.removeChild(next));
       ['POOLFROM', 'POOLTO'].forEach((name) => {
         const field = fieldOf(copy, name); if (field) copy.removeChild(field);

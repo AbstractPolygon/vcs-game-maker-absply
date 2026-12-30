@@ -14,7 +14,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: shows one color as another everywhere.',
   },
   {
@@ -23,7 +23,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'field_dropdown', 'name': 'MODE', 'options': [['score at the bottom', '0'], ['playfield drawn as a 48 pixel sprite', '1'], ['no score, picture to the bottom', '2']]}],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: the screen mode (with or without the score bar, or a 48-pixel sprite).',
   },
   {
@@ -37,7 +37,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: scrolls a wide playfield sideways.',
   },
   {
@@ -47,14 +47,14 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: shows a wide playfield from this column.',
   },
   {
     'type': 'pxe_pf_scroll_get',
     'message0': 'PXE playfield scroll column',
     'output': 'Number',
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: the playfield column at the left edge.',
   },
   {
@@ -67,7 +67,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: the map row a column group starts at (parallax).',
   },
   {
@@ -80,7 +80,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: how fast a column group\'s rows go by.',
   },
   {
@@ -89,7 +89,7 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'input_value', 'name': 'GROUP', 'check': 'Number'}],
     'inputsInline': true,
     'output': 'Number',
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: the map row at the top for a column group.',
   },
   {
@@ -98,14 +98,14 @@ Blockly.defineBlocksWithJsonArray([
     'args0': [{'type': 'input_value', 'name': 'INDEX', 'check': 'Number'}],
     'inputsInline': true,
     'output': 'Number',
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: the color a color is shown as now.',
   },
   {
     'type': 'palette_is_pal',
     'message0': 'PXE console is PAL',
     'output': 'Boolean',
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'PXE only: true for PAL colors, false for NTSC.',
   },
 ]);
@@ -124,7 +124,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'Changes one color of a palette while the game runs.',
   },
   {
@@ -136,7 +136,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'inputsInline': true,
     'output': 'Number',
-    'colour': 'rgb(122, 76, 158)',
+    'style': 'palette_blocks',
     'tooltip': 'The color a palette has as its color 1, 2 or 3 now.',
   },
 ]);

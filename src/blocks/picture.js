@@ -7,7 +7,6 @@ import {PICTURE_ICON} from './icon';
 import {usePicturesStorage} from '../hooks/project';
 import {processPicturesStorageDefaults} from '../utils/pictures-7800';
 
-export const PICTURE_COLOR = '#e53935';
 
 // The pictures, for the dropdowns (made again each time one opens, so a renamed, added or deleted picture shows).
 export const buildPictureOptions = () => {
@@ -28,7 +27,7 @@ Blockly.Blocks['picture_show'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(PICTURE_COLOR);
+    this.setStyle('picture_blocks');
     this.setTooltip('Shows a picture at x and y until it is hidden.');
   },
 };
@@ -38,7 +37,7 @@ Blockly.Blocks['picture_hide'] = {
     this.appendDummyInput().appendField(`${PICTURE_ICON} Hide picture`).appendField(new Blockly.FieldDropdown(buildPictureOptions), 'PICTURE');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(PICTURE_COLOR);
+    this.setStyle('picture_blocks');
     this.setTooltip('Stops drawing a picture shown by a Show picture block.');
   },
 };
@@ -53,7 +52,7 @@ Blockly.Blocks['picture_set_frame'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(PICTURE_COLOR);
+    this.setStyle('picture_blocks');
     this.setTooltip('Puts a picture on a frame (1 is the first).');
   },
 };
@@ -67,7 +66,7 @@ Blockly.Blocks['picture_animation'] = {
         .appendField('animation');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    this.setColour(PICTURE_COLOR);
+    this.setStyle('picture_blocks');
     this.setTooltip('Pauses or resumes a picture\'s animation.');
   },
 };

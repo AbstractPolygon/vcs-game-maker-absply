@@ -311,7 +311,7 @@ export const volumeLimitAsm = (cutVar, labelBase) => [
 
 export default (Blockly) => {
   // Stops what a channel plays: the sound ends, a Loop with it, and music on the channel carries on with its next note.
-  Blockly.BBasic['soundfx_stop'] = function(block) {
+  Blockly.BBasic.forBlock['soundfx_stop'] = function(block) {
     const configurationStorage = useConfigurationStorage();
     if (((configurationStorage && configurationStorage.value) || {}).muteAllAudio) return 'rem Sound muted\n';
     const channel = Blockly.BBasic.normalizeChannel(block.getFieldValue('CHANNEL'));
@@ -322,7 +322,7 @@ export default (Blockly) => {
   };
 
   // Sets the loudest volume a sound or a music note may play at (the writes of the volume look at it).
-  Blockly.BBasic['soundfx_max_volume'] = function(block) {
+  Blockly.BBasic.forBlock['soundfx_max_volume'] = function(block) {
     const configurationStorage = useConfigurationStorage();
     if (((configurationStorage && configurationStorage.value) || {}).muteAllAudio) return 'rem Sound muted\n';
     const value = Blockly.BBasic.valueToCode(block, 'VALUE', Blockly.BBasic.ORDER_NONE) || '15';
@@ -330,7 +330,7 @@ export default (Blockly) => {
     return `temp1 = ${value}\nif temp1 > 15 then temp1 = 15\n${cut} = 15 - temp1\n`;
   };
 
-  Blockly.BBasic['soundfx_play'] = function(block) {
+  Blockly.BBasic.forBlock['soundfx_play'] = function(block) {
     const channel = Blockly.BBasic.normalizeChannel(block.getFieldValue('CHANNEL'));
     const foundSoundEffect = findSoundEffectById(block.getFieldValue('SOUNDFX'));
     if (!foundSoundEffect) {

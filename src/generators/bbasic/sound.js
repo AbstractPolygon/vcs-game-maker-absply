@@ -4,7 +4,7 @@ import {useConfigurationStorage} from '../../hooks/project';
 import {registerSoundDescription, volumeLimitAsm} from './soundfx';
 
 export default (Blockly) => {
-  Blockly.BBasic[`simple_sound_set`] = function(block) {
+  Blockly.BBasic.forBlock[`simple_sound_set`] = function(block) {
     const audc = block.getFieldValue('AUDC');
     const audf = block.getFieldValue('AUDF');
     const audv = block.getFieldValue('AUDV');

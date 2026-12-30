@@ -8,7 +8,6 @@ import {cardOptions} from '../utils/card-refs';
 import {MUSIC_ICON, STOP_ICON} from './icon';
 import {PICK_BY, isIdMode, nameOrIdMixin, pickByField} from './name-or-id';
 
-const MUSIC_COLOR = 'rgb(255, 87, 34)';
 
 // A pattern's length is adjustable (see clampPatternSteps below), but
 // defaults to 16 steps (one bar at 2 steps/beat) and 140 BPM below - the same
@@ -354,7 +353,7 @@ Blockly.Blocks['music_play_song'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'Starts the song with this ID.' :
         'Starts a song from the Music tab.'));
   },
@@ -374,7 +373,7 @@ Blockly.Blocks['music_song_playing'] = {
     this.appendDummyInput('END').appendField('is playing');
     this.setInputsInline(true);
     this.setOutput(true, 'Boolean');
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'True while the song with this ID is playing.' :
         'True while the song is playing.'));
   },
@@ -390,7 +389,7 @@ Blockly.Blocks['music_stop_song'] = {
         .appendField(`${MUSIC_ICON} ${STOP_ICON} Stop music`);
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('Stops the song.');
   },
 };
@@ -409,7 +408,7 @@ Blockly.Blocks['music_pause_song'] = {
         .appendField(`${MUSIC_ICON} Pause music`);
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('Pauses the music until "Unpause music".');
   },
 };
@@ -423,7 +422,7 @@ Blockly.Blocks['music_unpause_song'] = {
         .appendField(`${MUSIC_ICON} Unpause music`);
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('Resumes music frozen by "Pause music". No effect if not paused.');
   },
 };
@@ -439,7 +438,7 @@ Blockly.Blocks['music_song_stopped'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('Runs once when a song that does not loop ends.');
   },
 };
@@ -464,7 +463,7 @@ Blockly.Blocks['music_song_stopped_by_id'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip(() => (isIdMode(this) ? 'Runs once when the song with this ID ends.' :
         'Runs once when this song ends.'));
   },
@@ -483,7 +482,7 @@ Blockly.Blocks['music_sequence_chip_finished'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('Runs once when any Sequence chip finishes.');
   },
 };
@@ -515,7 +514,7 @@ Blockly.Blocks['music_sequence_chip_finished_by_id'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('Runs once when the song\'s Sequence chip at this position finishes.');
   },
 };
@@ -540,7 +539,7 @@ Blockly.Blocks['music_sequence_chip_finished_current_song'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('Runs once when the playing song\'s Sequence chip at this position finishes.');
   },
 };
@@ -565,7 +564,7 @@ Blockly.Blocks['music_sequence_chip_playing_by_id'] = {
         .appendField(new Blockly.FieldNumber(1, 1), 'CHIP_ID')
         .appendField('is playing');
     this.setOutput(true, 'Boolean');
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('True while the song is at the Sequence chip at this position.');
   },
 };
@@ -581,7 +580,7 @@ Blockly.Blocks['music_sequence_chip_playing_current_song'] = {
         .appendField(new Blockly.FieldNumber(1, 1), 'CHIP_ID')
         .appendField('is playing (current song)');
     this.setOutput(true, 'Boolean');
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('True while the playing song is at the Sequence chip at this position.');
   },
 };
@@ -614,7 +613,7 @@ Blockly.Blocks['music_note_played'] = {
     this.setInputsInline(true);
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(MUSIC_COLOR);
+    this.setStyle('music_blocks');
     this.setTooltip('Runs each time a channel starts a note with this instrument.');
   },
 };

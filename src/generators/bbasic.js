@@ -428,9 +428,9 @@ const DPCPLUS_SCRATCH_ARGS = {tableLookupArg1: 'temp5', tableLookupArg2: 'temp6'
 
 /**
  * JavaScript code generator.
- * @type {!Blockly.Generator}
+ * @type {!Blockly.CodeGenerator}
  */
-Blockly.BBasic = new Blockly.Generator('BBasic');
+Blockly.BBasic = new Blockly.CodeGenerator('BBasic');
 
 /**
  * List of illegal variable names.
@@ -591,7 +591,7 @@ Blockly.BBasic.init = function(workspace) {
         !(pxe && /^(text_minikernel_|titlescreen_)/.test(block.type))) :
       (typeof target[key] === 'function' ? target[key].bind(target) : target[key]))});
   }
-  // Call Blockly.Generator's init.
+  // Call Blockly.CodeGenerator's init.
   Object.getPrototypeOf(this).init.call(this);
 
   // Every DISTINCT envelope shape actually used anywhere in the project -
@@ -1192,6 +1192,8 @@ Blockly.BBasic.init = function(workspace) {
   });
   this.pfHitExtras.forEach((player) => this.addPfBoxPlayer(player));
   this.pfHitFeet.forEach((players) => players.forEach((player) => this.addPfBoxPlayer(player)));
+  // (The objects of the path blocks: their searches try cells with the box test, see generators/bbasic/pathfind.js.)
+  pathObjectsOf(workspace.getAllBlocks(false)).forEach(({name}) => this.addPfBoxPlayer(name));
 
   // The sprites a Lock or an Unlock block makes a child (see generators/bbasic/sprite-lock.js), and for each child the parents the
   // Lock blocks give it.
@@ -3014,6 +3016,9 @@ Blockly.BBasic.init = function(workspace) {
   // (Not in the bytes of the Draw blocks' queue, which the engine put in the Display RAM before: see pxeQueuePlacement in pf-draw.js.)
   this.offsetPxePlacement = this.offsetPxeUsed ? pxeOffsetPlacement(workspace.getAllBlocks(false), (Blockly.BBasic.pfDraw && Blockly.BBasic.pfDraw.queueBytes) || []) : {};
   Blockly.BBasic.offsetPxePlacement = this.offsetPxePlacement;
+  // The path blocks' plan (generators/bbasic/pathfind.js): on PXE their bytes in the Display RAM the parts above left.
+  this.pathPlan = planPaths(workspace.getAllBlocks(false), [...((Blockly.BBasic.pfDraw && Blockly.BBasic.pfDraw.queueBytes) || []),
+    ...Object.values(this.offsetPxePlacement).map((at) => parseInt(String(at).replace('$', ''), 16))]);
   // Working bytes that hold a value only while one routine runs (it calls none of the others): the Playfield offset area routine, the PXE offset routine
   // and the AtariVox high score table. They share one pool of slots: a group's first byte is the pool's first, and so on; only the bytes past what the pool has
   // take new slots. Not on DPC+, where a slot can go to the display memory, which an alias does not follow.
@@ -4482,7 +4487,7 @@ Blockly.BBasic.init = function(workspace) {
     this.definitions_['variables'] = (this.definitions_['variables'] ? this.definitions_['variables'] + String.fromCharCode(10) : '') + scratchAliasDims;
   }
   // (PXE: the Draw blocks' queue in the Display RAM, see pxeQueuePlacement in generators/bbasic/pf-draw.js.)
-  const pfDrawQueueDims = ((Blockly.BBasic.pfDraw && Blockly.BBasic.pfDraw.queueDims) || []).join(String.fromCharCode(10));
+  const pfDrawQueueDims = [...((Blockly.BBasic.pfDraw && Blockly.BBasic.pfDraw.queueDims) || []), ...pathDims(this.pathPlan)].join(String.fromCharCode(10));
   if (pfDrawQueueDims) {
     this.definitions_['variables'] = (this.definitions_['variables'] ? this.definitions_['variables'] + String.fromCharCode(10) : '') + pfDrawQueueDims;
   }
@@ -5361,11 +5366,11 @@ Blockly.BBasic.finish = function(code) {
 
   // generateTextMinikernelDims() and the score bars' line of generateConfiguration()
   // need to know whether Score Bar blocks turned pfscore on, but
-  // definitions_ itself is gone by then - Blockly.Generator's  finish()
+  // definitions_ itself is gone by then - Blockly.CodeGenerator's finish()
   // (called right below) deletes it.
   this.pfscoreEnabled = !!this.definitions_['pfscore_enable'];
 
-  // Call Blockly.Generator's finish.
+  // Call Blockly.CodeGenerator's finish.
   code = Object.getPrototypeOf(this).finish.call(this, code);
   // Normalize indents
   code = Blockly.BBasic.normalizeIndents(code);
@@ -5502,6 +5507,8 @@ Blockly.BBasic.finish = function(code) {
         ['box', generatedBoxChecksCall]]);
   const generatedShakeScreenChecks = generateShakeScreenChecks(Blockly);
   const generatedPfDrawStep = generatePfDrawStep(Blockly);
+  // (The path blocks' searches, after the Draw blocks' steps: see generators/bbasic/pathfind.js.)
+  const generatedPathStep = Blockly.BBasic.generatePathStep();
   // (The steps of the Draw blocks (terrain, lines, fill) are in the second half of commongamelogic: the Title Screen loop returns before it, so they run before that return
   // there, with the label of their idle jump renamed: without them a Draw block makes nothing while the Titlescreen Kernel is on.)
   // (Also when "Start title screen" in "Title screen start" keeps the kernel on in "Title screen update": the Draw blocks of the start event go on drawing there, every one of them.)
@@ -5719,7 +5726,7 @@ Blockly.BBasic.finish = function(code) {
   // The blocks of the Title Screen and of the game using each other's flag families: generated again with all flags on bits of their own.
   this.flagOverlayConflict = this.flagOverlay && flagPoolPhaseConflict();
   const commonGameLogicReturn = this.commonGameLogicReturn();
-  const templateData = ({commonGameLogicReturn, generatedDpcPlusAudio, generatedPfDrawStep, generatedBody, generatedBackgrounds, generatedBackgroundColorOverride,
+  const templateData = ({commonGameLogicReturn, generatedDpcPlusAudio, generatedPfDrawStep, generatedPathStep, generatedBody, generatedBackgrounds, generatedBackgroundColorOverride,
     generatedAnimations, generatedDataTables, generatedRomNoiseChecks, generatedPlayerHeightLimitChecks, generatedTitleScreenAnimationChecks,
     generatedRainbowColorGraphics, generatedRainbowColorChecks, generatedMissileFireChecks,
     generatedSeekChecks, generatedLockChecks, generatedBoxChecksCall, generatedWidePartnerSync, generatedPfHitChecks, generatedInertiaChecks, generatedPlatformerChecks, generatedShakeScreenChecks, generatedScoreFlashChecks, generatedSpeechChecks, generatedDpcPlusColorPriming, generatedDpcPlusColorPrimingOnce, generatedDpcPlusColorTables, generatedDpcPlusInitialDrawscreen,
@@ -6404,6 +6411,10 @@ Blockly.BBasic.blockToCode = function(block, opt) {
   if (block) this.flagPhaseBlock = block;
   try {
     return generatorBlockToCode.call(this, block, opt);
+  } catch (error) {
+    // (The block the error is about, for its warning icon on the Blocks tab: see hooks/block-warnings.js.)
+    if (block && block.id && error && typeof error === 'object' && !error.blockId) error.blockId = block.id;
+    throw error;
   } finally {
     this.flagPhaseBlock = previous;
   }
@@ -10689,18 +10700,19 @@ import {dpcTileMarker, dpcTransitionLabel, dpcTransitionMarker} from '../utils/d
 import {runOnceResetLines, runOnceKeepLines, runOnceClearLines, runOnceStartupLines} from '../utils/dpc-ram-flags';
 import {collectChipChannels, createDpcPlusAudioPlan, DPC_AUDIO_SUBROUTINE_NAME, dpcAudioVars, redirectSoundRegisters} from './bbasic/dpcplus-audio';
 import {isIdMode} from '../blocks/name-or-id';
+import pathfind, {planPaths, pathDims, pathObjectsOf} from './bbasic/pathfind';
 
 [background, bit, collision, color, colour, data, event, functionGenerators, input, logic, loops, math, music,
   palette, random, score, sound, soundfx, speech, avoxMemory, sprites, spritePool, spriteLock, spriteOverlap, subroutine, text, textMinikernel, titlescreen, triggers, variables,
-  list]
+  list, pathfind]
     .forEach((init) => init(Blockly));
 // (After the generators are in: "Colliding sprite" wraps some of them, see bbasic/colliding-sprite.js.)
 installCollidingSprite(Blockly);
 
 // With the AtariVox off (Options tab, ROM Options) its blocks build to nothing (a value block says 0): see prepareSpeech.
-Object.keys(Blockly.BBasic).filter((name) => /^(speech_|avox_)/.test(name)).forEach((name) => {
-  const generate = Blockly.BBasic[name];
-  Blockly.BBasic[name] = function(block, ...rest) {
+Object.keys(Blockly.BBasic.forBlock).filter((name) => /^(speech_|avox_)/.test(name)).forEach((name) => {
+  const generate = Blockly.BBasic.forBlock[name];
+  Blockly.BBasic.forBlock[name] = function(block, ...rest) {
     const memoryBlock = /^avox_(memory|highscore)_/.test(name);
     if (!Blockly.BBasic.avoxEnabled && !(memoryBlock && Blockly.BBasic.pxeMemory)) return block.outputConnection ? ['0', Blockly.BBasic.ORDER_ATOMIC] : '';
     return generate.call(this, block, ...rest);

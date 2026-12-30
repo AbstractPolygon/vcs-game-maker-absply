@@ -24,7 +24,7 @@ Blockly.Blocks['math_number'] = {
         },
       ],
       'output': 'Number',
-      'colour': '%{BKY_MATH_HUE}',
+      'style': 'math_blocks',
       'tooltip': 'A number: decimal, hexadecimal like $1F, or binary like %1010.',
       'helpUrl': '',
     });
@@ -179,7 +179,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': '%{BKY_MATH_HUE}',
+    'style': 'math_blocks',
     'tooltip': 'Sets the variable to the absolute value of the number.',
   },
 ]);

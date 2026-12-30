@@ -1,6 +1,7 @@
 import * as Blockly from 'blockly/core';
-import {registerExtension, numberDefaultsExtension} from './extension';
+import {registerExtension, numberDefaultsExtension, ignoreUiEvents} from './extension';
 import {PICK_BY, appendIdInput, isIdMode, nameOrIdMixin, pickByField} from './name-or-id';
+import {FieldPoolDropdown} from './sprite-pool';
 
 // The gravity block's direction starts at 128: down.
 registerExtension('object_gravity_defaults', numberDefaultsExtension({PULL: 3, MAXFALL: 4, ANGLE: 128}));
@@ -9,11 +10,9 @@ import {processPlayerAnimationsStorageDefaults} from '../generators/bbasic/sprit
 import {usePlayerAnimationsStorage, useConfigurationStorage} from '../hooks/project';
 import {playerCount, EXTRA_PLAYER_NUMBER, EXTRA_PLAYER_NAME, PLAYER_NUMBER} from '../utils/pxe';
 import {is7800, projectIs7800, projectSpriteWord} from '../utils/console';
-import {SPRITE_POOL_COLOUR} from './sprite-pool';
+import {playerStyle, styleColour} from './block-styles';
 import {rainbowRangeArgs} from './rainbow-colors';
 import {PLAYER_ICON, MISSILE_ICON, BALL_ICON, COLOR_ICON, HEIGHT_ICON, ANIMATION_ICON, VISIBILITY_ICON, HORIZONTAL_ICON, VERTICAL_ICON, MIRROR_ICON, FRAME_ICON, PLAY_ICON, PAUSE_ICON, PRIORITY_ICON, DATA_ICON, SEEK_ICON, LOCK_ICON, INERTIA_ICON, STOP_ICON} from './icon';
-
-const PRIORITY_COLOUR = '#009688';
 
 // The generated code dispatches on the animation's position in the list
 // ("if player0animation = 2 ..."), not on its id, so the option value is the
@@ -38,7 +37,7 @@ const buildAnimationOptions = (storageFactory) => () => {
 // list itself (buildAnimationOptions) is the SAME shared pool regardless of
 // which player is picked, not a player0-prefixed/player1-prefixed pair of
 // options like a real bB variable name would be.
-const buildAnimationSelectBlock = ({icon, colour, storageFactory}) => {
+const buildAnimationSelectBlock = ({icon, style, storageFactory}) => {
   // Value block: picks an animation by name and reports its number, so it can
   // be plugged into the sprite setter or anywhere else a number is wanted.
   Blockly.Blocks['sprite_player_animation_select'] = {
@@ -48,24 +47,24 @@ const buildAnimationSelectBlock = ({icon, colour, storageFactory}) => {
           .appendField(
               new Blockly.FieldDropdown(buildAnimationOptions(storageFactory)), 'VAR');
       this.setOutput(true, 'Number');
-      this.setColour(colour);
+      this.setStyle(style);
       // No player to pick: every sprite shares the one pool of animations. Plugged into a block that has a player, it takes that
       // player's colour (red for Player 0, blue for Player 1, and so on); unplugged it keeps the plain one.
       const block = this;
       // (Never while a block is being dragged, or on the insertion marker the drag shows: recoloring then rebuilds blocks Blockly is
       // in the middle of connecting and disconnecting.)
-      this.setOnChange(() => {
+      this.setOnChange(ignoreUiEvents(() => {
         if (!block.workspace || block.workspace.isFlyout || block.isInsertionMarker() ||
           (block.workspace.isDragging && block.workspace.isDragging())) return;
         const parentPlayer = block.getParent() && block.getParent().getFieldValue('PLAYER');
-        const wanted = parentPlayer == null ? 'red' :
-          parentPlayer === '1' ? 'blue' : EXTRA_PLAYER_NUMBER.test(parentPlayer) ? extraPlayerColour(parentPlayer) : 'red';
-        if (block.getColour() === Blockly.utils.colour.parse(wanted)) return;
+        const wanted = parentPlayer == null ? playerStyle(0) :
+          parentPlayer === '1' ? playerStyle(1) : EXTRA_PLAYER_NUMBER.test(parentPlayer) ? playerStyle(parentPlayer) : playerStyle(0);
+        if (block.getStyleName() === wanted) return;
         setTimeout(() => {
           if (block.disposed || !block.workspace || block.isInsertionMarker() || block.workspace.isDragging()) return;
-          block.setColour(wanted);
+          block.setStyle(wanted);
         }, 0);
-      });
+      }));
       this.setTooltip('Reports the animation\'s number.');
     },
   };
@@ -87,7 +86,7 @@ const buildAnimationSelectBlock = ({icon, colour, storageFactory}) => {
 // name the way the dropdown needs, so "ID" takes a VALUE input instead of
 // the VAR dropdown. The frame to restart at is only there for a name: it is
 // counted from the frames of that animation when the project is built.
-const buildAnimationSetBlock = ({icon, colour, storageFactory}) => {
+const buildAnimationSetBlock = ({icon, style, storageFactory}) => {
   Blockly.Blocks['sprite_player_set_animation'] = {
     ...nameOrIdMixin({
       name: (block) => block.appendDummyInput('ANIMATION_NAME')
@@ -98,7 +97,7 @@ const buildAnimationSetBlock = ({icon, colour, storageFactory}) => {
     init: function() {
       this.appendDummyInput('PICK')
           .appendField(`${icon} Player`)
-          .appendField(new Blockly.FieldDropdown(PLAYER_DROPDOWN_OPTIONS), 'PLAYER')
+          .appendField(new FieldPoolDropdown(PLAYER_DROPDOWN_OPTIONS), 'PLAYER')
           .appendField(`${ANIMATION_ICON} set animation to`)
           .appendField(pickByField(), PICK_BY);
       this.updatePick_('name');
@@ -114,7 +113,7 @@ const buildAnimationSetBlock = ({icon, colour, storageFactory}) => {
       this.setInputsInline(true);
       this.setPreviousStatement(true);
       this.setNextStatement(true);
-      this.setColour(colour);
+      this.setStyle(style);
       // Same "VAR translation naturally no-ops" reasoning as
       // sprite_player_animation_select's comment just above - VAR here is
       // an animation-list index too, never a "player0..."-prefixed name.
@@ -132,15 +131,15 @@ const buildAnimationSetBlock = ({icon, colour, storageFactory}) => {
 // block (VAR = Animation) already reads this too, just needing "Animation"
 // picked from VAR first - this skips that extra step for the same reason
 // buildAnimationSetBlock skips sprite_player_set's VAR dropdown.
-const buildAnimationIdGetBlock = ({icon, colour}) => {
+const buildAnimationIdGetBlock = ({icon, style}) => {
   Blockly.Blocks['sprite_player_animation_id_get'] = {
     init: function() {
       this.appendDummyInput()
           .appendField(`${icon} Player`)
-          .appendField(new Blockly.FieldDropdown(PLAYER_DROPDOWN_OPTIONS), 'PLAYER')
+          .appendField(new FieldPoolDropdown(PLAYER_DROPDOWN_OPTIONS), 'PLAYER')
           .appendField(`${ANIMATION_ICON} current animation ID`);
       this.setOutput(true, 'Number');
-      this.setColour(colour);
+      this.setStyle(style);
       Blockly.Extensions.apply('sprite_player_field_sync', this, false);
       this.setTooltip('The number of the playing animation (from 0).');
     },
@@ -155,17 +154,17 @@ const buildAnimationIdGetBlock = ({icon, colour}) => {
 // checkbox on "Player set animation to"/"Player set animation to ID"/the
 // generic "Player set Animation to"), since a looping animation never
 // actually reaches a stopped "finished" state to begin with.
-const buildAnimationFinishedBlock = ({icon, colour}) => {
+const buildAnimationFinishedBlock = ({icon, style}) => {
   Blockly.Blocks['sprite_player_animation_finished'] = {
     init: function() {
       this.appendDummyInput()
           .appendField(`${icon} When Player`)
-          .appendField(new Blockly.FieldDropdown(PLAYER_DROPDOWN_OPTIONS), 'PLAYER')
+          .appendField(new FieldPoolDropdown(PLAYER_DROPDOWN_OPTIONS), 'PLAYER')
           .appendField(`${ANIMATION_ICON} animation has finished`);
       this.appendStatementInput('DO');
       this.setPreviousStatement(true);
       this.setNextStatement(true);
-      this.setColour(colour);
+      this.setStyle(style);
       Blockly.Extensions.apply('sprite_player_field_sync', this, false);
       this.setTooltip('Runs once when an animation that does not loop reaches its last frame.');
     },
@@ -370,21 +369,15 @@ const FIRE_OBJECT_DROPDOWN_OPTIONS = function() {
   const players = Array.from({length: playerCount(config)}, (_, i) => [`${projectSpriteWord()} ${i}`, 'player' + i]);
   return [...FIRE_OBJECT_OPTIONS, ...players, ...(players.length > 2 ? [['pool sprite', 'playerpool'], ['all pool sprites', 'playerpoolall']] : [])];
 };
-// Players 2 to 9 (DPC+ virtual sprites) each get a different color on the blocks that pick one, Player 0 is red and Player 1 blue.
-const EXTRA_PLAYER_COLOURS = {
-  2: '#2e9e4f', 3: '#8a5ac2', 4: '#d4a017', 5: '#17a2b8', 6: '#d6338a', 7: '#7a8c2c', 8: '#8d5a3b', 9: '#607d8b',
-  // (PXE: Players 10 to 16, the shades of the first seven again but darker or lighter.)
-  10: '#1b7a3a', 11: '#6d3fa8', 12: '#b88a00', 13: '#0f7f92', 14: '#b02070', 15: '#5c6b1f', 16: '#6e4630',
-};
-const extraPlayerColour = (number) => EXTRA_PLAYER_COLOURS[number] || '#8a5ac2';
-const fireObjectColour = (value) => (value === 'ball' ? '#ff8800' : (value === '1' || value === 'player1') ? 'blue' :
-  EXTRA_PLAYER_NAME.test(value) ? extraPlayerColour(value.slice(6)) : 'red');
+// The style of a fired object's blocks: a missile's that of its player (blocks/block-styles.js), the ball orange.
+const fireObjectStyle = (value) => (value === 'ball' ? 'ball_blocks' : (value === '1' || value === 'player1') ? playerStyle(1) :
+  EXTRA_PLAYER_NAME.test(value) ? playerStyle(value.slice(6)) : playerStyle(0));
 
 // The color of the blocks for a sprite of a scene (utils/scene.js: 0 to 9 the players, 10 and 11 the missiles, 12 the ball, 13 to 19 the
 // players 10 to 16 of PXE).
 export const sceneObjectColour = (object) => {
-  const colour = object <= 9 ? (object === 0 ? 'red' : object === 1 ? 'blue' : extraPlayerColour(object)) :
-    object >= 13 ? extraPlayerColour(object - 3) : fireObjectColour(object === 12 ? 'ball' : String(object - 10));
+  const colour = styleColour(object <= 9 ? playerStyle(object) :
+    object >= 13 ? playerStyle(object - 3) : fireObjectStyle(object === 12 ? 'ball' : String(object - 10)));
   // The blocks draw the names red and blue as pure #ff0000 and #0000ff (a chip would take them for the Material colors).
   return colour === 'red' ? '#ff0000' : colour === 'blue' ? '#0000ff' : colour;
 };
@@ -497,16 +490,17 @@ export const relabelSpriteWord = (block) => {
 
 // (relabel: the block's labels name a sprite, see relabelSpriteWord.)
 export const registerDropdownFieldSyncExtension = (extensionName, dropdownFieldName, namePrefixFor, relabel = false) => {
-  const colourFor = (value) => (/^pool(all)?$/.test(value) ? SPRITE_POOL_COLOUR : value === '1' ? 'blue' : EXTRA_PLAYER_NUMBER.test(value) ? extraPlayerColour(value) : 'red');
+  const styleFor = (value) => (/^pool(all)?$/.test(value) ? 'pool_blocks' : value === '1' ? playerStyle(1) :
+    EXTRA_PLAYER_NUMBER.test(value) ? playerStyle(value) : playerStyle(0));
   registerExtension(extensionName, function() {
     // eslint-disable-next-line no-invalid-this
     const block = this;
     if (relabel) relabelSpriteWord(block);
     const dropdownField = block.getField(dropdownFieldName);
     if (!dropdownField) return;
-    block.setColour(colourFor(dropdownField.getValue()));
+    block.setStyle(styleFor(dropdownField.getValue()));
     dropdownField.setValidator(function(newValue) {
-      block.setColour(colourFor(newValue));
+      block.setStyle(styleFor(newValue));
       const varField = block.getField('VAR');
       // eslint-disable-next-line no-invalid-this
       const oldValue = this.getValue();
@@ -582,7 +576,7 @@ registerDropdownFieldSyncExtension('sprite_missile_field_sync', 'MISSILE',
 // once - there's no separate "options"/description per player anymore, just
 // the one shared VAR dropdown reading whichever player PLAYER currently
 // names (buildPlayerVarOptionsFn above).
-const buildCombinedPlayerVarBlocks = ({icon, colour}) => {
+const buildCombinedPlayerVarBlocks = ({icon, style}) => {
   Blockly.defineBlocksWithJsonArray([
     // Block for the getter.
     {
@@ -590,7 +584,7 @@ const buildCombinedPlayerVarBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 %2`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
         },
@@ -633,7 +627,7 @@ const buildCombinedPlayerVarBlocks = ({icon, colour}) => {
       ],
       // Also fits the true/false sockets of the Logic blocks: Visibility reads as true or false there.
       'output': ['Number', 'Boolean'],
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync'],
       'tooltip': 'Visibility is 1 while the player is shown, 0 while hidden.',
     },
@@ -643,7 +637,7 @@ const buildCombinedPlayerVarBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 set %2 to %3`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
         },
@@ -704,7 +698,7 @@ const buildCombinedPlayerVarBlocks = ({icon, colour}) => {
       'inputsInline': true,
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync', 'sprite_player_set_loop_visibility_sync'],
       'tooltip': 'Sets a sprite property.',
     },
@@ -714,7 +708,7 @@ const buildCombinedPlayerVarBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 change %2 by %3`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
         },
@@ -746,7 +740,7 @@ const buildCombinedPlayerVarBlocks = ({icon, colour}) => {
       'inputsInline': true,
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync', 'sprite_player_set_loop_visibility_sync', 'math_change_tooltip'],
     },
   ]);
@@ -881,7 +875,7 @@ registerExtension('object_bounce_manual_angle_sync', function() {
 // Same reasoning as buildCombinedPlayerVarBlocks above, for Missile 0/1 -
 // Ball is NOT part of this (never had a twin), so buildSpriteBlocks below
 // stays per-name for it, same as it always has.
-const buildCombinedMissileVarBlocks = ({icon, colour}) => {
+const buildCombinedMissileVarBlocks = ({icon, style}) => {
   Blockly.defineBlocksWithJsonArray([
     // Block for the getter.
     {
@@ -900,7 +894,7 @@ const buildCombinedMissileVarBlocks = ({icon, colour}) => {
         },
       ],
       'output': 'Number',
-      colour,
+      style,
       'extensions': ['sprite_missile_field_sync'],
       'tooltip': 'Reads information about whichever missile is selected.',
     },
@@ -926,7 +920,7 @@ const buildCombinedMissileVarBlocks = ({icon, colour}) => {
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_missile_field_sync'],
       'tooltip': 'Sets a missile property.',
     },
@@ -953,13 +947,13 @@ const buildCombinedMissileVarBlocks = ({icon, colour}) => {
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_missile_field_sync', 'math_change_tooltip'],
     },
   ]);
 };
 
-const buildSpriteBlocks = ({name, description, icon, options=[], writeOnlyOptions=[], readOnlyOptions=[], colour}) => {
+const buildSpriteBlocks = ({name, description, icon, options=[], writeOnlyOptions=[], readOnlyOptions=[], style}) => {
   Blockly.defineBlocksWithJsonArray([
     // Block for the getter.
     {
@@ -973,7 +967,7 @@ const buildSpriteBlocks = ({name, description, icon, options=[], writeOnlyOption
         },
       ],
       'output': 'Number',
-      colour,
+      style,
       'tooltip': `Reads information about ${description}`,
     },
     // Block for the setter.
@@ -993,7 +987,7 @@ const buildSpriteBlocks = ({name, description, icon, options=[], writeOnlyOption
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'tooltip': `Updates information about ${description}`,
     },
     // Block for adding to a variable in place.
@@ -1014,7 +1008,7 @@ const buildSpriteBlocks = ({name, description, icon, options=[], writeOnlyOption
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['math_change_tooltip'],
     },
   ]);
@@ -1034,7 +1028,7 @@ const RAINBOW_PLAYER_OPTIONS = function() {
   return [...Array.from({length: count}, (_, i) => [String(i), String(i)]), ...(count > 2 ? [['pool sprite', 'pool'], ['all pool sprites', 'poolall']] : [])];
 };
 
-const buildPlayerBlocks = ({icon, colour}) => {
+const buildPlayerBlocks = ({icon, style}) => {
   Blockly.defineBlocksWithJsonArray([
     // Block for changing a player's size and quantity.
     {
@@ -1042,7 +1036,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 set width/quantity to %2`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
         },
@@ -1054,7 +1048,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync', 'math_change_tooltip'],
     },
     // Block for the left and right edge masking of the PXE kernel.
@@ -1063,7 +1057,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 edge masking %2`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(MASK_PLAYER_OPTIONS),
         },
@@ -1075,7 +1069,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'tooltip': 'PXE only: masking cuts a sprite off at the screen edge.',
     },
     // Block for pausing/resuming a player's animation.
@@ -1084,7 +1078,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 ${ANIMATION_ICON} animation %2`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
         },
@@ -1099,7 +1093,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync'],
       'tooltip': 'Plays or pauses the animation.',
     },
@@ -1110,7 +1104,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 draw layer %2`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
         },
@@ -1123,7 +1117,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'inputsInline': true,
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync'],
       'tooltip': 'Sets the sprite\'s draw layer, 0 to 3: a sprite on a higher layer is drawn in front of those on lower ones. All start on 0.',
     },
@@ -1132,7 +1126,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 to the %2 of its layer`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
         },
@@ -1144,7 +1138,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync'],
       'tooltip': 'Draws the sprite in front of (or behind) the other sprites of its draw layer. With Draw sprites by height on the screen ' +
         'on, the height decides and this only orders sprites at the same height.',
@@ -1172,7 +1166,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 display ${DATA_ICON} ROM noise, offset %2 height %3 rows`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
         },
@@ -1190,7 +1184,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'inputsInline': true,
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync'],
       'tooltip': 'Shows ROM bytes as the sprite\'s graphic, until "stop ROM noise".',
     },
@@ -1209,14 +1203,14 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 stop ${DATA_ICON} ROM noise`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(PLAYER_DROPDOWN_OPTIONS),
         },
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync'],
       'tooltip': 'Undoes "display ROM noise": the player shows its animation frames again.',
     },
@@ -1238,7 +1232,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 rainbow colors, offset %2 colors from %3 to %4 %5 %6 %7`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(RAINBOW_PLAYER_OPTIONS),
         },
@@ -1252,7 +1246,7 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'inputsInline': true,
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync', 'rainbow_legacy_hues'],
       'tooltip': 'Gives the sprite a different color on each row. Uses its missile.',
     },
@@ -1276,14 +1270,14 @@ const buildPlayerBlocks = ({icon, colour}) => {
       'message0': `${icon} Player %1 stop rainbow colors`,
       'args0': [
         {
-          'type': 'field_dropdown',
+          'type': 'field_pool_dropdown',
           'name': 'PLAYER',
           'options': withColliding(RAINBOW_PLAYER_OPTIONS),
         },
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_player_field_sync'],
       'tooltip': 'Stops "rainbow colors" for the sprite.',
     },
@@ -1322,9 +1316,10 @@ const SEEK_OBJECT_DROPDOWN_OPTIONS = function() {
 // Missile 0, blue for either Player 1 or Missile 1, orange for Ball,
 // matching PLAYER_ICON/MISSILE_ICON/BALL_ICON's  call sites further down
 // this file) rather than inventing a new palette just for this dropdown.
-const SEEK_OBJECT_COLOURS = {
-  player0: 'red', player1: 'blue', missile0: 'red', missile1: 'blue', ball: '#ff8800', playerpool: SPRITE_POOL_COLOUR, playerpoolall: SPRITE_POOL_COLOUR,
-  ...Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((n) => [`player${n}`, extraPlayerColour(n)])),
+const SEEK_OBJECT_STYLES = {
+  player0: playerStyle(0), player1: playerStyle(1), missile0: playerStyle(0), missile1: playerStyle(1), ball: 'ball_blocks',
+  playerpool: 'pool_blocks', playerpoolall: 'pool_blocks',
+  ...Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((n) => [`player${n}`, playerStyle(n)])),
 };
 // Validator-based, not setOnChange - see registerDropdownFieldSyncExtension's
 // comment above for why: setOnChange only ever fires from a real
@@ -1339,9 +1334,9 @@ registerExtension('object_seek_colour_sync', function() {
   const block = this;
   const objectField = block.getField('OBJECT');
   if (!objectField) return;
-  block.setColour(SEEK_OBJECT_COLOURS[objectField.getValue()] || 'purple');
+  block.setStyle(SEEK_OBJECT_STYLES[objectField.getValue()] || 'general_blocks');
   objectField.setValidator((newValue) => {
-    block.setColour(SEEK_OBJECT_COLOURS[newValue] || 'purple');
+    block.setStyle(SEEK_OBJECT_STYLES[newValue] || 'general_blocks');
     return newValue;
   });
 });
@@ -1410,12 +1405,12 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${LOCK_ICON} Lock %1 to %2 at X offset %3 Y offset %4`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'CHILD',
         'options': SEEK_OBJECT_DROPDOWN_OPTIONS,
       },
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'PARENT',
         'options': SEEK_OBJECT_DROPDOWN_OPTIONS,
       },
@@ -1433,7 +1428,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': 'Makes the first sprite follow the second at an offset, until unlocked.',
   },
   {
@@ -1441,14 +1436,14 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${LOCK_ICON} Unlock %1`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'CHILD',
         'options': SEEK_OBJECT_DROPDOWN_OPTIONS,
       },
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'tooltip': 'The sprite stays where it is.',
   },
 ]);
@@ -1459,7 +1454,7 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${SEEK_ICON} Move %1 to X %2 Y %3 at speed %4`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': withCollidingObjects(SEEK_OBJECT_DROPDOWN_OPTIONS),
       },
@@ -1495,12 +1490,135 @@ Blockly.defineBlocksWithJsonArray([
         'checked': false,
       },
     ],
+    // (Around walls: the object walks a path round the playfield's walls that Find path finds, asked 2026-12-28; utils/pathfind.js.)
+    'message3': 'around walls %1',
+    'args3': [
+      {
+        'type': 'field_checkbox',
+        'name': 'AROUND',
+        'checked': false,
+      },
+    ],
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync'],
-    'tooltip': 'Moves the object toward X and Y at up to this speed, and stops there.',
+    'tooltip': 'Moves the object toward X and Y at up to this speed, and stops there. With "around walls" it finds a path round the ' +
+      'playfield\'s walls (and the scene\'s triggers that block paths) and walks it, in 8 directions, its whole box kept clear.',
+  },
+  // The path blocks (asked 2026-12-28): a path round the walls from an object to a place, found over a few frames, and what it says. Every
+  // object the blocks name keeps a path (as its corners), the searches made one after another.
+  {
+    'type': 'path_find',
+    'message0': `${SEEK_ICON} Find path for %1 to X %2 Y %3`,
+    'args0': [
+      {'type': 'field_pool_dropdown', 'name': 'OBJECT', 'options': SEEK_OBJECT_DROPDOWN_OPTIONS},
+      {'type': 'input_value', 'name': 'X', 'check': 'Number'},
+      {'type': 'input_value', 'name': 'Y', 'check': 'Number'},
+    ],
+    'inputsInline': true,
+    'previousStatement': null,
+    'nextStatement': null,
+    'style': 'general_blocks',
+    'extensions': ['object_seek_colour_sync'],
+    'tooltip': 'Looks for a path round the playfield\'s walls (and the scene\'s triggers that block paths) from the object to X and Y, ' +
+      'its whole box kept clear, over the next frames. The object does not move: read the path with the path blocks, or walk it with a ' +
+      'Move to "around walls" to the same X and Y (it searches again if the object has moved since). Each object keeps its path; when ' +
+      'several look for one, they take turns.',
+  },
+  {
+    'type': 'path_status',
+    'message0': `${SEEK_ICON} %1 path %2`,
+    'args0': [
+      {'type': 'field_pool_dropdown', 'name': 'OBJECT', 'options': SEEK_OBJECT_DROPDOWN_OPTIONS},
+      {'type': 'field_dropdown', 'name': 'STATUS', 'options': [['found', 'FOUND'], ['searching', 'SEARCHING'], ['not found', 'NONE']]},
+    ],
+    'output': 'Boolean',
+    'style': 'general_blocks',
+    'extensions': ['object_seek_colour_sync'],
+    'tooltip': 'Whether the object\'s path was found, is still being looked for, or there is none (a wall or a closed room in the way). ' +
+      'Before its first Find path, none of the three is true.',
+  },
+  {
+    'type': 'path_direction',
+    'message0': `${SEEK_ICON} %1 path direction`,
+    'args0': [
+      {'type': 'field_pool_dropdown', 'name': 'OBJECT', 'options': SEEK_OBJECT_DROPDOWN_OPTIONS},
+    ],
+    'output': 'Number',
+    'style': 'general_blocks',
+    'extensions': ['object_seek_colour_sync'],
+    'tooltip': 'The direction of the next step of the object\'s path from where it is: 0 up, 1 up-right, 2 right, 3 down-right, 4 down, ' +
+      '5 down-left, 6 left, 7 up-left (as the 8 directions of Fire); 255 at the end of the path, off it, or with no path.',
+  },
+  {
+    'type': 'path_length',
+    'message0': `${SEEK_ICON} %1 path steps left`,
+    'args0': [
+      {'type': 'field_pool_dropdown', 'name': 'OBJECT', 'options': SEEK_OBJECT_DROPDOWN_OPTIONS},
+    ],
+    'output': 'Number',
+    'style': 'general_blocks',
+    'extensions': ['object_seek_colour_sync'],
+    'tooltip': 'The steps of the object\'s path from where it is to its end (0 with no path).',
+  },
+  // A path is kept as its corners (the places where its way changes, and its end), read as a scene's points are (asked 2026-12-28).
+  {
+    'type': 'path_corners',
+    'message0': `${SEEK_ICON} %1 path corners`,
+    'args0': [
+      {'type': 'field_pool_dropdown', 'name': 'OBJECT', 'options': SEEK_OBJECT_DROPDOWN_OPTIONS},
+    ],
+    'output': 'Number',
+    'style': 'general_blocks',
+    'extensions': ['object_seek_colour_sync'],
+    'tooltip': 'How many corners the object\'s path has: the places where its way changes, and its end (0 with no path found).',
+  },
+  {
+    'type': 'path_corner',
+    'message0': `${SEEK_ICON} %1 path corner %2 %3`,
+    'args0': [
+      {'type': 'field_pool_dropdown', 'name': 'OBJECT', 'options': SEEK_OBJECT_DROPDOWN_OPTIONS},
+      {'type': 'input_value', 'name': 'N', 'check': 'Number'},
+      {'type': 'field_dropdown', 'name': 'AXIS', 'options': [['x', 'X'], ['y', 'Y']]},
+    ],
+    'inputsInline': true,
+    'output': 'Number',
+    'style': 'general_blocks',
+    'extensions': ['object_seek_colour_sync'],
+    'tooltip': 'The x or y of a corner of the object\'s path (from 1, the last its end): where the object stands there, on the screen ' +
+      '(0 past the last corner, or with no path found).',
+  },
+  // How much a diagonal step of a path costs, to have more or fewer bends (asked 2026-12-29): every search started after it uses it.
+  {
+    'type': 'path_diagonal_cost',
+    'message0': `${SEEK_ICON} Set path diagonal cost to %1`,
+    'args0': [
+      {'type': 'field_dropdown', 'name': 'COST', 'options': [['1.5x a straight step', 'HALF'], ['the same as a straight step', 'SAME'],
+        ['2x a straight step', 'DOUBLE']]},
+    ],
+    'previousStatement': null,
+    'nextStatement': null,
+    'style': 'general_blocks',
+    'tooltip': 'How much a diagonal step costs, next to a straight one, in the path searches started after it. The same: a path takes ' +
+      'the fewest steps, and may zigzag. 1.5x (as without this block): a path is the shortest as it looks on the screen, counted ' +
+      'in halves of a step: a path longer than about 120 steps is looked for again at the same cost. 2x: a diagonal saves nothing over two straight steps.',
+  },
+  // How much a change of direction of a path costs, for fewer bends (asked 2026-12-29): every search started after it uses it.
+  {
+    'type': 'path_bend_cost',
+    'message0': `${SEEK_ICON} Set path bend cost to %1`,
+    'args0': [
+      {'type': 'field_dropdown', 'name': 'COST', 'options': [['low (a straight step)', 'LOW'], ['high (2 straight steps)', 'HIGH'],
+        ['none', 'NONE']]},
+    ],
+    'previousStatement': null,
+    'nextStatement': null,
+    'style': 'general_blocks',
+    'tooltip': 'How much each change of direction adds to a path in the path searches started after it, so that paths with fewer ' +
+      'bends are taken, a few steps longer when that saves bends: as much as a straight step, as two, or nothing (as without this ' +
+      'block). The bends count toward the longest path a search finds.',
   },
   // A plain boolean value (plugs into an "if", same as collision_get/
   // background_fade_active elsewhere in this codebase - a bare 'output':
@@ -1518,13 +1636,13 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${SEEK_ICON} %1 arrived at its move target`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': SEEK_OBJECT_DROPDOWN_OPTIONS,
       },
     ],
     'output': 'Boolean',
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync'],
     'tooltip': 'True once a "Move" block for this object reaches its target.',
   },
@@ -1534,13 +1652,13 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${MISSILE_ICON} Fired %1 has gone off screen`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': SEEK_OBJECT_DROPDOWN_OPTIONS,
       },
     ],
     'output': 'Boolean',
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync'],
     'tooltip': 'True once a fired object has gone off the screen.',
   },
@@ -1557,7 +1675,7 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${SEEK_ICON} %1 set scroll with playfield to %2`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': withCollidingObjects(SEEK_OBJECT_DROPDOWN_OPTIONS),
       },
@@ -1570,7 +1688,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync'],
     'tooltip': 'While on, the object moves with the background\'s up and down scrolling.',
   },
@@ -1581,13 +1699,13 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${SEEK_ICON} Is %1 scrolling with playfield?`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': withCollidingObjects(SEEK_OBJECT_DROPDOWN_OPTIONS),
       },
     ],
     'output': 'Boolean',
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync'],
     'tooltip': 'True while playfield-scroll following is on for this object.',
   },
@@ -1620,7 +1738,7 @@ Blockly.defineBlocksWithJsonArray([
         'options': [['Start', 'start'], ['Stop', 'stop']],
       },
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': withCollidingObjects(SEEK_OBJECT_DROPDOWN_OPTIONS),
       },
@@ -1684,7 +1802,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync', 'sprite_inertia_accelerate_action_sync'],
     'tooltip': 'Speeds the object up toward a direction, up to a max speed.',
   },
@@ -1698,7 +1816,7 @@ Blockly.defineBlocksWithJsonArray([
         'options': [['Start', 'start'], ['Stop', 'stop']],
       },
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': withCollidingObjects(SEEK_OBJECT_DROPDOWN_OPTIONS),
       },
@@ -1720,7 +1838,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync'],
     'tooltip': 'Slows the object down to a stop.',
   },
@@ -1736,7 +1854,7 @@ Blockly.defineBlocksWithJsonArray([
         'options': [['Start', 'start'], ['Stop', 'stop']],
       },
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': withCollidingObjects(SEEK_OBJECT_DROPDOWN_OPTIONS),
       },
@@ -1776,7 +1894,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync', 'object_gravity_defaults'],
     'tooltip': 'Makes an object fall, or be pulled in a direction, faster and faster.',
   },
@@ -1791,7 +1909,7 @@ Blockly.defineBlocksWithJsonArray([
         'options': [['Start', 'start'], ['Stop', 'stop']],
       },
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         // eslint-disable-next-line new-cap
         'options': () => [...(is7800((useConfigurationStorage() || {}).value) ? [] : [[PLAYER_ICON + ' Colliding sprite', 'colliding']]), ...SEEK_OBJECT_DROPDOWN_OPTIONS()],
@@ -1799,7 +1917,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync'],
     'tooltip': 'Starts or stops the gravity of an object.',
   },
@@ -1819,7 +1937,7 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${INERTIA_ICON} Bounce %1 %2 %3 off screen edges %4 %5 set angle manually %6 %7 random angle spread ± %8 steps in %9 %10 %11`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': withCollidingObjects(SEEK_OBJECT_DROPDOWN_OPTIONS),
       },
@@ -1883,7 +2001,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync', 'object_bounce_manual_angle_sync', 'object_bounce_spread_prefill'],
     'tooltip': 'Bounces the object off what it hit, or off the screen edges.',
   },
@@ -1894,14 +2012,14 @@ Blockly.defineBlocksWithJsonArray([
     'message0': `${STOP_ICON} Stop fired %1`,
     'args0': [
       {
-        'type': 'field_dropdown',
+        'type': 'field_pool_dropdown',
         'name': 'OBJECT',
         'options': withCollidingObjects(SEEK_OBJECT_DROPDOWN_OPTIONS),
       },
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': 'purple',
+    'style': 'general_blocks',
     'extensions': ['object_seek_colour_sync'],
     'tooltip': 'Stops a fired missile or ball where it is.',
   },
@@ -1931,7 +2049,7 @@ export const resolveSeekArrivedWatches = (workspace) => {
 // set through sprite_ball_set's "Width" option instead), so - unlike
 // the per-name blocks for Ball - this is fully repurposed into the combined type,
 // called once instead of once per name.
-const buildMissileSizeBlock = ({icon, colour}) => {
+const buildMissileSizeBlock = ({icon, style}) => {
   Blockly.defineBlocksWithJsonArray([
     // Block for changing a missile's width.
     {
@@ -1951,7 +2069,7 @@ const buildMissileSizeBlock = ({icon, colour}) => {
       ],
       'previousStatement': null,
       'nextStatement': null,
-      colour,
+      style,
       'extensions': ['sprite_missile_field_sync', 'math_change_tooltip'],
     },
   ]);
@@ -1988,12 +2106,12 @@ const buildMissileSizeBlock = ({icon, colour}) => {
 // can be backed by a function (see buildMissileFireDefaultAngleOptions'
 // comment) - same reasoning text_minikernel_show_named's comment in
 // blocks/text-minikernel.js gives for the identical choice there.
-const buildCombinedMissileFireBlock = ({icon, colour}) => {
+const buildCombinedMissileFireBlock = ({icon, style}) => {
   Blockly.Blocks['sprite_missile_fire'] = {
     init: function() {
       this.appendDummyInput()
           .appendField(`${icon} Fire`)
-          .appendField(new Blockly.FieldDropdown(FIRE_OBJECT_DROPDOWN_OPTIONS), 'MISSILE');
+          .appendField(new FieldPoolDropdown(FIRE_OBJECT_DROPDOWN_OPTIONS), 'MISSILE');
       this.appendValueInput('X')
           .setCheck('Number')
           .appendField('from X');
@@ -2037,14 +2155,13 @@ const buildCombinedMissileFireBlock = ({icon, colour}) => {
       this.setInputsInline(true);
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
-      this.setColour(colour);
+      this.setStyle(style);
       // Red for Missile 0, blue for Missile 1 (like the other missile blocks)
       // and orange for the Ball, following the dropdown.
-      const fireColourFor = fireObjectColour;
       const objectField = this.getField('MISSILE');
-      this.setColour(fireColourFor(objectField.getValue()));
+      this.setStyle(fireObjectStyle(objectField.getValue()));
       objectField.setValidator((newValue) => {
-        this.setColour(fireColourFor(newValue));
+        this.setStyle(fireObjectStyle(newValue));
         return newValue;
       });
       // Every number input starts with a number (a shadow block, which shows even when a saved project has no block there), as in the toolbox.
@@ -2068,34 +2185,34 @@ const buildCombinedMissileFireBlock = ({icon, colour}) => {
 // as a single flat purple) - 'red' here just matches PLAYER's  default.
 buildCombinedPlayerVarBlocks({
   icon: PLAYER_ICON,
-  colour: 'red',
+  style: 'player0_blocks',
 });
 
 buildPlayerBlocks({
   icon: PLAYER_ICON,
-  colour: 'red',
+  style: 'player0_blocks',
 });
 
 buildAnimationSelectBlock({
   icon: PLAYER_ICON,
-  colour: 'red',
+  style: 'player0_blocks',
   storageFactory: usePlayerAnimationsStorage,
 });
 
 buildAnimationSetBlock({
   icon: PLAYER_ICON,
-  colour: 'red',
+  style: 'player0_blocks',
   storageFactory: usePlayerAnimationsStorage,
 });
 
 buildAnimationIdGetBlock({
   icon: PLAYER_ICON,
-  colour: 'red',
+  style: 'player0_blocks',
 });
 
 buildAnimationFinishedBlock({
   icon: PLAYER_ICON,
-  colour: 'red',
+  style: 'player0_blocks',
 });
 
 // Missile 0/1 share these four combined block families now (see
@@ -2106,17 +2223,17 @@ buildAnimationFinishedBlock({
 // sprite_missile0_*/sprite_missile1_* blocks used to be).
 buildCombinedMissileVarBlocks({
   icon: MISSILE_ICON,
-  colour: 'red',
+  style: 'player0_blocks',
 });
 
 buildMissileSizeBlock({
   icon: MISSILE_ICON,
-  colour: 'red',
+  style: 'player0_blocks',
 });
 
 buildCombinedMissileFireBlock({
   icon: MISSILE_ICON,
-  colour: 'red',
+  style: 'player0_blocks',
 });
 
 // Reads the direction a fired object (set by the Fire block) is travelling in: 0-7
@@ -2127,13 +2244,12 @@ Blockly.Blocks['sprite_fire_angle_get'] = {
   init: function() {
     this.appendDummyInput()
         .appendField(`${MISSILE_ICON} Fire angle of`)
-        .appendField(new Blockly.FieldDropdown(FIRE_OBJECT_DROPDOWN_OPTIONS), 'MISSILE');
+        .appendField(new FieldPoolDropdown(FIRE_OBJECT_DROPDOWN_OPTIONS), 'MISSILE');
     this.setOutput(true, 'Number');
-    const colourFor = fireObjectColour;
     const objectField = this.getField('MISSILE');
-    this.setColour(colourFor(objectField.getValue()));
+    this.setStyle(fireObjectStyle(objectField.getValue()));
     objectField.setValidator((newValue) => {
-      this.setColour(colourFor(newValue));
+      this.setStyle(fireObjectStyle(newValue));
       return newValue;
     });
     this.setTooltip('The direction the object was last fired in.');
@@ -2147,16 +2263,15 @@ Blockly.Blocks['sprite_fire_speed_set'] = {
     this.appendValueInput('SPEED')
         .setCheck('Number')
         .appendField(`${MISSILE_ICON} Set fired`)
-        .appendField(new Blockly.FieldDropdown(FIRE_OBJECT_DROPDOWN_OPTIONS), 'MISSILE')
+        .appendField(new FieldPoolDropdown(FIRE_OBJECT_DROPDOWN_OPTIONS), 'MISSILE')
         .appendField('speed to');
     this.setInputsInline(true);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
-    const colourFor = fireObjectColour;
     const objectField = this.getField('MISSILE');
-    this.setColour(colourFor(objectField.getValue()));
+    this.setStyle(fireObjectStyle(objectField.getValue()));
     objectField.setValidator((newValue) => {
-      this.setColour(colourFor(newValue));
+      this.setStyle(fireObjectStyle(newValue));
       return newValue;
     });
     this.setTooltip('Changes the speed of a fired missile or ball.');
@@ -2167,7 +2282,7 @@ buildSpriteBlocks({
   name: 'ball',
   description: 'Ball',
   icon: BALL_ICON,
-  colour: '#ff8800',
+  style: 'ball_blocks',
   options: buildMissileOptions('ball'),
   writeOnlyOptions: [
     [HEIGHT_ICON + ' Width', 'ballwidth'],
@@ -2193,7 +2308,7 @@ Blockly.defineBlocksWithJsonArray([
     ],
     'previousStatement': null,
     'nextStatement': null,
-    'colour': PRIORITY_COLOUR,
+    'style': 'priority_blocks',
     'tooltip': 'Draws the playfield and ball in front of or behind the sprites.',
   },
 ]);
@@ -2220,7 +2335,6 @@ const PLAYER_FADE_VAR_OPTIONS = [
   [`${PLAYER_ICON} Player 0`, 'player0realcolor'],
   [`${PLAYER_ICON} Player 1`, 'player1realcolor'],
 ];
-const PLAYER_FADE_COLOUR = 'red';
 
 // Same red-for-Player-0/blue-for-Player-1 colour-sync treatment
 // registerDropdownFieldSyncExtension above already gives the combined
@@ -2236,13 +2350,13 @@ registerExtension('sprite_player_fade_colour_sync', function() {
   const block = this;
   const varField = block.getField('VAR');
   if (!varField) return;
-  const colourFor = (value) => {
+  const styleFor = (value) => {
     const extra = /^player([2-9]|1[0-6])realcolor$/.exec(value);
-    return value === 'player1realcolor' ? 'blue' : extra ? extraPlayerColour(extra[1]) : 'red';
+    return value === 'player1realcolor' ? playerStyle(1) : extra ? playerStyle(extra[1]) : playerStyle(0);
   };
-  block.setColour(colourFor(varField.getValue()));
+  block.setStyle(styleFor(varField.getValue()));
   varField.setValidator((newValue) => {
-    block.setColour(colourFor(newValue));
+    block.setStyle(styleFor(newValue));
     return newValue;
   });
 });
@@ -2270,7 +2384,7 @@ Blockly.defineBlocksWithJsonArray([
     'inputsInline': true,
     'previousStatement': null,
     'nextStatement': null,
-    'colour': PLAYER_FADE_COLOUR,
+    'style': 'player0_blocks',
     'extensions': ['sprite_player_fade_colour_sync'],
     'tooltip': 'Fades the sprite\'s color toward a color over about this many frames.',
   },
@@ -2289,7 +2403,7 @@ Blockly.Blocks['sprite_player_fade_finished'] = {
     this.appendStatementInput('DO');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setColour(PLAYER_FADE_COLOUR);
+    this.setStyle('player0_blocks');
     Blockly.Extensions.apply('sprite_player_fade_colour_sync', this, false);
     this.setTooltip('Runs once when a "Fade" for this sprite reaches its color.');
   },
@@ -2306,7 +2420,7 @@ Blockly.Blocks['sprite_player_fade_active'] = {
         .appendField(new Blockly.FieldDropdown(PLAYER_FADE_VAR_OPTIONS), 'VAR')
         .appendField(`${COLOR_ICON} color fade active?`);
     this.setOutput(true, 'Boolean');
-    this.setColour(PLAYER_FADE_COLOUR);
+    this.setStyle('player0_blocks');
     Blockly.Extensions.apply('sprite_player_fade_colour_sync', this, false);
     this.setTooltip('True from when a "Fade" block triggers until it reaches its target color.');
   },
