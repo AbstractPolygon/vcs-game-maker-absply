@@ -61,7 +61,8 @@ module.exports = async ({send, evaluate, sleep, APP}) => {
   ok('plain build', plain.built && !/moving routines/.test(plain.log), `bank 1 room ${plain.room}`);
   const moved = await build(force, 'moved');
   const banks = moved.log.split('\n').filter((line) => /^Bank \d+: /.test(line));
-  ok('forced build moves routines', moved.built && /moving routines to the other banks/.test(moved.log) && banks.length > 0, banks.join(' | '));
+  ok('forced build moves routines', moved.built && /moving routines to the other banks/.test(moved.log) && banks.length > 0,
+      banks.join(' | ') || moved.log.split('\n').slice(-3).join(' '));
   ok('more room in bank 1', moved.room !== null && plain.room !== null && moved.room > plain.room, `${plain.room} -> ${moved.room}`);
   const picture = (file, frame) => spawnSync('node', [P.REPO + 'tests/js7800/framepng.cjs', file, String(frame), path.join(out, 'frame.png')],
       {env: {...process.env, INPUT: input}, encoding: 'utf8'}).stdout;
